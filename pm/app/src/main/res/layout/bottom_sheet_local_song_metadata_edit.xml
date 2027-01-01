@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingBottom="16dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/local_song_detail_edit_sheet_title"
+        android:textColor="@color/search_text_primary"
+        android:textSize="18sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/editSheetHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="12dp"
+        android:text="@string/local_song_detail_edit_sheet_desc"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="12sp" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/editBodyScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none"
+        android:tag="pm_sheet_body">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="4dp">
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/editTitleLayout"
+                style="@style/Widget.Pm.TextInput.Outlined.Material3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/local_song_detail_tag_name"
+                app:boxBackgroundColor="@android:color/transparent"
+                app:boxStrokeColor="@color/account_profile_input_box_stroke"
+                app:hintTextColor="@color/pm_text_input_highlight">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/editTitleInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:imeOptions="actionNext"
+                    android:importantForAutofill="no"
+                    android:inputType="text|textCapSentences"
+                    android:maxLength="120"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="4dp"
+                    android:singleLine="true"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14sp" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/editArtistLayout"
+                style="@style/Widget.Pm.TextInput.Outlined.Material3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="@string/local_song_detail_tag_artist"
+                app:boxBackgroundColor="@android:color/transparent"
+                app:boxStrokeColor="@color/account_profile_input_box_stroke"
+                app:hintTextColor="@color/pm_text_input_highlight">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/editArtistInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:imeOptions="actionNext"
+                    android:importantForAutofill="no"
+                    android:inputType="text|textCapSentences"
+                    android:maxLength="120"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="4dp"
+                    android:singleLine="true"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14sp" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/editAlbumLayout"
+                style="@style/Widget.Pm.TextInput.Outlined.Material3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:hint="@string/local_song_detail_tag_album"
+                app:boxBackgroundColor="@android:color/transparent"
+                app:boxStrokeColor="@color/account_profile_input_box_stroke"
+                app:hintTextColor="@color/pm_text_input_highlight">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/editAlbumInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:imeOptions="actionDone"
+                    android:importantForAutofill="no"
+                    android:inputType="text|textCapSentences"
+                    android:maxLength="120"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="4dp"
+                    android:singleLine="true"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14sp" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/editWriteFileCheck"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:checked="true"
+                android:text="@string/local_song_detail_edit_write_file"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/editWriteFileNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingTop="14dp">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/editCancelButton"
+            style="@style/Widget.Pm.SheetButton.Secondary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="@string/cancel" />
+
+        <Space
+            android:layout_width="10dp"
+            android:layout_height="1dp" />
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/editSaveButton"
+            style="@style/Widget.Pm.SheetButton.Primary"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="@string/local_song_detail_edit_save" />
+    </LinearLayout>
+</cn.partialy.pm.ui.widget.PmSheetLayout>

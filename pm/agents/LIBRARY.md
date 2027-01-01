@@ -27,7 +27,7 @@
 - 歌词和封面通过 `LocalMediaIndexDbStore` 写入 `pm_media_index.db`（V5）。词图匹配图和内嵌 WebP 存在 `filesDir/local_media/covers/`，有图和无图记录均按音频文件签名校验。内部封面 URI 交给 Coil，查内存缓存前在后台读取音频签名。同步及分享仍用 `getRawRemoteCover()`。本地歌词每次装载先检查匹配记录与同目录歌词，`__NONE__` 仅缓存当前音频无内嵌歌词。已完成下载先读上次核验的元数据，入场后合并验证请求，按 `task_id + reference + file_signature` 更新 `pm_local_music.db`（V33）的 `download_library_cache`。
 - 歌词解析统一走 `cn.partialy.pm.lyric.LyricParser`，输出 `LyricContent` / `LyricLine` / `LyricWord`。封面紧凑歌词使用 `lineText`，完整歌词页和状态栏歌词在“使用逐字歌词”开关开启且存在逐字时间时使用 `words` 做精准颜色过渡。
 - 主播放器「更多 → 解析器」使用设置图标和现有单选底部弹窗，可在跟随默认、酷狗、网易、QQ 之间切换。`PlaybackLyricParser` 复用当前原文及副词轨，解析失败保留现有歌词，`MusicController` 按播放轮次保留选择，切歌、重播和单曲循环恢复默认。选择仅用于主播放器歌词及其封面简略歌词，不写歌词缓存或偏好。
-- 主播放器「更多 → 播放设置」紧接「解析器」，沿用设置首页在经典和焕新布局下的播放设置图标。`PlaybackSettingsSheet` 与 `PlaybackSettingsActivity` 共用 `PlaybackSettingsControls`，设置屏幕常亮、播放失败处理、无源自动下一曲及与其他应用同时播放。屏幕常亮默认关闭，在设置搜索中可定位，启用后由前台的全屏播放 Fragment 保持常亮，暂停播放时也生效，离开播放页或进入后台时清除窗口标志。
+- 主播放器「更多 → 播放设置」紧接「解析器」，沿用设置首页在经典和焕新布局下的播放设置图标。`PlaybackSettingsSheet` 与 `PlaybackSettingsFragment` 共用 `PlaybackSettingsControls`，设置屏幕常亮、播放失败处理、无源自动下一曲及与其他应用同时播放。屏幕常亮默认关闭，在设置搜索中可定位，启用后由前台的全屏播放 Fragment 保持常亮，暂停播放时也生效，离开播放页或进入后台时清除窗口标志。
 - 播放页切换到任意非空歌曲后先显示“正在加载歌词...”，歌词请求采用最新歌曲优先并用 `songIdentityKey(type + id)` 拒绝旧请求迟到结果；无歌词或加载失败继续落到“暂无歌词”。
 - 「歌词样式」的 Accompanist-Lyric 位于默认下方，复用现有样式设置持久化。完整歌词页和样式 Sheet 预览通过 `AccompanistLyricsHost` 局部挂载 Compose，沿用 PM 解析结果及逐字开关。PM 的 `AccompanistLyricsViewport` 管理列表和当前行定位，逐字行继续使用上游测量、换行与绘制，横向居中按每个视觉行的宽度计算。Sheet 在显示前将 Dialog 自己的生命周期和保存状态宿主注册到窗口 DecorView。真实时间轴支持点击歌词并经过一起听的跳转入口，加载、无歌词和无真实时间轴仍由原生组件展示。渲染随歌词页或预览可见性暂停。依赖使用 lyrics-ui 1.0.19 及其配套 lyrics-core 0.4.5。独立参数保存于 `LyricEffectConfig.accompanist`，含横向左/中/右、字号、字重、当前行上/中/下、歌词颜色、叠加提亮、非当前行模糊（Android 12+）和前奏/间奏呼吸点参数，完整歌词与两级预览即时应用。参数 Sheet 与主歌词设置共用 `Widget.Pm.SettingsSwitch`、`Widget.Pm.LyricSettings.Segment` 和 `Widget.Pm.LyricSettings.SeekBar`，动态开关通过 XML 加载同款轨道与滑块。内置渲染帧率仅用于原渲染器。
 - 播放页卡拉 OK View 支持用户上下滑动浏览歌词，浏览时中线行可点击跳转播放；用户无操作 3 秒后恢复自动滚动。歌词样式设置中包含“播放时候逐字放大”开关（默认关闭）与“歌词收尾特效”开关（默认开启，`LyricDisplayPrefs.isOutroEffectEnabled`），均仅影响自研 `KaraokeLyricsView`；开启收尾特效且播完最后一句（KRC/YRC 取最大人声 `endTime`，LRC 按末句 `startTime + 4s` 估算）剩余大于 5 秒时，由 `KaraokeOutroDisintegrationEngine` 追加「歌名 - 歌手」并在亮相 1.2s 后逐步像素瓦解飘散。
@@ -56,7 +56,7 @@
 
 ## 同步设置页补充
 
-- 同步设置入口位于 `DataSettingsActivity` 的“收藏与同步”，只展示账号同步摘要并进入 `FavoritesSyncSettingsActivity`；独立同步页展示登录状态、最近同步时间和错误状态，未登录时跳转 `LoginActivity`，已登录时执行 `SyncManager.syncNow()` 立即同步，不再提供同步码输入、同步码复制、同步码生成或解绑设备入口。
+- 同步设置入口位于 `DataManagementFragment` 的“收藏与同步”，只展示账号同步摘要并进入 `FavoritesSyncSettingsFragment`；独立同步页展示登录状态、最近同步时间和错误状态，未登录时跳转 `LoginActivity`，已登录时执行 `SyncManager.syncNow()` 立即同步，不再提供同步码输入、同步码复制、同步码生成或解绑设备入口。
 - `AuthInterceptor` 默认不自动注入系统账号 token；仅 `system_okhttp` 显式启用 `attachAccountToken = true`，普通音乐与播放代理 client 只补设备头，不向 KG/WY/KW 网关发送 PisaMusic 登录凭证。保留请求已有 `Authorization`，Content-Type 优先跟随 RequestBody 或显式请求头，避免误导应用层拦截器与日志。
 - 听歌足迹封面：从 SongInfo 采集公开 coverUrl，经本地库 v28 两张听歌表和待传 DTO 上报，旧记录兼容 null；同歌曲封面变化不重启播放会话。常听榜使用真实封面或首字占位，音源短标签 KG/WY/KW/C/L。
 - 听歌时长由 `listening/ListeningManager` 统一观察 Media3 播放快照，片段先写入 `pm_local_music.db` 的 `listening_active_checkpoint` / `listening_pending_fragments`，按 15 分钟批次经 `/api/listening/fragments/batch` 上报，并在 `MainActivity` 启动及账号登录成功后各尝试补传一次。V1 请求固定 `schemaVersion=1`、`platform=android`、必填 `x-pm-device-id`；只上报 `source + songId` 及歌曲标题/歌手/专辑等非路径元数据，不能上传本地文件路径或播放 URL。我的页面在 VIP 到期标签下显示服务端动态推导的 `Lv N  累计听歌 X 分钟/小时`，1000 分钟起按小时显示。
@@ -64,7 +64,7 @@
 - “我的”页头像、昵称和邮箱优先读取 `AccountSessionStore` 中服务端账号字段；账号头像使用服务端 `avatarKey/avatarUrl`，相对路径按 `SYSTEM_SERVICE_BASE_URL` 拼接，自定义头像的 `avatarUrl` 为七牛公开图片空间直链。仅 `session.vipActive=true` 且存在未来 `vipExpiresAt` 时，在邮箱下显示金色标签，画面只渲染设备本地时区的 `yyyy-M-d HH:mm:ss` 到期时间，不添加 VIP、等级或到期前缀。
 - `LoginActivity`、`AccountAssistActivity` 和 `AccountProfileActivity` 使用原生 XML + ViewBinding 的 edge-to-edge 界面，账号登录、注册、找回密码输入框统一使用 Material `TextInputLayout`。资料修改使用 `/api/auth/profile/email-code`、`/api/auth/profile/phone-code` 与 `PATCH /api/auth/profile`。
 - **强制图片上传规则**：IM 使用已登记的独立附件策略。其余用户图片上传及新增入口复用 `ui/imageupload/ImageUploadController` 的 `Policy`、`prepare`、`sourceFromUri` 或 `encode`，不得原图直传。按 90/82/74/65/55 质量阶梯及 0.75 尺寸阶梯压缩到目标，反馈再受下发上限约束；头像、反馈、投稿和背景为 WebP，歌单为 JPEG。`sourceFromUri` 有界读取，`ImageDecoder` 解码前校验像素、修正方向并转换 sRGB；本地导入在 IO 线程调用 `encode`。共用品牌加载层从「正在处理图片」切换为「正在上传」，失败抛出 `ProcessingException` 或明确错误，不申请凭证。
-- `FeedbackActivity` 的经典和焕新版共用 `PmImageEditorContract`。相册选完后编辑本批，表单缩略图从对应位置打开当前整组，完成后按顺序使用返回的 `outputUri`。取消保留原附件，数量以服务端配置为准。原图开关关闭，编辑前按统一上传限制校验源图，提交前整批走 `Policy.FEEDBACK`。验收覆盖单图、多图切换和打码、继续编辑、取消、删图、上限变化及账号切换。
+- `FeedbackFragment` 的经典和焕新版共用 `PmImageEditorContract`。相册选完后编辑本批，表单缩略图从对应位置打开当前整组，完成后按顺序使用返回的 `outputUri`。取消保留原附件，数量以服务端配置为准。原图开关关闭，编辑前按统一上传限制校验源图，提交前整批走 `Policy.FEEDBACK`。验收覆盖单图、多图切换和打码、继续编辑、取消、删图、上限变化及账号切换。
 - `AccountProfileActivity` 的相册入口单选，`PmImageEditorContract` 只接收第 1 张并从该图打开。完成后仅上传第 1 个编辑结果，取消保留当前头像，账号变化时拒绝旧结果。相册、酷狗和网易云头像共用 `Policy.AVATAR`，最长边限制为 1024 像素、目标 300KiB，按压缩后的 WebP 文件名、MIME 和实际大小获取凭证后直传并保存资料。任务防重复触发，最长等待 90 秒。验收覆盖单选、编辑完成、取消编辑和切换账号；恢复默认头像沿用立即保存。
 
 ## 本地歌曲索引补充
@@ -147,7 +147,7 @@
 - 同步 400 后仅对资源查询明确确认失效的引用撤销：保留原 outbox opId/时间、清失效资源字段，避免阻塞整批；保留本机 fallback 与失败提示，封面原操作菜单提供手动重传、选图和恢复默认。远端图加载失败时详情公共 binder 可回退当前账号私有图片；自动换图、本机/远端删除及清空前保存原封面与 fallback 引用，提交后按全引用差集清理私有图，检查全部账号/未关联歌单和其他 fallback 共享引用，不能只按 HTTPS 公共 cover 清理。客户端不物理删除云对象，统一由 Server 七天延迟回收。
 
 ## 文件夹访问权限（2026-12-01）
-- `DownloadSettingsActivity` 顶部文件夹访问权限为系统授权状态：Android 11+ 使用 `Environment.isExternalStorageManager()` 与全部文件访问设置，Android 10 使用读写存储运行时权限；`SubSettingsActivity.onResume` 刷新，系统管理型开关不乐观更新、不持久化偏好。Android 11+ 目录选择走 SAF，无需额外媒体读取权限；下载器继续使用原有 File 路径。
+- `DownloadSettingsFragment` 顶部文件夹访问权限为系统授权状态：Android 11+ 使用 `Environment.isExternalStorageManager()` 与全部文件访问设置，Android 10 使用读写存储运行时权限；`SubSettingsFragment.onResume` 刷新，系统管理型开关不乐观更新、不持久化偏好。Android 11+ 目录选择走 SAF，无需额外媒体读取权限；下载器继续使用原有 File 路径。
 
 ## 下载存储与重启恢复
 
@@ -170,8 +170,10 @@
 ## 本地音乐与目录扫描（2026-12-05）
 
 - `LocalMusicActivity` 与纯本地模式的 `LocalLibraryFragment` 共用 `LocalMusicViewModel` 和 `LocalMusicLibrarySource`。曲库合并已导入歌曲与下载目录中由完成记录确认的可读文件，按可信物理引用去重。搜索、排序、分组与播放全部都读取合并结果。「下载管理」通过 `DownloadManagementActivity` 保留任务和历史操作。
+- 两种模式的全部歌曲、搜索结果及分组详情共用「更多 → 删除歌曲」。确认后按曲库条目 ID 与本机引用重新核对，默认移除条目和对应的已完成下载记录。勾选后同时删除原始音频、下载记录登记的附属文件和该曲目的本机词图索引。无其他引用的应用封面文件随之清理。导入的音频遵循 Android 存储权限，取消系统确认时保留曲库条目。曲库刷新时保留当前筛选，已入库目录记住移除的曲目。
 - 下载完成和曲库刷新时，`LocalMusicLibrarySource` 读取已发布文件的音质、内嵌歌词、登记的歌词文件和下载的逐字词索引。历史下载按同一路径补齐。同一个文件已导入时保留原条目和播放引用，补齐缺少的标签。SAF 和 MediaStore 下载按各自的保存目录分组。
 - 批量词图的全部、搜索、分组、已选歌曲及任务详情都可查到已完成下载，后台按原条目 ID、文件引用和签名校验。个人云盘的本地选歌也使用合并曲库。已完成下载以下载任务库为依据，同一文件不重复写入导入库。
+- 常规和纯本地曲库优先显示首屏歌曲，再在后台统计合并曲库的歌手、专辑和文件夹数量，统计完成即刷新三个标签。文件夹列表与详情使用渐变底上的白色文件夹图标。
 - `LocalMusicScanActivity` 与 `LocalMusicScanViewModel` 复用同一个扫描及导入确认页。媒体库扫描单独申请系统音频读取权限，拒绝后可切换为文件夹扫描。`LocalMusicTreeScanner` 从系统目录选择器取得持久 SAF 读授权，按实际文档树递归扫描。直接导入文件夹保留短音频。扫描结果支持取消、搜索、全选和反选。只有确认导入才写库。
 - `pm_local_music.db` V20 增量持久化真实 SAF 父目录、授权、歌曲关系、目录排除项和音质缓存。导入按文档身份和可验证的物理身份去重，保留既有歌曲播放 ID。文件夹刷新只读取对应目录的直接子项，权限失败或扫描不完整时保留已入库数据。移除只更新本地库，原音频、歌词和既有授权仍可访问。
 - `LocalLyricFileAccess` 按实际父目录读取同名歌词，保留手动匹词优先。歌曲行标签前置，展示 `L`、已验证音质和蓝色「词」。封面按可见行读取，音质和歌词状态在后台分批补齐。

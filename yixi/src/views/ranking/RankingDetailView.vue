@@ -251,6 +251,7 @@
 </template>
 
 <script setup lang="ts">
+import { getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import { computed, onMounted, ref, toRaw, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { NButton, NEmpty, NIcon, NInput, NSkeleton } from "naive-ui";
@@ -312,7 +313,7 @@ const source = computed<RankingSource>(() => {
   if (raw === "wy" || raw === "qq") return raw;
   return "kg";
 });
-const sourceLabel = computed(() => source.value.toUpperCase());
+const sourceLabel = computed(() => getSourceDisplayName(source.value));
 const rankingId = computed(() => String(route.query.id ?? ""));
 const secondaryId = computed<number | undefined>(() => {
   const raw = route.query.secondaryId;

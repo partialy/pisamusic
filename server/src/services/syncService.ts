@@ -8,7 +8,7 @@ export type { SyncAuth } from "../db/syncStore";
 
 export { SyncValidationError } from "./syncPayloadPolicy";
 import { SyncValidationError, validateSyncPayload } from "./syncPayloadPolicy";
-import { parentKey, planSyncChanges, syncKey as key, syncTime as time } from "./syncChangePlanner";
+import { parentKeys as resolveParentKeys, planSyncChanges, syncKey as key, syncTime as time } from "./syncChangePlanner";
 import { SORT, PART, validateSort, stageSortPart, assembleSort, removedSongScope, pruneRemovedSongs } from "./librarySortSync";
 export class SyncSnapshotExpiredError extends Error {
 }
@@ -123,7 +123,7 @@ export async function applySyncChanges(auth: store.SyncAuth, raw: unknown, db: D
     }
     const inputs = [...unique.values()];
     for (const c of inputs) if (c.itemType === SORT) await assembleSort(tx, auth, c);
-    const parentKeys = inputs.map(c => parentKey(c.itemType, c.itemKey)).filter((id): id is string => id !== null)
+    const parentKeys = inputs.flatMap(c => resolveParentKeys(c.itemType, c.itemKey))
       .map(itemKey => ({ itemType: "user_playlist", itemKey }));
     const deletions = inputs.filter(c => c.itemType === "user_playlist" && c.action === "delete").map(c => c.itemKey);
     const affectedSorts = inputs.map(removedSongScope).filter((scope): scope is string => !!scope);

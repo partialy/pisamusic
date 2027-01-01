@@ -98,6 +98,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         if (oldVersion < 31) cn.partialy.pm.thirdpartyfav.ThirdPartyFavoriteStore.createSchema(db)
         if (oldVersion < 33) createDownloadLibraryCacheTable(db)
         if (oldVersion < 34) upgradeLocalAudioSpecsV34(db)
+        if (oldVersion < 35) addColumnIfMissing(db, "local_songs", "metadata_edited", "INTEGER NOT NULL DEFAULT 0")
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -496,6 +497,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
                 title TEXT NOT NULL DEFAULT '',
                 artist TEXT NOT NULL DEFAULT '',
                 album TEXT NOT NULL DEFAULT '',
+                metadata_edited INTEGER NOT NULL DEFAULT 0,
                 duration INTEGER,
                 size INTEGER,
                 mime_type TEXT NOT NULL DEFAULT '',
@@ -649,7 +651,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 34
+        private const val DB_VERSION = 35
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

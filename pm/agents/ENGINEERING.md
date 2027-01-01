@@ -24,6 +24,7 @@
 - GitHub Actions 的 Android 构建入口为 `.github/workflows/build-android.yml`。通过既有 `PM_RELEASE_*` 环境变量签名，APK 签名和版本校验通过后创建 `android-v<version>` Tag 及草稿 Release。Secrets 与触发方式详见[流水线说明](../../.github/workflows/README.md)。
 - Debug 构建：`.\gradlew.bat assembleDebug`
 - Release 构建：`.\gradlew.bat assembleRelease`
+- Debug（含 Android Studio Run）的原生构建固定使用 CMake 内置联调密钥。Release 原生构建读取 `PM_ENC_V2_PEPPER_HEX`，GitHub Actions 从同名 Secret 注入并在编译前校验格式。
 - 安装 Debug：`.\gradlew.bat installDebug`
 - 单元测试：`.\gradlew.bat testDebugUnitTest`
 - 清理：`.\gradlew.bat clean`

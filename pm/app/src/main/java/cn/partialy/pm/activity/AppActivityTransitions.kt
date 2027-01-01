@@ -30,6 +30,7 @@ object AppActivityTransitions {
         @AnimRes enterAnimation: Int = R.anim.slide_to_left,
         useMiniPlayerTransition: Boolean = false,
     ) {
+        if ((context.findActivity() as? SettingsActivity)?.openRoute(intent) == true) return
         if (context.findActivity() == null) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)

@@ -1,17 +1,18 @@
 package cn.partialy.pm.action
 
+import cn.partialy.pm.activity.SettingsActivity
 import android.app.Activity
 import android.content.Intent
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.activity.*
 import cn.partialy.pm.activity.home.HomePlaylistExploreActivity
-import cn.partialy.pm.activity.setting.SettingAboutActivity
-import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
+import cn.partialy.pm.activity.setting.SettingAboutFragment
+import cn.partialy.pm.activity.setting.SettingAnnouncementsFragment
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.MusicSourceRuntime
-import cn.partialy.pm.nfc.ui.NfcCenterActivity
+import cn.partialy.pm.nfc.ui.NfcCenterFragment
 import cn.partialy.pm.ui.cloudmusic.submission.CloudMusicSubmissionSection
 import cn.partialy.pm.ui.dialog.RedemptionCodeBottomSheet
 import cn.partialy.pm.ui.discover.nativeui.DiscoverNativeFragment
@@ -101,7 +102,7 @@ internal object PmPageActionRouter {
                 ctx.activity.startActivity(PlayerLaunchRequest.createIntent(ctx.activity))
             }
         },
-        "announcements" to { ctx, _ -> launch(ctx.activity, SettingAnnouncementsActivity::class.java) },
+        "announcements" to { ctx, _ -> launch(ctx.activity, SettingAnnouncementsFragment::class.java) },
         "notifications" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
                 cn.partialy.pm.notification.NotificationCenterActivity.start(ctx.activity)
@@ -136,10 +137,10 @@ internal object PmPageActionRouter {
         "reset_password" to { ctx, _ -> AccountAssistActivity.start(ctx.activity, AccountAssistActivity.MODE_RESET) },
         "feedback" to { ctx, _ ->
             if (MusicSourceRuntime.guardModule(ctx.activity, "feedback")) {
-                FeedbackActivity.start(ctx.activity)
+                FeedbackFragment.start(ctx.activity)
             }
         },
-        "about" to { ctx, _ -> launch(ctx.activity, SettingAboutActivity::class.java) },
+        "about" to { ctx, _ -> launch(ctx.activity, SettingAboutFragment::class.java) },
         "checkin" to { ctx, _ ->
             if (!MusicSourceRuntime.guardModule(ctx.activity, "checkin")) return@to
             MainActivity.openNavigation(
@@ -245,8 +246,8 @@ internal object PmPageActionRouter {
                 RedemptionCodeBottomSheet.show(ctx.activity, ctx.onOverlayDismiss)
             }
         },
-        "feedback_history" to { ctx, _ -> FeedbackHistoryActivity.start(ctx.activity) },
-        "cached_songs" to { ctx, _ -> PlaybackCacheSongsActivity.start(ctx.activity) },
+        "feedback_history" to { ctx, _ -> FeedbackHistoryFragment.start(ctx.activity) },
+        "cached_songs" to { ctx, _ -> PlaybackCacheSongsFragment.start(ctx.activity) },
         "local_media_match" to { ctx, _ ->
             if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) {
                 throw PmActionException("UNSUPPORTED_PLATFORM", "当前版本未启用本地批量匹配")
@@ -256,17 +257,17 @@ internal object PmPageActionRouter {
         "local_music_scan" to { ctx, _ -> LocalMusicScanActivity.start(ctx.activity) },
         "custom_source" to { ctx, _ ->
             if (MusicSourceRuntime.guardModule(ctx.activity, "custom_source")) {
-                launch(ctx.activity, CustomSourceActivity::class.java)
+                launch(ctx.activity, CustomSourceFragment::class.java)
             }
         },
-        "audio_analysis" to { ctx, _ -> AudioAnalysisActivity.start(ctx.activity) },
-        "nfc_center" to { ctx, _ -> NfcCenterActivity.start(ctx.activity) },
-        "log_center" to { ctx, _ -> LogCenterActivity.start(ctx.activity) },
+        "audio_analysis" to { ctx, _ -> AudioAnalysisFragment.start(ctx.activity) },
+        "nfc_center" to { ctx, _ -> NfcCenterFragment.start(ctx.activity) },
+        "log_center" to { ctx, _ -> LogCenterFragment.start(ctx.activity) },
         "dev_debug" to { ctx, _ ->
             if (!BuildConfig.DEBUG) {
                 throw PmActionException("UNSUPPORTED_PLATFORM", "仅调试版本支持开发者调试页")
             }
-            launch(ctx.activity, DevDebugActivity::class.java)
+            launch(ctx.activity, DevDebugFragment::class.java)
         },
         "settings" to { ctx, _ -> SettingsActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer) },
         "account_settings" to { ctx, _ ->
@@ -276,41 +277,41 @@ internal object PmPageActionRouter {
                 LoginActivity.start(ctx.activity, preferDrawer = ctx.preferDrawer)
             }
         },
-        "playback_settings" to { ctx, _ -> PlaybackSettingsActivity.start(ctx.activity) },
-        "download_settings" to { ctx, _ -> DownloadSettingsActivity.start(ctx.activity) },
-        "appearance_settings" to { ctx, _ -> AppearanceSettingsActivity.start(ctx.activity) },
-        "player_settings" to { ctx, _ -> PlayerSettingsActivity.start(ctx.activity) },
-        "lyric_settings" to { ctx, _ -> LyricSettingsActivity.start(ctx.activity) },
-        "lyric_color_presets" to { ctx, _ -> LyricColorPresetsActivity.start(ctx.activity) },
-        "status_bar_lyric" to { ctx, _ -> StatusBarLyricSettingsActivity.start(ctx.activity) },
-        "lock_screen_lyric" to { ctx, _ -> LockScreenSettingsActivity.start(ctx.activity) },
-        "bluetooth_lyric" to { ctx, _ -> BluetoothLyricSettingsActivity.start(ctx.activity) },
-        "bluetooth_lyric_devices" to { ctx, _ -> BluetoothLyricDevicesActivity.start(ctx.activity) },
+        "playback_settings" to { ctx, _ -> PlaybackSettingsFragment.start(ctx.activity) },
+        "download_settings" to { ctx, _ -> DownloadSettingsFragment.start(ctx.activity) },
+        "appearance_settings" to { ctx, _ -> AppearanceSettingsFragment.start(ctx.activity) },
+        "player_settings" to { ctx, _ -> PlayerSettingsFragment.start(ctx.activity) },
+        "lyric_settings" to { ctx, _ -> LyricSettingsFragment.start(ctx.activity) },
+        "lyric_color_presets" to { ctx, _ -> LyricColorPresetsFragment.start(ctx.activity) },
+        "status_bar_lyric" to { ctx, _ -> StatusBarLyricSettingsFragment.start(ctx.activity) },
+        "lock_screen_lyric" to { ctx, _ -> LockScreenSettingsFragment.start(ctx.activity) },
+        "bluetooth_lyric" to { ctx, _ -> BluetoothLyricSettingsFragment.start(ctx.activity) },
+        "bluetooth_lyric_devices" to { ctx, _ -> BluetoothLyricDevicesFragment.start(ctx.activity) },
         "player_theme" to { ctx, p ->
             val tab = when (p["tab"]) {
-                "refreshed" -> PlayerThemeActivity.TAB_REFRESHED
-                "classic" -> PlayerThemeActivity.TAB_CLASSIC
-                "custom" -> PlayerThemeActivity.TAB_CUSTOM
+                "refreshed" -> PlayerThemeFragment.TAB_REFRESHED
+                "classic" -> PlayerThemeFragment.TAB_CLASSIC
+                "custom" -> PlayerThemeFragment.TAB_CUSTOM
                 else -> null
             }
-            PlayerThemeActivity.start(ctx.activity, tab)
+            PlayerThemeFragment.start(ctx.activity, tab)
         },
-        "audio_effects" to { ctx, _ -> AudioEffectsActivity.start(ctx.activity) },
-        "basic_audio_effects" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.BASIC) },
-        "advanced_audio_effects" to { ctx, _ -> AudioEffectAdvancedActivity.start(ctx.activity) },
-        "audio_effect_peq" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.PEQ) },
-        "audio_effect_tone" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.TONE) },
-        "audio_effect_spatial" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.SPATIAL) },
-        "audio_effect_reverb" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.REVERB) },
-        "audio_effect_output" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.OUTPUT) },
-        "audio_effect_presets" to { ctx, _ -> AudioEffectPresetEditActivity.start(ctx.activity) },
-        "cache_management" to { ctx, _ -> CacheManagementActivity.start(ctx.activity) },
-        "data_management" to { ctx, _ -> DataSettingsActivity.start(ctx.activity) },
-        "favorites_sync" to { ctx, _ -> FavoritesSyncSettingsActivity.start(ctx.activity) },
+        "audio_effects" to { ctx, _ -> AudioEffectsFragment.start(ctx.activity) },
+        "basic_audio_effects" to { ctx, _ -> AudioEffectModuleFragment.start(ctx.activity, DspControlPage.BASIC) },
+        "advanced_audio_effects" to { ctx, _ -> AudioEffectAdvancedFragment.start(ctx.activity) },
+        "audio_effect_peq" to { ctx, _ -> AudioEffectModuleFragment.start(ctx.activity, DspControlPage.PEQ) },
+        "audio_effect_tone" to { ctx, _ -> AudioEffectModuleFragment.start(ctx.activity, DspControlPage.TONE) },
+        "audio_effect_spatial" to { ctx, _ -> AudioEffectModuleFragment.start(ctx.activity, DspControlPage.SPATIAL) },
+        "audio_effect_reverb" to { ctx, _ -> AudioEffectModuleFragment.start(ctx.activity, DspControlPage.REVERB) },
+        "audio_effect_output" to { ctx, _ -> AudioEffectModuleFragment.start(ctx.activity, DspControlPage.OUTPUT) },
+        "audio_effect_presets" to { ctx, _ -> AudioEffectPresetEditFragment.start(ctx.activity) },
+        "cache_management" to { ctx, _ -> CacheManagementFragment.start(ctx.activity) },
+        "data_management" to { ctx, _ -> DataManagementFragment.start(ctx.activity) },
+        "favorites_sync" to { ctx, _ -> FavoritesSyncSettingsFragment.start(ctx.activity) },
         "third_party_accounts" to { ctx, _ -> ThirdPartyAccountsActivity.start(ctx.activity) },
-        "labs_settings" to { ctx, _ -> LabsSettingsActivity.start(ctx.activity) },
-        "diagnostics_settings" to { ctx, _ -> DiagnosticsSettingsActivity.start(ctx.activity) },
-        "permission_settings" to { ctx, _ -> PermissionSettingsActivity.start(ctx.activity) },
+        "labs_settings" to { ctx, _ -> LabsSettingsFragment.start(ctx.activity) },
+        "diagnostics_settings" to { ctx, _ -> DiagnosticsSettingsFragment.start(ctx.activity) },
+        "permission_settings" to { ctx, _ -> PermissionSettingsFragment.start(ctx.activity) },
     )
 
     fun supports(page: String?): Boolean {
@@ -326,7 +327,7 @@ internal object PmPageActionRouter {
         handler(ctx, params)
     }
 
-    private fun launch(activity: Activity, page: Class<out Activity>) {
-        AppActivityTransitions.startConfiguredPage(activity, Intent(activity, page))
+    private fun launch(activity: Activity, page: Class<*>) {
+        AppActivityTransitions.startConfiguredPage(activity, SettingsActivity.pageIntent(activity, page))
     }
 }

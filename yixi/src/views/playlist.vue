@@ -103,7 +103,7 @@ import { convertor } from "@/utils/convertor";
 import { reportError } from "@/utils/errorReporter";
 import { fetchAllPlaylistTracks } from "@/utils/playlistTracks";
 
-import { MUSIC_SERVICE_SOURCES, isMusicServiceSource, getSourceTagLabel, type MusicServiceSource } from "@/musicQuality/musicSourceRuntime";
+import { MUSIC_SERVICE_SOURCES, isMusicServiceSource, getSourceDisplayName, type MusicServiceSource } from "@/musicQuality/musicSourceRuntime";
 import { useRuntimeConfigStore } from "@/store";
 type PlaylistSource = "kg" | "wy" | MusicServiceSource;
 
@@ -121,8 +121,8 @@ const runtimeConfig = useRuntimeConfigStore();
 const sourceOptions = computed<SelectOption[]>(() => [
   ...(["kg", "wy"] as const)
     .filter(source => runtimeConfig.can(source, "playlistCategories"))
-    .map(source => ({ label: source.toUpperCase(), value: source })),
-  ...MUSIC_SERVICE_SOURCES.filter(source => runtimeConfig.can(source, "playlistTracks") && (runtimeConfig.can(source, "playlistRecommended") || (source === "qq" && runtimeConfig.can(source, "playlistCategories") && runtimeConfig.can(source, "playlistCategory")))).map(source => ({ label: getSourceTagLabel(source), value: source })),
+    .map(source => ({ label: getSourceDisplayName(source), value: source })),
+  ...MUSIC_SERVICE_SOURCES.filter(source => runtimeConfig.can(source, "playlistTracks") && (runtimeConfig.can(source, "playlistRecommended") || (source === "qq" && runtimeConfig.can(source, "playlistCategories") && runtimeConfig.can(source, "playlistCategory")))).map(source => ({ label: getSourceDisplayName(source), value: source })),
 ]);
 
 const playbackCommands = usePlaybackCommands();

@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
 import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
@@ -32,26 +33,20 @@ internal object FireflySourceSegments {
         else -> null
     }
 
-    private fun label(source: String) = when (source) {
-        "kg-lite" -> "KL"
-        "kg" -> "KG"
-        "wy" -> "WY"
-        "qq" -> "QQ"
-        else -> "其他"
-    }
-
     fun items(enabled: (String) -> Boolean = { true }) = sourceIds.map { source ->
-        PmSegmentItem(source, label(source), enabled(source), palette(source))
+        PmSegmentItem(source, SongSourceTagBinder.fullLabel(source), enabled(source), palette(source))
     }
 
     fun tag(context: Context, source: String) = TextView(context).apply {
-        bindTag(this, label(source), palette(source))
+        val type = SongType.fromCanonicalSourceOrNull(source)
+        val label = type?.let { SongSourceTagBinder.shortLabel(context, it) } ?: "其他"
+        bindTag(this, label, palette(source))
         layoutParams = ViewGroup.LayoutParams(-2, -2)
     }
 
     fun bindTag(view: TextView, type: SongType) {
         val source = type.toCanonicalSource()
-        val text = if (source in sourceIds) label(source) else SongSourceTagBinder.shortLabel(view.context, type)
+        val text = SongSourceTagBinder.shortLabel(view.context, type)
         val colors = when (type) {
             SongType.MIGU -> PmSegmentTagStyle(R.color.song_tag_migu_text, R.color.song_tag_migu_fill, R.color.song_tag_migu_border)
             SongType.FIVESING -> PmSegmentTagStyle(R.color.song_tag_fivesing_text, R.color.song_tag_fivesing_fill, R.color.song_tag_fivesing_border)

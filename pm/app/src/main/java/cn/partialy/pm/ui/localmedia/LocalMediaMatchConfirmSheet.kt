@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.localmedia
 
+import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -49,8 +50,8 @@ internal object LocalMediaMatchConfirmSheet {
         search: SongSearchRepository,
         lyrics: LyricRepository,
         onChanged: () -> Unit,
-    ) {
-        val target = row.track?.song ?: return
+    ): Dialog? {
+        val target = row.track?.song ?: return null
         val item = row.item
         val dialog = PmBottomSheet.createDialog(activity)
         val b = BottomSheetLocalMediaMatchConfirmBinding.inflate(activity.layoutInflater)
@@ -358,6 +359,7 @@ internal object LocalMediaMatchConfirmSheet {
         renderCandidates()
         updateState()
         dialog.show()
+        return dialog
     }
 
     private fun duration(ms: Long?): String = ms?.takeIf { it > 0 }?.let {

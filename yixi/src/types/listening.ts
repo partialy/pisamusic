@@ -1,3 +1,5 @@
+import { getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
+
 export type ListeningSource = "kg" | "kg-lite" | "wy" | "kw" | "cloud" | "local";
 export type ListeningTerminalReason = "natural_end" | "manual_next" | "stop" | "error" | "app_exit";
 
@@ -87,7 +89,12 @@ export type ListeningInsights = {
   sources: Array<{source:ListeningSource; listenedMs:number; ratio:number}>;
 };
 export const LISTENING_SOURCE_LABELS: Record<string,string> = {
-  kg:"KG", "kg-lite":"KL", wy:"WY", kw:"KW", cloud:"C", local:"L",
+  kg: getSourceDisplayName("kg"),
+  "kg-lite": getSourceDisplayName("kg-lite"),
+  wy: getSourceDisplayName("wy"),
+  kw: getSourceDisplayName("kw"),
+  cloud: getSourceDisplayName("cloud"),
+  local: getSourceDisplayName("local"),
 };
 export function listeningSourceLabel(source:string) {
   return LISTENING_SOURCE_LABELS[source.toLowerCase()] ?? "—";

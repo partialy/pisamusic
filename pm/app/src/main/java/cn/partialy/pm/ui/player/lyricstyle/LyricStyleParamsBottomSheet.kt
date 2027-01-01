@@ -25,7 +25,7 @@ import androidx.lifecycle.LifecycleOwner
 import cn.partialy.pm.R
 import cn.partialy.pm.statusbarlyric.StatusBarLyricEffectConfigRepository
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
-import cn.partialy.pm.activity.LyricColorPresetsActivity
+import cn.partialy.pm.activity.LyricColorPresetsFragment
 import cn.partialy.pm.databinding.BottomSheetLyricStyleParamsBinding
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.LyricPreviewController
@@ -290,7 +290,7 @@ internal object LyricStyleParamsBottomSheet {
                 setOnClickListener {
                     preview.setVisible(false)
                     accessor.flush()
-                    LyricColorPresetsActivity.start(activity, styleId = styleId, focusSlotKey = slotKey, sourceMode = mode.name)
+                    LyricColorPresetsFragment.start(activity, styleId = styleId, focusSlotKey = slotKey, sourceMode = mode.name)
                 }
             }
             rowWrapper.addView(presetBtn)

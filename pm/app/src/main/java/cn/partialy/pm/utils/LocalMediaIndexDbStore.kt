@@ -110,14 +110,14 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
 
     internal fun upsertLocalCoverMatch(song: SongInfo, source: SongInfo, path: String,
         method: LocalMediaMatchMethod, signature: String, canCommit: () -> Boolean = { true },
-        onSaved: () -> Unit = {}): Boolean {
+        onSaved: () -> Unit = {}, overwriteManual: Boolean = false): Boolean {
         require(song.type == SongType.LOCAL && source.type != SongType.LOCAL && signature.isNotBlank())
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
             if (!canCommit()) return false
             val previous = getCover(song)
-            if (previous?.method == LocalMediaMatchMethod.MANUAL) return false
+            if (!overwriteManual && previous?.method == LocalMediaMatchMethod.MANUAL) return false
             val values = ContentValues().apply {
                 put("song_key", song.mediaKey()); put("song_type", song.type.name); put("song_id", song.id)
                 put("song_name", song.name); put("artist", song.artist)
@@ -134,13 +134,18 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
         } finally { db.endTransaction() }
     }
 
-    internal fun upsertLocalEmbeddedCover(song: SongInfo, pathOrNone: String, signature: String): Boolean {
+    internal fun upsertLocalEmbeddedCover(
+        song: SongInfo,
+        pathOrNone: String,
+        signature: String,
+        overwriteMatched: Boolean = false,
+    ): Boolean {
         if (song.type != SongType.LOCAL || pathOrNone.isBlank() || signature.isBlank()) return false
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
             val previous = getCover(song)
-            if (previous != null && previous.method != null && previous.fileSignature == signature &&
+            if (!overwriteMatched && previous != null && previous.method != null && previous.fileSignature == signature &&
                 (previous.source == "local_manual_match" || previous.source == "local_auto_match")
             ) {
                 return false

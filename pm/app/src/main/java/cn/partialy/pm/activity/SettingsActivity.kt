@@ -1,297 +1,198 @@
 package cn.partialy.pm.activity
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.TextView
-import android.widget.EditText
-import android.widget.LinearLayout
-import androidx.core.widget.NestedScrollView
-import androidx.core.widget.doAfterTextChanged
-import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
-import cn.partialy.pm.ui.widget.PmStateMessageView
-import cn.partialy.pm.ui.widget.PmStateKind
-import cn.partialy.pm.ui.insets.PmImeActions
-import cn.partialy.pm.ui.settings.SettingsHeaderController
-import cn.partialy.pm.ui.settings.SettingsSearchIndex
-import cn.partialy.pm.network.auth.AccountSessionStore
-import coil.load
-import coil.transform.CircleCropTransformation
-import androidx.annotation.DrawableRes
-import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.BuildConfig
+import androidx.activity.OnBackPressedCallback
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.activity.setting.SettingAboutActivity
-import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
-import cn.partialy.pm.ui.settings.ManualUpdateChecker
-import cn.partialy.pm.databinding.IncludePmInlineSearchBinding
-import cn.partialy.pm.ui.settings.SettingsHomeViews
-import cn.partialy.pm.ui.settings.SettingsRegistry
-import cn.partialy.pm.ui.dialog.AppShareBottomSheet
-import cn.partialy.pm.utils.ServerDevicePrefs
+import cn.partialy.pm.activity.setting.SettingAboutFragment
+import cn.partialy.pm.activity.setting.SettingAnnouncementsFragment
+import cn.partialy.pm.databinding.ActivitySettingsHostBinding
+import cn.partialy.pm.nfc.ui.NfcCenterFragment
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.navigation.HyperOsSpringSlideTransitionSpec
+import cn.partialy.pm.ui.navigation.MainSecondaryPageNavigator
+import cn.partialy.pm.ui.settings.SettingsPageFragment
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
-open class SettingsActivity : BaseActivity() {
-    protected open val openAsDrawer: Boolean = true
-    private lateinit var binding: SettingsHomeViews
-    private var header: SettingsHeaderController? = null
-    private var searchInput: EditText? = null
-    private var pendingSearch: String = ""
-    private var pendingScroll: Int = 0
+class SettingsActivity : BaseActivity() {
+    private lateinit var binding: ActivitySettingsHostBinding
+    private lateinit var navigator: MainSecondaryPageNavigator
+    private var pendingRoute: Intent? = null
+    private var fragmentsStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 先创建绑定
-        binding = SettingsHomeViews(layoutInflater.inflate(R.layout.activity_settings_refreshed, null) as ViewGroup)
-        // 在调用 super.onCreate 之前设置 contentView，这样父类就能找到根视图
-        if (openAsDrawer) {
-            setDrawerContentView(binding.root, savedInstanceState)
-        } else {
-            setContentView(binding.root)
-        }
-        // 调用父类的 onCreate，它会添加悬浮按钮
         super.onCreate(savedInstanceState)
-
-        binding.toolbar.setTitle(R.string.settings)
-
-        binding.toolbar.setNavigationOnClickListener {
-            finish()
+        binding = ActivitySettingsHostBinding.inflate(layoutInflater)
+        setDrawerContentView(binding.root, savedInstanceState)
+        val fm = supportFragmentManager
+        if (fm.findFragmentById(R.id.settingsHomeContainer) == null) {
+            fm.beginTransaction()
+                .add(R.id.settingsHomeContainer, SettingsHomeFragment())
+                .commitNow()
         }
-
-        bindSettingsItems()
-        pendingSearch = savedInstanceState?.getString("settings_query").orEmpty()
-        pendingScroll = savedInstanceState?.getInt("settings_scroll") ?: 0
-        bindRefreshed()
-    }
-
-    private fun bindNavRow(
-        row: View,
-        @DrawableRes iconRes: Int,
-        title: CharSequence,
-        value: CharSequence?,
-    ) {
-        row.findViewById<ImageView>(R.id.iconImageView).setImageResource(iconRes)
-        row.findViewById<TextView>(R.id.titleTextView).text = title
-        val valueTv = row.findViewById<TextView>(R.id.valueTextView)
-        if (value.isNullOrEmpty()) {
-            valueTv.visibility = View.GONE
-            valueTv.text = ""
-        } else {
-            valueTv.visibility = View.VISIBLE
-            valueTv.text = value
-        }
-    }
-
-    private fun openPage(page: Class<*>) {
-        AppActivityTransitions.startConfiguredPage(this, Intent(this, page))
-    }
-
-    private fun buildHomeRows() {
-        val container = findViewById<LinearLayout>(R.id.settingsDynamicGroups)
-        container.removeAllViews()
-        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-        SettingsRegistry.visibleHome().groupBy { it.group }.forEach { (group, entries) ->
-            container.addView(TextView(this).apply {
-                text = getString(group)
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.colorOnBgSecond))
-                setPadding(dp(18), dp(8), dp(18), dp(6))
-            }, LinearLayout.LayoutParams(-1, -2))
-            val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            container.addView(rows, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-            entries.forEachIndexed { i, entry ->
-                if (i > 0) rows.addView(View(this).apply {
-                    setBackgroundColor(ContextCompat.getColor(this@SettingsActivity, R.color.settings_card_inset_divider))
-                }, LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(54); marginEnd = dp(18) })
-                val row = layoutInflater.inflate(R.layout.item_settings_flat_row, rows, false)
-                row.id = entry.row
-                rows.addView(row)
+        navigator = MainSecondaryPageNavigator(
+            activity = this,
+            fragmentManager = fm,
+            overlayContainer = binding.settingsPageOverlay,
+            drawerScrimView = binding.settingsPageScrim,
+            drawerHostView = binding.settingsPageHost,
+            container = binding.settingsPageContainer,
+            isTabletDrawerMode = false,
+            rootContentProvider = { binding.settingsHomeContainer },
+            onChromeStateChanged = { _, _, _ -> },
+            onStackStateChanged = ::syncPageLifecycle,
+            onFrameChanged = {},
+            onReturnedToRoot = {},
+            onMiniPlayerSuppressedAnimated = {},
+            onBeginMiniPlayerTransition = { 0f },
+            hostedInMain = false,
+        )
+        navigator.restoreInstanceState(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!navigator.handleBackPressed()) finish()
             }
-        }
+        })
+        if (savedInstanceState == null) openRoute(intent)
     }
 
-    private fun bindSettingsItems() {
-        buildHomeRows()
-        SettingsRegistry.visibleHome().forEach { entry ->
-            val row = findViewById<View>(entry.row)
-            bindNavRow(row, entry.icon, getString(entry.title), null)
-            row.findViewById<ImageView>(R.id.iconImageView).setColorFilter(ContextCompat.getColor(this, entry.tint))
-            row.setOnClickListener {
-                when (entry.row) {
-                R.id.playbackSettings -> PlaybackSettingsActivity.start(this)
-                R.id.audioEffectsSettings -> AudioEffectsActivity.start(this)
-                R.id.lyricSettings -> openPage(LyricSettingsActivity::class.java)
-                R.id.downloadSettings -> DownloadSettingsActivity.start(this)
-                R.id.appearanceSettings -> AppearanceSettingsActivity.start(this)
-                R.id.playerSettings -> PlayerSettingsActivity.start(this)
-                R.id.dataManagement -> DataManagementActivity.start(this)
-                R.id.storageSettings -> CacheManagementActivity.start(this)
-                R.id.diagnosticsSettings -> DiagnosticsSettingsActivity.start(this)
-                R.id.moreSettings -> openPage(LabsSettingsActivity::class.java)
-                R.id.feedbackEntry -> FeedbackActivity.start(this)
-                R.id.announcementEntry -> openPage(SettingAnnouncementsActivity::class.java)
-                R.id.checkUpdateEntry -> ManualUpdateChecker.check(this)
-                R.id.appShareEntry -> AppShareBottomSheet.show(this)
-                R.id.permissionEntry -> openPage(PermissionSettingsActivity::class.java)
-                R.id.aboutEntry -> openPage(SettingAboutActivity::class.java)
-                    R.id.devDebugEntry -> openPage(DevDebugActivity::class.java)
-                }
-            }
-        }
-        findViewById<View>(R.id.devDebugEntry)?.isVisible = BuildConfig.DEBUG
-        bindDeviceIdLabel()
+    override fun onStart() {
+        super.onStart()
+        // FragmentManager 此时才能创建子页视图，直达页直接参与首帧和 Activity 转场。
+        fragmentsStarted = true
+        dispatchPendingRoute(animate = false)
     }
 
-    override fun onResume() {
-        super.onResume()
-        bindDeviceIdLabel()
-        header?.refresh()
-        bindAccount()
-        renderSearch(searchInput?.text?.toString().orEmpty())
+    override fun onStop() {
+        fragmentsStarted = false
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openRoute(intent)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        dispatchPendingRoute()
+    }
+
+    private fun dispatchPendingRoute(animate: Boolean = true) {
+        val route = pendingRoute ?: return
+        pendingRoute = null
+        openRoute(route, animate)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
-        outState.putString("settings_query", searchInput?.text?.toString().orEmpty())
-        outState.putInt("settings_scroll", findViewById<NestedScrollView>(R.id.settingsScroll)?.scrollY ?: 0)
+        navigator.saveInstanceState(outState)
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
-        header?.release()
+        navigator.release()
         super.onDestroy()
     }
 
-    private fun bindRefreshed() {
-        val scroll = findViewById<NestedScrollView>(R.id.settingsScroll)
-        header = SettingsHeaderController(this, binding.root, scroll, protectIme = true)
-        val inlineSearch = IncludePmInlineSearchBinding.bind(findViewById(R.id.inlineSearch))
-        searchInput = inlineSearch.searchInput.apply {
-            setHint(R.string.settings_search_hint)
-            doAfterTextChanged { renderSearch(it?.toString().orEmpty()) }
-            setText(pendingSearch)
-            setOnEditorActionListener { v, _, _ ->
-                PmImeActions.hide(v, clearFocus = true)
-                true
-            }
-        }
-        inlineSearch.clearSearchButton.setOnClickListener { searchInput?.text?.clear() }
-        scroll.post { scroll.scrollTo(0, pendingScroll) }
-        bindAccount()
-        renderSearch(pendingSearch)
+    internal fun closePage(page: Fragment) {
+        if (page.id == R.id.settingsHomeContainer && !navigator.hasPages) finish()
+        else navigator.close(page)
     }
 
-    private fun bindAccount() {
-        val session = AccountSessionStore.read(this)
-        findViewById<TextView>(R.id.settingsAccountName).text = if (session.loggedIn)
-            session.user.displayName.ifBlank { getString(R.string.account_default_user) }
-        else getString(R.string.settings_account_guest)
-        findViewById<TextView>(R.id.settingsAccountSummary).text = if (!session.loggedIn)
-            getString(R.string.settings_account_login)
-        else if (session.vipActive) getString(R.string.settings_account_vip)
-        else getString(R.string.settings_account_profile)
-        val avatar = if (session.loggedIn) runtimeConfigManager.resolveSystemUrl(
-            session.user.avatarUrl.ifBlank { session.user.avatar }.trim()
-        ) else null
-        findViewById<ImageView>(R.id.settingsAccountAvatar).load(avatar ?: R.drawable.ic_pm_icon) {
-            transformations(CircleCropTransformation())
-            placeholder(R.drawable.ic_pm_icon)
-            error(R.drawable.ic_pm_icon)
+    internal fun openRoute(request: Intent, animate: Boolean = true): Boolean {
+        if (request.component?.className != SettingsActivity::class.java.name) return false
+        if (!fragmentsStarted || supportFragmentManager.isStateSaved) {
+            pendingRoute = Intent(request)
+            return true
         }
-        findViewById<View>(R.id.settingsAccountRow).setOnClickListener {
-            if (AccountSessionStore.read(this).loggedIn) AccountProfileActivity.start(this)
-            else LoginActivity.start(this)
+        val destination = request.getStringExtra(EXTRA_PAGE)
+        if (destination == null) {
+            if (navigator.hasPages) navigator.clearAll()
+            return true
         }
+        val type = pages[destination] ?: return false
+        val args = Bundle(request.extras ?: Bundle()).apply { remove(EXTRA_PAGE) }
+        val current = navigator.topPage
+        if (type == current?.javaClass && args.isEmpty) return true
+        currentFocus?.let { PmImeActions.hide(it, clearFocus = true) }
+        val page = supportFragmentManager.fragmentFactory.instantiate(classLoader, type.name)
+        page.arguments = args
+        return navigator.push(page, type.simpleName, HyperOsSpringSlideTransitionSpec, animate = animate)
     }
 
-    private fun renderSearch(query: String) {
-        val input = searchInput ?: return
-        val results = findViewById<LinearLayout>(R.id.settingsSearchResults)
-        val groups = findViewById<View>(R.id.settingsHomeGroups)
-        val active = query.isNotBlank()
-        findViewById<View>(R.id.clearSearchButton).isVisible = query.isNotEmpty()
-        groups.isVisible = !active
-        results.isVisible = active
-        results.removeAllViews()
-        if (!active) return
-        val matches = SettingsSearchIndex.search(this, query)
-        if (matches.isEmpty()) {
-            results.addView(PmStateMessageView(this).apply {
-                stateKind = PmStateKind.SEARCH_EMPTY
-                text = getString(R.string.settings_search_empty)
-                val pad = (24 * resources.displayMetrics.density).toInt()
-                setPadding(pad, pad, pad, pad)
-            })
-            return
+    private fun syncPageLifecycle(hasPages: Boolean) {
+        val fm = supportFragmentManager
+        if (fm.isStateSaved) return
+        val front = if (hasPages) navigator.topPage else fm.findFragmentById(R.id.settingsHomeContainer)
+        val transaction = fm.beginTransaction()
+        fm.fragments.filterIsInstance<SettingsPageFragment>().forEach { page ->
+            transaction.setMaxLifecycle(page, if (page === front) Lifecycle.State.RESUMED else Lifecycle.State.STARTED)
         }
-        results.addView(TextView(this).apply {
-            text = getString(R.string.settings_search_count, matches.size)
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(context, R.color.colorOnBgSecond))
-            val density = resources.displayMetrics.density
-            setPadding((18 * density).toInt(), (8 * density).toInt(), (18 * density).toInt(), (8 * density).toInt())
-        })
-        matches.forEachIndexed { index, entry ->
-            if (index > 0) results.addView(View(this).apply {
-                setBackgroundColor(ContextCompat.getColor(context, R.color.settings_card_inset_divider))
-                layoutParams = LinearLayout.LayoutParams(-1, 1).apply {
-                    marginStart = (18 * resources.displayMetrics.density).toInt()
-                    marginEnd = marginStart
-                }
-            })
-            val row = layoutInflater.inflate(R.layout.item_sub_settings_option, results, false)
-            row.findViewById<TextView>(R.id.titleTextView).text = android.text.SpannableString(entry.title).apply {
-                val term = query.trim()
-                val start = entry.title.indexOf(term, ignoreCase = true)
-                if (start >= 0) setSpan(android.text.style.ForegroundColorSpan(
-                    ContextCompat.getColor(this@SettingsActivity, R.color.search_brand)),
-                    start, start + term.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            row.findViewById<TextView>(R.id.summaryTextView).apply {
-                text = entry.path
-                isVisible = entry.path.isNotEmpty()
-            }
-            results.addView(row)
-            row.setOnClickListener {
-                PmImeActions.hide(input, clearFocus = true)
-                cn.partialy.pm.ui.settings.SettingsNavigator.open(this, entry)
-            }
+        transaction.commitNow()
+        binding.settingsHomeContainer.importantForAccessibility = if (hasPages) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         }
     }
-
-    private fun bindDeviceIdLabel() {
-        val deviceId = ServerDevicePrefs.getDeviceId(this).trim()
-        val display = deviceId.ifEmpty { getString(R.string.settings_device_id_missing) }
-        binding.deviceIdLabelTextView.apply {
-            text = getString(R.string.settings_device_id_value, display)
-            setOnClickListener {
-                if (deviceId.isEmpty()) {
-                    PmMessage.warning(this@SettingsActivity, R.string.settings_device_id_pending)
-                    return@setOnClickListener
-                }
-                try {
-                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.settings_device_id_clip_label), deviceId))
-                    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
-                        PmMessage.success(this@SettingsActivity, R.string.settings_device_id_copied)
-                    }
-                } catch (_: Exception) {
-                    PmMessage.error(this@SettingsActivity, R.string.common_copy_failed)
-                }
-            }
-        }
-    }
-
 
     companion object {
+        private const val EXTRA_PAGE = "cn.partialy.pm.settings.PAGE"
+        private val pages = listOf(
+            PlaybackSettingsFragment::class.java,
+            AppearanceSettingsFragment::class.java,
+            PlayerSettingsFragment::class.java,
+            DownloadSettingsFragment::class.java,
+            AudioEffectsFragment::class.java,
+            AudioEffectAdvancedFragment::class.java,
+            AudioEffectModuleFragment::class.java,
+            AudioEffectPresetEditFragment::class.java,
+            PermissionSettingsFragment::class.java,
+            LyricSettingsFragment::class.java,
+            StatusBarLyricSettingsFragment::class.java,
+            BluetoothLyricSettingsFragment::class.java,
+            BluetoothLyricDevicesFragment::class.java,
+            LockScreenSettingsFragment::class.java,
+            LyricFontPickerFragment::class.java,
+            LyricColorPresetsFragment::class.java,
+            PlayerThemeFragment::class.java,
+            DataManagementFragment::class.java,
+            FavoritesSyncSettingsFragment::class.java,
+            CacheManagementFragment::class.java,
+            PlaybackCacheSongsFragment::class.java,
+            DiagnosticsSettingsFragment::class.java,
+            DevDebugFragment::class.java,
+            LabsSettingsFragment::class.java,
+            LogCenterFragment::class.java,
+            FeedbackFragment::class.java,
+            FeedbackHistoryFragment::class.java,
+            SettingAnnouncementsFragment::class.java,
+            SettingAboutFragment::class.java,
+            CustomSourceFragment::class.java,
+            AudioAnalysisFragment::class.java,
+            NfcCenterFragment::class.java,
+        ).associateBy { it.name }
+
+        internal fun pageIntent(context: Context, destination: Class<*>): Intent =
+            if (destination.name in pages) {
+                hostIntent(context).putExtra(EXTRA_PAGE, destination.name)
+            } else {
+                Intent(context, destination)
+            }
+
         fun start(context: Context, @Suppress("UNUSED_PARAMETER") preferDrawer: Boolean = true) {
-            AppActivityTransitions.startDrawerPage(context, Intent(context, SettingsActivity::class.java))
+            AppActivityTransitions.startDrawerPage(context, hostIntent(context))
         }
+
+        private fun hostIntent(context: Context): Intent =
+            Intent(context, SettingsActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
     }
 }

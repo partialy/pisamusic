@@ -312,7 +312,7 @@ const isSelectedMethodAvailable = computed(() => {
 const sourceOptions = computed(() =>
   FIREFLY_SOURCES.map((item) => ({
     value: item.id,
-    label: item.shortLabel,
+    label: item.name,
     disabled: !isSourceEnabled(item.id) || isSourceLocked.value || busy.value,
     tagStyle: {
       color: item.color,

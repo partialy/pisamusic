@@ -5,6 +5,7 @@ export type AppUpdatePayload = {
   latestVersion: string;
   updateTime: string;
   forceUpdate: boolean;
+  minSupportedVersion?: string | null;
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
@@ -45,6 +46,7 @@ export type ReleaseInfo = {
   latestVersion: string;
   updateTime: string;
   forceUpdate: boolean;
+  minSupportedVersion?: string | null;
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
@@ -169,6 +171,7 @@ export type UpdateHistoryItem = {
   version: string;
   updateTime: string;
   forceUpdate: boolean;
+  minSupportedVersion?: string | null;
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
@@ -388,6 +391,7 @@ export type UpdateFormDraft = {
   version: string;
   updateTime: string;
   forceUpdate: boolean;
+  minSupportedVersion?: string | null;
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;

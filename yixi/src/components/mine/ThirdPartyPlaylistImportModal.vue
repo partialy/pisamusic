@@ -36,7 +36,7 @@
         <n-empty
           v-else-if="!hasAnyThirdPartyLogin && !store.candidatePlaylists.length"
           class="empty-wrap"
-          description="请先登录酷狗、网易云或 QQ 音乐账号后再拉取歌单"
+          description="请先登录 KG、WY 或 QQ 账号后再拉取歌单"
         >
           <template #extra>
             <n-button type="primary" round @click="handleGoAccount">
@@ -76,7 +76,7 @@
             <div class="candidate-info">
               <div class="candidate-title-row">
                 <span class="source-pill" :class="`source-${item.source}`">
-                  {{ item.source.toUpperCase() }}
+                  {{ getSourceTagLabel(item.source) }}
                 </span>
                 <span class="candidate-name" :title="item.name">{{ item.name }}</span>
               </div>
@@ -171,7 +171,7 @@ import BatchSegmentedActions, {
 } from "@/components/batch/BatchSegmentedActions.vue";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import { KGIcon, ListUnorderedIcon, NeteaseIcon } from "@/icons";
-import { getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
+import { getSourceTagColor, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { useMineLibraryStore } from "@/store";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { getSongCover } from "@/utils/common";
@@ -363,7 +363,7 @@ function handleSelectAction(key: string) {
 async function handleRefreshAction() {
   if (busy.value) return;
   if (!hasAnyThirdPartyLogin.value) {
-    window.$message.warning("请先登录酷狗或网易云账号后再刷新");
+    window.$message.warning("请先登录 KG 或 WY 账号后再刷新");
     return;
   }
   try {

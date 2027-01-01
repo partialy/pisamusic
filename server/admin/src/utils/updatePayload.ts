@@ -1,5 +1,5 @@
 import type { AppUpdatePayload, UpdateFormDraft, UpdateHistoryItem } from "../types/config";
-import { RELEASE_PLATFORM_LABELS } from "./releaseFormHelpers";
+import { RELEASE_PLATFORM_LABELS, supportsMinimumReleaseVersion } from "./releaseFormHelpers";
 
 export const DEFAULT_UPDATE_APP_NAME = "Pisa Music";
 
@@ -9,6 +9,8 @@ export function historyItemToDraft(item: UpdateHistoryItem): UpdateFormDraft {
     version: item.version,
     updateTime: item.updateTime,
     forceUpdate: item.forceUpdate,
+    ...(supportsMinimumReleaseVersion(item.platform)
+      ? { minSupportedVersion: item.minSupportedVersion ?? (item.forceUpdate ? item.version : null) } : {}),
     downloadUrl: item.downloadUrl,
     officialUrl: item.officialUrl,
     updateContent: item.updateContent,
@@ -34,6 +36,8 @@ export function appUpdateToDraft(u: AppUpdatePayload): UpdateFormDraft {
     version: u.latestVersion,
     updateTime: u.updateTime,
     forceUpdate: u.forceUpdate,
+    ...(supportsMinimumReleaseVersion(u.platform ?? "android")
+      ? { minSupportedVersion: u.minSupportedVersion ?? (u.forceUpdate ? u.latestVersion : null) } : {}),
     downloadUrl: u.downloadUrl,
     officialUrl: u.officialUrl,
     updateContent: u.updateContent,
@@ -54,6 +58,7 @@ export function appUpdateToDraft(u: AppUpdatePayload): UpdateFormDraft {
 }
 
 export function draftToPayload(d: UpdateFormDraft): AppUpdatePayload {
+  const supportsMinimum = supportsMinimumReleaseVersion(d.platform);
   const appName = d.appName.trim();
   const appIconUrl = d.appIconUrl.trim();
   const skipButtonText = d.skipButtonText.trim();
@@ -66,7 +71,9 @@ export function draftToPayload(d: UpdateFormDraft): AppUpdatePayload {
     platform: d.platform,
     latestVersion: d.version.trim(),
     updateTime: d.updateTime.trim(),
-    forceUpdate: d.forceUpdate,
+    forceUpdate: supportsMinimum ? false : d.forceUpdate,
+    ...(supportsMinimum && d.minSupportedVersion !== undefined
+      ? { minSupportedVersion: d.minSupportedVersion?.trim() ?? null } : {}),
     downloadUrl: d.downloadUrl.trim(),
     officialUrl: d.officialUrl.trim(),
     updateContent: d.updateContent.trim(),

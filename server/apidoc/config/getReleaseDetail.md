@@ -18,6 +18,7 @@
 | :--- | :--- | :--- | :--- |
 | `platform` | `string` | 是 | 目标平台：`desktop`、`android`、`ios` 或 `mac`（`pc` 自动映射为 `desktop`） |
 | `version` | `string` | 是 | 版本号（如 `v1.0.0` 或 `1.0.0`，忽略前导 `v` 容错匹配），传 `latest` 返回当前最新版 |
+| `currentVersion` | `string` | 否 | Windows 客户端当前版本。低于目标版本的 `minSupportedVersion` 时返回 `forceUpdate: true`。缺省时沿用发布标记 |
 
 ---
 

@@ -25,6 +25,7 @@ import {
   parseLatestYmlVersion,
   stripVersionPrefix,
   suggestNextVersion,
+  supportsMinimumReleaseVersion,
   type DesktopStagedFiles,
 } from "../utils/releaseFormHelpers";
 import {
@@ -212,6 +213,9 @@ export default function UpdateManagementPage() {
         current.latestVersion === item.version &&
         current.updateTime === item.updateTime &&
         current.forceUpdate === item.forceUpdate &&
+        (!supportsMinimumReleaseVersion(item.platform) ||
+          (current.minSupportedVersion ?? (current.forceUpdate ? current.latestVersion : null)) ===
+          (item.minSupportedVersion ?? (item.forceUpdate ? item.version : null))) &&
         current.downloadUrl === item.downloadUrl &&
         current.officialUrl === item.officialUrl &&
         current.updateContent === item.updateContent
@@ -319,6 +323,7 @@ export default function UpdateManagementPage() {
       draft: {
         ...current.draft,
         platform: nextPlatform,
+        minSupportedVersion: undefined,
         version: current.versionEdited ? current.draft.version : suggestNextVersion(nextPlatform, appConfigServer, historyItems),
         platformLabel: RELEASE_PLATFORM_LABELS[nextPlatform],
         available: nextPlatform !== "desktop" || current.draft.available,
@@ -477,6 +482,10 @@ export default function UpdateManagementPage() {
       void message.error("请填写版本号、发布时间、官网地址、平台显示名和更新日志");
       return;
     }
+    if (supportsMinimumReleaseVersion(current.draft.platform) && payload.minSupportedVersion === "") {
+      void message.error("请填写最低可用版本");
+      return;
+    }
     if (current.draft.platform !== "desktop") {
       if (!current.packageFile && !payload.downloadUrl) {
         void message.error(`请选择 ${RELEASE_PLATFORM_LABELS[current.draft.platform]} 安装包或填写直接下载地址`);
@@ -629,6 +638,9 @@ export default function UpdateManagementPage() {
       {editor && (
         <UpdateModal
           draft={editor.draft}
+          currentMinimumVersion={appConfigServer.releases[editor.draft.platform].minSupportedVersion ??
+            (appConfigServer.releases[editor.draft.platform].forceUpdate
+              ? appConfigServer.releases[editor.draft.platform].latestVersion : null)}
           pendingIcon={editor.pendingIcon}
           previewItems={editor.previewItems}
           onSelectIcon={handleSelectIcon}

@@ -40,6 +40,11 @@ object DownloadTaskFileReader {
 
     /** Caller must run on IO. Staging files are never exposed as local songs. */
     fun readBlocking(context: Context, task: DownloadTask, withCover: Boolean = true): DownloadTaskFileInfo {
+        val info = readOriginal(context, task, withCover)
+        return info.copy(song = task.localDisplaySong(info.song))
+    }
+
+    internal fun readOriginal(context: Context, task: DownloadTask, withCover: Boolean): DownloadTaskFileInfo {
         val reference = task.finalReference
         val fallback = recordedSong(task)
         val historicalSize = task.totalBytes.takeIf { it > 0 }

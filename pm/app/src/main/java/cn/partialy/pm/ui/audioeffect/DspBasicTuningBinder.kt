@@ -7,7 +7,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.AudioEffectModuleActivity
+import cn.partialy.pm.activity.AudioEffectModuleFragment
 import cn.partialy.pm.activity.DspControlPage
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.audioeffect.model.AudioEffectsStateV2
@@ -81,7 +81,7 @@ internal class DspBasicTuningBinder(
         }
 
         binding.btnJumpToPeq.setOnClickListener {
-            AudioEffectModuleActivity.start(activity, DspControlPage.PEQ)
+            AudioEffectModuleFragment.start(activity, DspControlPage.PEQ)
         }
 
         binding.sliderBasicBass.apply {

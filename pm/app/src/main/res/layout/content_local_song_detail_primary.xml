@@ -1,0 +1,402 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/localDetailPrimary"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="@dimen/local_song_detail_page_padding"
+    android:paddingEnd="@dimen/local_song_detail_page_padding"
+    android:paddingTop="8dp"
+    android:paddingBottom="18dp">
+
+    <!-- 1. 紧凑文件 Hero -->
+    <LinearLayout
+        android:id="@+id/fileHero"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="top"
+        android:orientation="horizontal"
+        android:paddingTop="4dp">
+
+        <FrameLayout
+            android:id="@+id/coverBox"
+            android:layout_width="@dimen/local_song_detail_cover_size"
+            android:layout_height="@dimen/local_song_detail_cover_size"
+            android:clickable="true"
+            android:contentDescription="@string/local_song_detail_cover_preview"
+            android:focusable="true">
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/coverImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="centerCrop"
+                android:src="@drawable/default_music_cover"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner14" />
+
+            <TextView
+                android:id="@+id/coverCornerTag"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="5dp"
+                android:includeFontPadding="false"
+                android:paddingStart="5dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="2dp"
+                android:textColor="@android:color/white"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="14dp"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingTop="2dp">
+
+            <TextView
+                android:id="@+id/heroTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="2"
+                android:textColor="@color/search_text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/heroSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="13sp" />
+
+            <!-- 对齐原有歌曲列表的紧凑水平标签行（音源 + 音质 + 词 + 状态） -->
+            <LinearLayout
+                android:id="@+id/badgeRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 缺失 / 不可访问警示条（复用单层 Rose 语义卡） -->
+    <LinearLayout
+        android:id="@+id/missingBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_mine_card_rose"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/missingTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/local_song_detail_missing_title"
+            android:textColor="@color/pm_dialog_danger"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/missingDesc"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="@string/local_song_detail_missing_desc"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <!-- 2. 主操作条 -->
+    <LinearLayout
+        android:id="@+id/actionBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/btnPlay"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/local_song_detail_action_size"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:contentDescription="@string/local_song_detail_play_cd"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/btnPlayIcon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="7dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_play_24" />
+
+            <TextView
+                android:id="@+id/btnPlayText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/local_song_detail_play"
+                android:textColor="@android:color/white"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnNext"
+            android:layout_width="@dimen/local_song_detail_action_size"
+            android:layout_height="@dimen/local_song_detail_action_size"
+            android:layout_marginStart="8dp"
+            android:background="@null"
+            android:contentDescription="@string/local_song_detail_next_cd"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_play_next_24" />
+
+        <ImageButton
+            android:id="@+id/btnLike"
+            android:layout_width="@dimen/local_song_detail_action_size"
+            android:layout_height="@dimen/local_song_detail_action_size"
+            android:layout_marginStart="8dp"
+            android:background="@null"
+            android:contentDescription="@string/local_song_detail_like_cd"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_love_24" />
+
+        <ImageButton
+            android:id="@+id/btnAddPlaylist"
+            android:layout_width="@dimen/local_song_detail_action_size"
+            android:layout_height="@dimen/local_song_detail_action_size"
+            android:layout_marginStart="8dp"
+            android:background="@null"
+            android:contentDescription="@string/local_song_detail_add_playlist_cd"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_add_to_playlist_24" />
+    </LinearLayout>
+
+    <!-- 3. 音频规格核心仪表带（复用全站单层 Sky 语义渐变卡） -->
+    <LinearLayout
+        android:id="@+id/specBand"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:background="@drawable/bg_mine_card_sky"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="14dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_audio_quality_24"
+                app:tint="@color/search_brand" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/local_song_detail_spec_title"
+                android:textColor="@color/search_brand"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/specGradeChip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/local_song_detail_spec_grade_unknown"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/specCodec"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/local_song_detail_unknown"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/local_song_detail_spec_codec"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginHorizontal="3dp"
+                android:background="@color/mine_card_sky_stroke" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/specRate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/local_song_detail_unknown"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/local_song_detail_spec_rate"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginHorizontal="3dp"
+                android:background="@color/mine_card_sky_stroke" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/specBit"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/local_song_detail_unknown"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/local_song_detail_spec_bit"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="30dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginHorizontal="3dp"
+                android:background="@color/mine_card_sky_stroke" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/specBitrate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/local_song_detail_unknown"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/local_song_detail_spec_bitrate"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="8dp"
+            android:background="@color/mine_card_sky_stroke" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/specChannel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/specDuration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

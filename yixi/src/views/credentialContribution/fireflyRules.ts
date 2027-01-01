@@ -1,3 +1,5 @@
+import { getSourceDisplayName, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
+
 import type {
   ContributionCapabilities,
   ContributionLeaderboard,
@@ -20,32 +22,32 @@ export type FireflySourceMeta = {
 export const FIREFLY_SOURCES: readonly FireflySourceMeta[] = [
   {
     id: "kg",
-    shortLabel: "KG",
-    name: "KG",
+    shortLabel: getSourceTagLabel("kg"),
+    name: getSourceDisplayName("kg"),
     color: "#2897ff",
     bgColor: "rgba(40, 151, 255, 0.14)",
     borderColor: "rgba(40, 151, 255, 0.34)",
   },
   {
     id: "kg-lite",
-    shortLabel: "KL",
-    name: "KL",
+    shortLabel: getSourceTagLabel("kg-lite"),
+    name: getSourceDisplayName("kg-lite"),
     color: "#a855f7",
     bgColor: "rgba(168, 85, 247, 0.14)",
     borderColor: "rgba(168, 85, 247, 0.34)",
   },
   {
     id: "wy",
-    shortLabel: "WY",
-    name: "WY",
+    shortLabel: getSourceTagLabel("wy"),
+    name: getSourceDisplayName("wy"),
     color: "#f56c6c",
     bgColor: "rgba(245, 108, 108, 0.14)",
     borderColor: "rgba(245, 108, 108, 0.34)",
   },
   {
     id: "qq",
-    shortLabel: "QQ",
-    name: "QQ",
+    shortLabel: getSourceTagLabel("qq"),
+    name: getSourceDisplayName("qq"),
     color: "#22a06b",
     bgColor: "rgba(34, 160, 107, 0.14)",
     borderColor: "rgba(34, 160, 107, 0.34)",

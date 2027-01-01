@@ -57,8 +57,7 @@ struct AppleLyricsListView: View {
         ZStack {
             if lyrics.isEmpty {
                 VStack(spacing: 12) {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 32, weight: .semibold))
+                    PisaIcon("music.note", size: 38, weight: .semibold)
                         .foregroundStyle(.white.opacity(0.45))
                     Text("暂无歌词")
                         .font(.headline)
@@ -224,8 +223,7 @@ struct AppleLyricsListView: View {
                     .fill(.white.opacity(0.35))
                     .frame(height: 1)
 
-                Image(systemName: "play.fill")
-                    .font(.system(size: 12, weight: .bold))
+                PisaIcon("play.fill", size: 14, weight: .bold)
                     .foregroundStyle(.white)
             }
             .padding(.horizontal, 12)

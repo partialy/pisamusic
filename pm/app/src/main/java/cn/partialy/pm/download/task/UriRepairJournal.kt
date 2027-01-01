@@ -3,8 +3,6 @@ package cn.partialy.pm.download.task
 import android.content.ContentValues
 import android.content.Context
 import cn.partialy.pm.download.storage.DownloadReferenceLeases
-import cn.partialy.pm.download.storage.DownloadArtifactDigest
-import java.io.File
 
 internal data class UriRepairRecord(
     val id: String,
@@ -14,9 +12,11 @@ internal data class UriRepairRecord(
     val originalHash: String,
     val repairedHash: String,
     val state: String,
+    val updatesDownload: Boolean = true,
+    val physicalKey: String? = null,
 )
 
-/** Existing V6 repair table. WRITING/RECOVERY states block further playback and mutation. */
+/** 写入中及待恢复的事务阻止播放和并发修改。 */
 internal class UriRepairJournal(private val helper: DownloadTaskDbOpenHelper) {
     fun insert(record: UriRepairRecord) {
         require(record.state == "WRITING")
@@ -30,7 +30,8 @@ internal class UriRepairJournal(private val helper: DownloadTaskDbOpenHelper) {
             while (c.moveToNext()) {
                 fun s(name: String) = c.getString(c.getColumnIndexOrThrow(name))
                 add(UriRepairRecord(s("repair_id"), s("stable_ref"), s("original_backup"), s("repaired_stage"),
-                    s("original_hash"), s("repaired_hash"), s("state")))
+                    s("original_hash"), s("repaired_hash"), s("state"),
+                    c.getInt(c.getColumnIndexOrThrow("updates_download")) != 0, s("physical_key")))
             }
         }
     }
@@ -50,6 +51,8 @@ internal class UriRepairJournal(private val helper: DownloadTaskDbOpenHelper) {
         put("original_backup", backup); put("repaired_stage", stage)
         put("original_hash", originalHash); put("repaired_hash", repairedHash)
         put("state", state); put("updated_at", System.currentTimeMillis())
+        put("updates_download", if (updatesDownload) 1 else 0)
+        put("physical_key", physicalKey)
     }
 
     companion object {

@@ -61,9 +61,12 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,6 +98,7 @@ class PlayerEngine(
     private val audioAnalysisManager: cn.partialy.pm.audioanalysis.AudioAnalysisManager,
     private val onNext: () -> Unit,
     private val onPrevious: () -> Unit,
+    private val onManualTrackChange: () -> Unit,
     private val onHardPauseObserved: () -> Unit,
     private val onPlaybackEvent: (PlaybackUiEvent) -> Unit,
     private val onPlayerChanged: (ExoPlayer) -> Unit,
@@ -1282,11 +1286,12 @@ class PlayerEngine(
         val player = exoPlayer ?: return
         if (playlistManager.playList.value.isEmpty() || player.mediaItemCount == 0) return
         if (manual && shouldIgnoreManualNavigation(next = true)) return
-        if (manual) onManualPlayRequested(PlaybackControlSource.APP_UI)
+        val navigationToken = if (manual) beginManualTrackChange() else null
         if (nextRequestInterceptor?.invoke(manual) == true) return
 
         CoroutineScope(Dispatchers.Main).launch {
             try {
+                if (navigationToken != null && (!isMediaRefreshCurrent(navigationToken) || exoPlayer !== player)) return@launch
                 val queued = playlistManager.dequeuePlayNext()
                 if (queued != null) {
                     val insertAt = player.currentMediaItemIndex + 1
@@ -1315,11 +1320,12 @@ class PlayerEngine(
         val player = exoPlayer ?: return
         if (playlistManager.playList.value.isEmpty() || player.mediaItemCount == 0) return
         if (manual && shouldIgnoreManualNavigation(next = false)) return
-        if (manual) onManualPlayRequested(PlaybackControlSource.APP_UI)
+        val navigationToken = if (manual) beginManualTrackChange() else null
         if (previousRequestInterceptor?.invoke(manual) == true) return
 
         CoroutineScope(Dispatchers.Main).launch {
             try {
+                if (navigationToken != null && (!isMediaRefreshCurrent(navigationToken) || exoPlayer !== player)) return@launch
                 val idx = player.currentMediaItemIndex
                 val targetIndex = if (player.shuffleModeEnabled) {
                     player.previousMediaItemIndex.takeIf { it >= 0 } ?: return@launch
@@ -1332,6 +1338,12 @@ class PlayerEngine(
                 e.printStackTrace()
             }
         }
+    }
+
+    private fun beginManualTrackChange(): Long {
+        onManualPlayRequested(PlaybackControlSource.APP_UI)
+        onManualTrackChange()
+        return invalidatePendingMediaRefresh()
     }
 
     /** 从头重播当前曲目（如网易 FM 历史栈为空时点击上一曲） */
@@ -1603,8 +1615,16 @@ class PlayerEngine(
                 persistState(force = true)
                 return true
             }
-            val resolved = withContext(Dispatchers.IO) {
-                factory.createMediaItemWithQuality(song, choice)
+            val resolved = coroutineScope {
+                val request = async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                    factory.createMediaItemWithQuality(song, choice)
+                }
+                mediaRefreshJob = request
+                try {
+                    request.await()
+                } finally {
+                    if (mediaRefreshJob === request) mediaRefreshJob = null
+                }
             }
             if (!mediaRefreshGate.isLatest(refreshToken) || exoPlayer !== player) return false
             val index = resolveQueueIndex(player, songKey) ?: return false
@@ -1632,6 +1652,8 @@ class PlayerEngine(
             SettingsPrefs.setPlaybackQualityKey(context, song.type, choice.toPlaybackQualityKey())
             persistState(force = true)
             true
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             cn.partialy.pm.network.auth.GuestPlaybackQuotaException.find(e)?.let { throw it }
             if (recoverEffectiveQuality(e)) {
@@ -1689,7 +1711,7 @@ class PlayerEngine(
 
     // ==================== 已登记媒体项播放 ====================
 
-    /** 新的列表或直接播放请求可使尚未返回的 Cloud 签发结果失去提交资格。 */
+    /** 新的播放请求取消在途的媒体项准备，并使旧取链结果失去提交资格。 */
     fun invalidatePendingMediaRefresh(): Long {
         resumptionGate.invalidate()
         cancelCommentVoice()

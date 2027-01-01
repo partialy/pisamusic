@@ -7,6 +7,8 @@
 - **需要鉴权**：否
 - **加密模式**：明文返回
 
+Windows 检查更新时可传 `currentVersion`（例如 `3.9.0`）。服务端按本机版本与 `desktop.minSupportedVersion` 返回 `desktop.forceUpdate`。缺省时沿用发布标记。
+
 ---
 
 ## 响应数据

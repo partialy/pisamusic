@@ -41,8 +41,7 @@ struct DailyRecommendationCard: View {
                 }
 
                 HStack(spacing: 5) {
-                    Image(systemName: "play.fill")
-                        .font(.caption2.weight(.semibold))
+                    PisaIcon("play.fill", size: 17)
                     Text(theme.action)
                         .font(.caption.weight(.semibold))
                 }

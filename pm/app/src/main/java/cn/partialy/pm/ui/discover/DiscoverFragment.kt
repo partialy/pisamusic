@@ -33,7 +33,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.FeedbackActivity
+import cn.partialy.pm.activity.FeedbackFragment
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.databinding.FragmentDiscoverBinding
@@ -186,7 +186,7 @@ class DiscoverFragment : Fragment() {
                 loadDiscover(forceRefresh = true)
             },
             secondaryLabel = R.string.drawer_feedback,
-            onSecondary = { FeedbackActivity.start(requireContext()) },
+            onSecondary = { FeedbackFragment.start(requireContext()) },
         )
     }
 

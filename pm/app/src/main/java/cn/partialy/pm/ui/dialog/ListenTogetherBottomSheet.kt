@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
@@ -23,6 +24,7 @@ import cn.partialy.pm.listen.ListenTogetherMember
 import cn.partialy.pm.listen.ListenTogetherRoom
 import cn.partialy.pm.listen.ListenTogetherState
 import cn.partialy.pm.listen.targetPosition
+import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.insets.PmImeWindowMode
@@ -41,8 +43,9 @@ class ListenTogetherBottomSheet(
     private val activity: FragmentActivity,
     private val musicController: MusicController,
     private val listenTogetherManager: ListenTogetherManager,
-    private val onOpenScanner: () -> Unit,
+    private val onOpenScanner: (() -> Unit)?,
     private val onDismiss: (() -> Unit)? = null,
+    private val selectedSong: SongInfo? = null,
 ) {
     private var dialog: Dialog? = null
     private var sheetBinding: LayoutListenTogetherBottomSheetBinding? = null
@@ -116,7 +119,7 @@ class ListenTogetherBottomSheet(
             val people = currentMaxPeople
             activity.lifecycleScope.launch {
                 listenTogetherManager.createRoom(
-                    currentSong = musicController.currentSong.value,
+                    currentSong = selectedSong ?: musicController.currentSong.value,
                     roomName = roomName,
                     roomId = roomId,
                     maxPeople = people,
@@ -128,9 +131,10 @@ class ListenTogetherBottomSheet(
             val roomId = binding.listenTogetherRoomInput.text?.toString().orEmpty()
             activity.lifecycleScope.launch { listenTogetherManager.joinRoom(roomId) }
         }
+        binding.listenTogetherScanJoinButton.isVisible = onOpenScanner != null
         binding.listenTogetherScanJoinButton.setOnClickListener {
             bsDialog.dismiss()
-            onOpenScanner()
+            onOpenScanner?.invoke()
         }
         binding.listenTogetherCopyButton.setOnClickListener {
             val roomId = listenTogetherManager.state.value.room?.roomId ?: return@setOnClickListener
@@ -218,7 +222,7 @@ class ListenTogetherBottomSheet(
         state: ListenTogetherState,
     ) {
         val room = state.room
-        val currentSong = musicController.currentSong.value
+        val currentSong = selectedSong ?: musicController.currentSong.value
         sheetBinding.listenTogetherCreateButton.isEnabled = !state.joining
         sheetBinding.listenTogetherCreateButton.alpha = if (state.joining) 0.6f else 1f
         sheetBinding.listenTogetherJoinButton.isEnabled = !state.joining

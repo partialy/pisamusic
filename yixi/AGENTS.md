@@ -4,6 +4,7 @@
 
 ## 强制边界
 
+- 账号、搜索、歌单及歌曲界面的平台显示复用 [客户端音源标签](../agents/CROSS_MODULE.md#客户端音源标签)。
 - 文件、数据库、凭据与签名由 main 管理。renderer 只经声明过的 preload IPC 访问，新增能力同步维护调用类型、注册和权限。
 - 系统 V2 与网关加签由 `pm_crypto_desktop.node` 执行。Bootstrap 网关签名配置由 main 使用系统安全存储保护后写入缓存，向 renderer 返回配置时剥离该字段。
 - **IPC 跨 `contextBridge` 去代理（强制）**：Electron `contextBridge` 会在进入 `preload` 之前执行 HTML Structured Clone，`preload` 侧 `cloneIpcPayload` 以及浅层 `toRaw()` / 浅拷贝 `{ ...obj }` 均无法防止嵌套 Vue 3 响应式 `Proxy` 触发 `DataCloneError`。renderer 业务代码调用 IPC 统一使用 `@/utils/electron` 导出的 `electronAPI`（已自动深度去代理并保留二进制与顶层回调），禁止随意新增裸 `window.electronAPI.*` 调用；若确需直调 `window.electronAPI` 或其他 `contextBridge` 桥，传入对象/数组前必须通过 `cloneForIpc()` 深度去代理或构造显式纯 DTO，严禁直接传入 `ref` / `reactive` / Pinia 状态或浅层 `toRaw()`。
@@ -15,6 +16,7 @@
 - 文件操作校验归属，移动和删除使用受管路径及确认流程。开发与打包的数据目录隔离。
 - 用户图片按根规范处理。IM 默认压缩并有原图选项，原图同样受附件限制。凭证、实传字节和元数据以预处理结果为准。
 - 界面复用现有组件和语义变量。视觉及交互改动检查实际 Electron 窗口。
+- 自动更新由主进程上报本机版本，使用实际更新包对应版本的强更结果。见[更新规则](agents/SYSTEM.md)。
 
 ## 构建与验证
 

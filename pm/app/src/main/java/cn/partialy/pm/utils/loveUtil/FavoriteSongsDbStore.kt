@@ -147,6 +147,44 @@ internal class FavoriteSongsDbStore(context: Context) {
         helper.writableDatabase.delete(TABLE, "account_id = ?", arrayOf(account.current()))
     }
 
+    /** 仅更新当前账号下已收藏的本地歌曲标题、歌手与专辑，保留原收藏时间与排序位置。 */
+    fun updateLocalSongMetadata(songIds: Set<String>, title: String, artist: String, album: String?): Int {
+        val ids = songIds.filter(String::isNotBlank)
+        if (ids.isEmpty()) return 0
+        val scope = account.current()
+        val now = System.currentTimeMillis()
+        val placeholders = ids.joinToString(",") { "?" }
+        val args = arrayOf(scope, SongType.LOCAL.name) + ids.toTypedArray()
+        return transaction { db ->
+            val matched = mutableListOf<Pair<SongInfo, Long>>()
+            db.query(
+                TABLE,
+                null,
+                "account_id = ? AND song_type = ? AND song_id IN ($placeholders)",
+                args,
+                null,
+                null,
+                null,
+            ).use { cursor ->
+                val createdIdx = cursor.getColumnIndexOrThrow("created_at")
+                while (cursor.moveToNext()) {
+                    matched.add(cursor.toSongInfo() to cursor.getLong(createdIdx))
+                }
+            }
+            var updated = 0
+            for ((song, createdAt) in matched) {
+                val next = song.copy(name = title, artist = artist, album = album)
+                updated += db.update(
+                    TABLE,
+                    next.toValues(createdAt, now),
+                    "account_id = ? AND song_type = ? AND song_id = ?",
+                    arrayOf(scope, SongType.LOCAL.name, song.id),
+                )
+            }
+            updated
+        }
+    }
+
     private fun SongInfo.toValues(createdAt: Long, updatedAt: Long): ContentValues =
         ContentValues().apply {
             val canonical = toCanonicalSong()

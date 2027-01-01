@@ -123,8 +123,7 @@ struct AppleMoreActionsSheet: View {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 trigger(.favorite)
             } label: {
-                Image(systemName: isLiked ? "heart.fill" : "heart")
-                    .font(.system(size: 17, weight: .semibold))
+                PisaIcon(isLiked ? "heart.fill" : "heart", size: 20, weight: .semibold)
                     .foregroundStyle(isLiked ? Color(red: 1.0, green: 0.36, blue: 0.42) : .white.opacity(0.88))
                     .frame(width: 38, height: 38)
                     .background(.white.opacity(0.12), in: Circle())
@@ -170,8 +169,7 @@ struct AppleMoreActionsSheet: View {
                     trigger(tile.action)
                 } label: {
                     VStack(spacing: 8) {
-                        Image(systemName: tile.symbol)
-                            .font(.system(size: 20, weight: .semibold))
+                        PisaIcon(tile.symbol, size: 24, weight: .semibold)
                             .foregroundStyle(tile.isActive ? tile.activeColor : .white)
                         Text(tile.title)
                             .font(.caption.weight(.medium))
@@ -198,8 +196,7 @@ struct AppleMoreActionsSheet: View {
                     trigger(row.action)
                 } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: row.symbol)
-                            .font(.system(size: 17, weight: .medium))
+                        PisaIcon(row.symbol, size: 20, weight: .medium)
                             .foregroundStyle(row.isActive ? Color(red: 0.22, green: 0.74, blue: 0.97) : .white.opacity(0.92))
                             .frame(width: 24)
 
@@ -215,8 +212,7 @@ struct AppleMoreActionsSheet: View {
                                 .foregroundStyle(.white.opacity(0.55))
                         }
 
-                        Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
+                        PisaIcon("chevron.right", size: 17)
                             .foregroundStyle(.white.opacity(0.35))
                     }
                     .padding(.horizontal, 16)

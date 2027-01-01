@@ -58,6 +58,13 @@ class LocalMediaCoverStore @Inject constructor(@ApplicationContext context: Cont
         runCatching { file.readBytes() }.getOrNull()?.takeIf { DownloadCoverFetcher.isValidImage(it) }
     }
 
+    internal fun deleteOwnedCover(path: String): Boolean {
+        if (!isStoredRelativePath(path)) return true
+        val file = File(root.canonicalFile, path)
+        if (file.canonicalFile != file) return false
+        return !file.exists() || (file.isFile && file.delete())
+    }
+
     internal fun write(source: SongType, encoded: ByteArray): String = synchronized(lock) {
         require(source != SongType.LOCAL && encoded.isNotEmpty() && encoded.size <= MAX_SAVED_BYTES)
         writeRelativeLocked(relativePath(source, encoded), encoded)

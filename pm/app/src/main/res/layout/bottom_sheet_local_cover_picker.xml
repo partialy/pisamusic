@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:focusableInTouchMode="true"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp"
+    android:paddingBottom="16dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
+
+    <!-- 顶栏：左标题「更换封面」，最右「本地选择」 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/local_song_detail_change_cover_title"
+            android:textColor="@color/search_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnPickLocalImage"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="12dp"
+            android:text="@string/local_song_detail_cover_pick_local"
+            android:textColor="@color/search_brand"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 顶部音源分段器（KG / WY / QQ） -->
+    <cn.partialy.pm.ui.widget.PmSegmentedControl
+        android:id="@+id/coverSourceSegment"
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginTop="12dp" />
+
+    <!-- 轻量页内搜索框（默认带入歌名 + 歌手，可手动改词重搜） -->
+    <LinearLayout
+        android:id="@+id/coverSearchBar"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_pm_search_inline"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="8dp">
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_search_24"
+            app:tint="@color/search_text_secondary" />
+
+        <EditText
+            android:id="@+id/coverSearchInput"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@null"
+            android:hint="@string/local_song_detail_cover_search_hint"
+            android:imeOptions="actionSearch"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:textColor="@color/search_text_primary"
+            android:textColorHint="@color/search_text_tertiary"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/btnCoverSearch"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingHorizontal="6dp"
+            android:text="@string/search"
+            android:textColor="@color/search_brand"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 清晰度选择（256 / 512 / 1024 / 1600，默认 1024） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="10dp"
+            android:text="@string/local_song_detail_cover_resolution"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <cn.partialy.pm.ui.widget.PmSegmentedControl
+            android:id="@+id/coverResolutionSegment"
+            android:layout_width="0dp"
+            android:layout_height="30dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- 3 列封面候选网格（tag=pm_sheet_body 供 PmSheetLayout 限高自适应压缩） -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="340dp"
+        android:layout_marginTop="12dp"
+        android:tag="pm_sheet_body">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/coverCandidateGrid"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingBottom="8dp" />
+
+        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+            android:id="@+id/coverLoadingView"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/coverEmptyView"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:paddingHorizontal="20dp"
+            android:text="@string/local_song_detail_cover_empty"
+            android:textColor="@color/search_text_tertiary"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </FrameLayout>
+</cn.partialy.pm.ui.widget.PmSheetLayout>

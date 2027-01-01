@@ -1,5 +1,7 @@
 package cn.partialy.pm.notification
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
@@ -15,9 +17,10 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
-import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -46,6 +49,7 @@ import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.mine.MineRefreshedChromePolicy
+import cn.partialy.pm.ui.navigation.HyperOsSpringSlideTransitionSpec
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
@@ -90,8 +94,9 @@ class NotificationCenterActivity : BaseActivity() {
     private var statusBarTopPx = 0
     private var navBarBottomPx = 0
     private var refreshSpinAnim: ObjectAnimator? = null
-
-    private val easeOut = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+    private var detailProgress = 0f
+    private var detailAnimator: ValueAnimator? = null
+    private var detailScrimView: View? = null
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -143,6 +148,8 @@ class NotificationCenterActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        cancelDetailTransition()
+        detachDetailScrim()
         refreshSpinAnim?.cancel()
         refreshSpinAnim = null
         binding.detailGlassView.bindBackdropSource(null)
@@ -615,19 +622,11 @@ class NotificationCenterActivity : BaseActivity() {
 
         binding.detailScrollView.scrollTo(0, 0)
         binding.detailGlassView.glassProgress = 0f
+        binding.detailTopbarTitle.animate().cancel()
         binding.detailTopbarTitle.alpha = 0f
         binding.detailTopbarTitle.translationY = dp(4).toFloat()
 
-        binding.viewDetail.animate().cancel()
-        binding.viewDetail.isVisible = true
-        binding.viewDetail.alpha = 0f
-        binding.viewDetail.translationX = dp(24).toFloat()
-        binding.viewDetail.animate()
-            .alpha(1f)
-            .translationX(0f)
-            .setDuration(220L)
-            .setInterpolator(easeOut)
-            .start()
+        transitionDetailView()
     }
 
     private fun closeDetailView() {
@@ -637,18 +636,110 @@ class NotificationCenterActivity : BaseActivity() {
         activeDetail = null
         detailActionStates.clear()
         backCallback.isEnabled = false
-        binding.viewDetail.animate().cancel()
-        binding.viewDetail.animate()
-            .alpha(0f)
-            .translationX(dp(20).toFloat())
-            .setDuration(180L)
-            .withEndAction {
-                if (!detailOpen) {
-                    binding.viewDetail.isVisible = false
-                    binding.viewDetail.translationX = 0f
-                }
+        transitionDetailView()
+    }
+
+    private fun transitionDetailView() {
+        cancelDetailTransition()
+        val target = if (detailOpen) 1f else 0f
+        val startEased = detailProgress
+        val pageWidth = binding.notificationRoot.width
+        if (startEased == target || !ValueAnimator.areAnimatorsEnabled() || pageWidth <= 0) {
+            settleDetailView()
+            return
+        }
+        val durationMs = if (detailOpen) {
+            HyperOsSpringSlideTransitionSpec.enterDurationMs
+        } else {
+            HyperOsSpringSlideTransitionSpec.exitDurationMs
+        }
+        binding.viewList.isInvisible = false
+        binding.viewDetail.isVisible = true
+        attachDetailScrim(HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(startEased))
+        renderDetailFrame(startEased, pageWidth)
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = durationMs
+            interpolator = LinearInterpolator()
+            addUpdateListener { anim ->
+                val raw = anim.animatedValue as Float
+                val spring = HyperOsSpringSlideTransitionSpec.evaluateSpringProgress(raw)
+                val eased = (startEased + (target - startEased) * spring).coerceIn(0f, 1f)
+                renderDetailFrame(eased, pageWidth)
             }
-            .start()
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (detailAnimator === animation) {
+                        detailAnimator = null
+                        if (detailProgress == target) settleDetailView()
+                    }
+                }
+            })
+        }
+        detailAnimator = animator
+        animator.start()
+    }
+
+    private fun cancelDetailTransition() {
+        val animator = detailAnimator
+        detailAnimator = null
+        animator?.cancel()
+    }
+
+    private fun renderDetailFrame(eased: Float, pageWidth: Int) {
+        detailProgress = eased.coerceIn(0f, 1f)
+        HyperOsSpringSlideTransitionSpec.applyEasedFrame(
+            frontView = binding.viewDetail,
+            backView = binding.viewList,
+            easedProgress = detailProgress,
+            containerWidthPx = pageWidth,
+            clipRoundedCorners = !isInActivityDrawer,
+        )
+        detailScrimView?.alpha = HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(detailProgress)
+    }
+
+    private fun settleDetailView() {
+        detailProgress = if (detailOpen) 1f else 0f
+        detachDetailScrim()
+        HyperOsSpringSlideTransitionSpec.resetView(binding.viewDetail)
+        HyperOsSpringSlideTransitionSpec.resetView(binding.viewList)
+        binding.viewList.isInvisible = detailOpen
+        binding.viewDetail.isVisible = detailOpen
+        binding.viewList.importantForAccessibility = if (detailOpen) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+    }
+
+    private fun attachDetailScrim(initialAlpha: Float) {
+        val root = binding.notificationRoot
+        val scrim = detailScrimView ?: View(this).apply {
+            setBackgroundColor(Color.BLACK)
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }.also { detailScrimView = it }
+        (scrim.parent as? ViewGroup)?.removeView(scrim)
+        val detailIndex = root.indexOfChild(binding.viewDetail)
+        if (detailIndex >= 0) {
+            root.addView(
+                scrim,
+                detailIndex,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            scrim.alpha = initialAlpha.coerceIn(0f, 1f)
+            scrim.visibility = View.VISIBLE
+        }
+    }
+
+    private fun detachDetailScrim() {
+        detailScrimView?.let { scrim ->
+            (scrim.parent as? ViewGroup)?.removeView(scrim)
+        }
+        detailScrimView = null
     }
 
     private fun showDetailLoading() {

@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.localmain
 
+import cn.partialy.pm.activity.SettingsActivity
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -24,19 +25,19 @@ import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
-import cn.partialy.pm.activity.AppearanceSettingsActivity
-import cn.partialy.pm.activity.AudioAnalysisActivity
-import cn.partialy.pm.activity.AudioEffectsActivity
-import cn.partialy.pm.activity.CacheManagementActivity
-import cn.partialy.pm.activity.DataManagementActivity
-import cn.partialy.pm.activity.DiagnosticsSettingsActivity
+import cn.partialy.pm.activity.AppearanceSettingsFragment
+import cn.partialy.pm.activity.AudioAnalysisFragment
+import cn.partialy.pm.activity.AudioEffectsFragment
+import cn.partialy.pm.activity.CacheManagementFragment
+import cn.partialy.pm.activity.DataManagementFragment
+import cn.partialy.pm.activity.DiagnosticsSettingsFragment
 import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.LocalMusicScanActivity
-import cn.partialy.pm.activity.LyricSettingsActivity
-import cn.partialy.pm.activity.PermissionSettingsActivity
-import cn.partialy.pm.activity.PlaybackSettingsActivity
-import cn.partialy.pm.activity.PlayerSettingsActivity
-import cn.partialy.pm.activity.setting.SettingAboutActivity
+import cn.partialy.pm.activity.LyricSettingsFragment
+import cn.partialy.pm.activity.PermissionSettingsFragment
+import cn.partialy.pm.activity.PlaybackSettingsFragment
+import cn.partialy.pm.activity.PlayerSettingsFragment
+import cn.partialy.pm.activity.setting.SettingAboutFragment
 import cn.partialy.pm.databinding.FragmentLocalToolsBinding
 import cn.partialy.pm.download.task.DownloadTaskRepository
 import cn.partialy.pm.player.SleepTimerManager
@@ -219,7 +220,7 @@ class LocalToolsFragment : Fragment() {
         cardSleepTimer.setOnClickListener {
             SleepTimerBottomSheet.show(requireActivity() as AppCompatActivity, sleepTimerManager)
         }
-        cardAudioAnalysis.setOnClickListener { AudioAnalysisActivity.start(requireContext()) }
+        cardAudioAnalysis.setOnClickListener { AudioAnalysisFragment.start(requireContext()) }
         cardLocalScan.setOnClickListener {
             AppActivityTransitions.launchDrawerPage(
                 requireActivity(),
@@ -249,21 +250,21 @@ class LocalToolsFragment : Fragment() {
         val groups = listOf(
             R.string.local_main_group_audio to listOf(
                 SettingRowSpec(R.string.settings_playback_title, R.drawable.ic_play_24, R.color.settings_home_icon_playback) {
-                    PlaybackSettingsActivity.start(ctx)
+                    PlaybackSettingsFragment.start(ctx)
                 },
                 SettingRowSpec(R.string.audio_effects_title, R.drawable.ic_equalizer_24, R.color.settings_home_icon_audio) {
-                    AudioEffectsActivity.start(ctx)
+                    AudioEffectsFragment.start(ctx)
                 },
                 SettingRowSpec(R.string.settings_lyrics_center, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics) {
-                    AppActivityTransitions.startConfiguredPage(ctx, Intent(ctx, LyricSettingsActivity::class.java))
+                    AppActivityTransitions.startConfiguredPage(ctx, SettingsActivity.pageIntent(ctx, LyricSettingsFragment::class.java))
                 },
             ),
             R.string.local_main_group_appearance to listOf(
                 SettingRowSpec(R.string.settings_appearance_title, R.drawable.ic_sider_theme_24, R.color.settings_home_icon_appearance) {
-                    AppearanceSettingsActivity.start(ctx)
+                    AppearanceSettingsFragment.start(ctx)
                 },
                 SettingRowSpec(R.string.settings_player_title, R.drawable.ic_settings_player_v2, R.color.settings_home_icon_player) {
-                    PlayerSettingsActivity.start(ctx)
+                    PlayerSettingsFragment.start(ctx)
                 },
             ),
             R.string.local_main_group_storage to listOf(
@@ -273,16 +274,16 @@ class LocalToolsFragment : Fragment() {
                     R.color.settings_home_icon_storage,
                     isStorageRow = true,
                 ) {
-                    CacheManagementActivity.start(ctx)
+                    CacheManagementFragment.start(ctx)
                 },
                 SettingRowSpec(R.string.local_main_setting_backup, R.drawable.ic_library_24, R.color.settings_home_icon_data) {
-                    DataManagementActivity.start(ctx)
+                    DataManagementFragment.start(ctx)
                 },
                 SettingRowSpec(R.string.permission_settings_title, R.drawable.ic_permission_24, R.color.settings_home_icon_playback) {
-                    AppActivityTransitions.startConfiguredPage(ctx, Intent(ctx, PermissionSettingsActivity::class.java))
+                    AppActivityTransitions.startConfiguredPage(ctx, SettingsActivity.pageIntent(ctx, PermissionSettingsFragment::class.java))
                 },
                 SettingRowSpec(R.string.local_main_setting_logs, R.drawable.ic_settings_diagnostics_v2, R.color.settings_home_icon_diagnostics) {
-                    DiagnosticsSettingsActivity.start(ctx)
+                    DiagnosticsSettingsFragment.start(ctx)
                 },
                 SettingRowSpec(
                     R.string.about,
@@ -290,7 +291,7 @@ class LocalToolsFragment : Fragment() {
                     R.color.settings_home_icon_about,
                     value = "v${BuildConfig.VERSION_NAME}",
                 ) {
-                    AppActivityTransitions.startConfiguredPage(ctx, Intent(ctx, SettingAboutActivity::class.java))
+                    AppActivityTransitions.startConfiguredPage(ctx, SettingsActivity.pageIntent(ctx, SettingAboutFragment::class.java))
                 },
             ),
         )

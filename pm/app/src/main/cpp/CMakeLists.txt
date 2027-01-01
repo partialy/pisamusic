@@ -3,8 +3,9 @@ project(pm_crypto CXX)
 
 # 默认开发联调 Pepper（64 位小写 hex）。生产构建可通过 Gradle/CI 环境变量 PM_ENC_V2_PEPPER_HEX 注入独立机密覆盖。
 set(PM_ENC_V2_PEPPER_HEX "" CACHE STRING "Optional 64-char hex pepper for V2 request encryption/signing")
+option(PM_ENC_V2_USE_DEV_PEPPER "Use the Android development pepper even when an override is set" OFF)
 set(_EFFECTIVE_PEPPER_HEX "${PM_ENC_V2_PEPPER_HEX}")
-if(_EFFECTIVE_PEPPER_HEX STREQUAL "")
+if(PM_ENC_V2_USE_DEV_PEPPER OR _EFFECTIVE_PEPPER_HEX STREQUAL "")
     set(_EFFECTIVE_PEPPER_HEX "49763541bbd1d5766342f04128933d05006232143399bc1c4464179d39ede501")
 endif()
 string(TOLOWER "${_EFFECTIVE_PEPPER_HEX}" _EFFECTIVE_PEPPER_HEX)

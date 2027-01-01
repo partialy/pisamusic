@@ -738,7 +738,7 @@ class ConfigManager @Inject constructor(
     }
 
     suspend fun getUpdateInfo(): UpdateInfo {
-        val response = systemCall("更新信息获取失败") { systemApiService.getCheckUpdate() }
+        val response = systemCall("更新信息获取失败") { systemApiService.getCheckUpdate(BuildConfig.VERSION_NAME) }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "更新信息获取失败" })
         return response.data
     }

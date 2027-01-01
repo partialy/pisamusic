@@ -19,6 +19,10 @@ export const RELEASE_PLATFORM_TAG_COLORS: Record<ReleasePlatform, string> = {
   mac: "purple",
 };
 
+export function supportsMinimumReleaseVersion(platform: ReleasePlatform): boolean {
+  return platform === "android" || platform === "desktop";
+}
+
 export const SINGLE_RELEASE_PACKAGE_EXTENSIONS = {
   android: [".apk", ".aab"],
   ios: [".ipa"],

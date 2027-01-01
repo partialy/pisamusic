@@ -26,7 +26,7 @@ import {
   UnorderedListOutlined,
 } from "@ant-design/icons";
 import type { ReleasePlatform, UpdateHistoryItem } from "../../types/config";
-import { RELEASE_PLATFORM_LABELS, RELEASE_PLATFORM_TAG_COLORS } from "../../utils/releaseFormHelpers";
+import { RELEASE_PLATFORM_LABELS, RELEASE_PLATFORM_TAG_COLORS, supportsMinimumReleaseVersion } from "../../utils/releaseFormHelpers";
 import type { ReleasePublishTaskItem } from "../../state/ReleasePublishQueueContext";
 
 const { Text } = Typography;
@@ -143,9 +143,11 @@ export default function UpdateTab({
       title: "更新模式",
       dataIndex: "forceUpdate",
       key: "forceUpdate",
-      width: 110,
+      width: 160,
       align: "center",
-      render: (force: boolean) => (
+      render: (force: boolean, record) => supportsMinimumReleaseVersion(record.platform) && record.minSupportedVersion && !force
+        ? <Tag color="orange">低于 {record.minSupportedVersion} 强制更新</Tag>
+        : (
         <Tag color={force ? "error" : "success"}>
           {force ? "强制更新" : "普通更新"}
         </Tag>

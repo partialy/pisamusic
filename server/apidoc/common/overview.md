@@ -70,7 +70,7 @@ interface PaginatedListData<T> {
 ### 2.2 V2 请求头与响应头
 - **请求头**：
   - `x-pm-enc-ver`: `"2"`
-  - `x-pm-enc-platform`: `"android"` 或 `"desktop"`（双端均已接入）
+  - `x-pm-enc-platform`: `"android"`、`"desktop"` 或 `"ios"`
   - `x-pm-random`: 128 位小写 hex（64 字节随机数）
   - `x-pm-ts`: 毫秒时间戳（时间窗 ±5 分钟）
   - `x-pm-nonce`: 16~64 位安全字符（`[A-Za-z0-9_-]`，服务端 Nonce TTL 10 分钟）
@@ -85,6 +85,7 @@ interface PaginatedListData<T> {
 - **平台主密钥**：
   - `android`: `HMAC_SHA256(pepperBytes32, utf8(certSha256LowerHex + "|" + packageName + "|android|v2"))`
   - `desktop`: `HMAC_SHA256(desktopPepperBytes32, utf8(desktopAppId + "|desktop|v2"))`
+  - `ios`: `HMAC_SHA256(iosPepperBytes32, utf8(iosAppId + "|ios|v2"))`。Release 使用 `ENC_V2_IOS_PEPPER` / `ENC_V2_IOS_APP_ID`（默认 `cn.partialy.PisaMusic`），Debug 使用 `ENC_V2_IOS_DEBUG_PEPPER` / `ENC_V2_IOS_DEBUG_APP_ID`（默认 `cn.partialy.PisaMusic.debug`）。需显式配置独立 Pepper，线上不启用 Debug 密钥。客户端构建注入派生主密钥，兼容 IPA 重新签名。
 - **子密钥**：
   - `aesKey(16B) = HMAC_SHA256(masterKey, utf8("enc|" + randomHex))[0..16)`
   - `signKey(32B) = HMAC_SHA256(masterKey, utf8("sign|" + randomHex))`

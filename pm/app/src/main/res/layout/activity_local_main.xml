@@ -28,6 +28,12 @@
             android:layout_height="match_parent"
             android:clickable="true"
             android:visibility="invisible" />
+
+        <androidx.fragment.app.FragmentContainerView
+            android:id="@+id/localMediaMatchContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="invisible" />
     </cn.partialy.pm.ui.widget.PmBackdropObservingLayout>
 
     <include

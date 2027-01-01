@@ -21,7 +21,14 @@
 
 - MySQL 连接池的预处理语句缓存上限见 [数据库运行规范](agents/RUNTIME.md)。
 - 数据库升级与版本校验 V2：沿用现有版本账本，FAST/FULL、CLI 和 Admin 检查入口见 [Schema V2](apidoc/databaseMigration/schema.md)。
-- 权限中心初始策略继承旧下载、最低音质、签到、IM 和侧栏功能开关，显式保存后由权限中心接管。V58 的 MySQL 扩列可继续处理已经创建、尚未收紧约束的列。
+- Android 和 Windows 版本发布默认继承最低可用版本，按客户端版本返回强更结果。见 [Android 检查更新](apidoc/config/checkUpdate.md)及 [Windows 发布详情](apidoc/config/getReleaseDetail.md)。
+- 权限中心初始策略继承旧下载、最低音质、签到、IM 和侧栏功能开关，显式保存后由权限中心接管。权限中心的 V59 MySQL 扩列可继续处理已经创建、尚未收紧约束的列。
 - 权限列表的筛选、统计和分页由数据库完成。启动和侧栏刷新共用权限投影，启动 IM 摘要复用同一账号权限。全局关闭一起听时断开失去权限的房间连接，保留单独授权的账号。
 
 - 功能分离部署 V1：主机/从机内网 HTTP 注册与取链调度，参见 [节点管理](apidoc/admin/nodes.md)。
+
+- iOS / iPadOS 使用独立 V2 平台与构建环境密钥，配置及派生见 [加密协议](apidoc/common/overview.md#23-v2-密钥派生aad-与签名规范)。
+
+- iOS V2 自定义账号头像必须通过受管上传会话确认，现有账号头像和默认头像沿用原引用。见 [更新用户资料](apidoc/user/updateProfile.md)。
+
+- 用户同步自建歌单父键 `local:ID` 与曲目原始 `ID|source:id` 统一解析，删除父项同事务派生曲目墓碑并保留历史键兼容。见 [同步推送](apidoc/sync/pushSyncChanges.md)。

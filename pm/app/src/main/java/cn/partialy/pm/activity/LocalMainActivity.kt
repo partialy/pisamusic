@@ -29,6 +29,7 @@ import cn.partialy.pm.ui.localmain.LocalLibraryFragment
 import cn.partialy.pm.ui.localmain.LocalMainHost
 import cn.partialy.pm.ui.localmain.LocalMainMiniPlayerController
 import cn.partialy.pm.ui.localmain.LocalToolsFragment
+import cn.partialy.pm.ui.localmedia.LocalMediaMatchFragment
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.navigation.HyperOsSpringSlideTransitionSpec
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -103,6 +104,7 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (closeLocalMediaMatchTasks()) return
                     if (toolsOpen || toolsAnimator != null) {
                         setToolsOpen(false)
                         return
@@ -177,6 +179,30 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
 
     override fun notifyLocalLibraryMutated() {
         findLibraryFragment()?.reloadLocalLibrary()
+    }
+
+    override fun openLocalMediaMatchTasks(jobId: String?): Boolean {
+        val fm = supportFragmentManager
+        if (fm.isStateSaved || isFinishing || isDestroyed || isEmbeddedPlayerOpen()) return false
+        if (fm.findFragmentById(R.id.localMediaMatchContainer) != null) return true
+        findLibraryFragment()?.dismissPopups()
+        lastBackPressMs = 0L
+        cancelPageTransition()
+        fm.beginTransaction()
+            .add(R.id.localMediaMatchContainer, LocalMediaMatchFragment.newInstance(jobId))
+            .commitNow()
+        settlePage()
+        return true
+    }
+
+    override fun closeLocalMediaMatchTasks(): Boolean {
+        val fm = supportFragmentManager
+        val page = fm.findFragmentById(R.id.localMediaMatchContainer) ?: return false
+        if (!fm.isStateSaved) {
+            fm.beginTransaction().remove(page).commitNow()
+            settlePage()
+        }
+        return true
     }
 
     private fun mountFragmentsIfNeeded() {
@@ -258,8 +284,10 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
         detachScrim()
         HyperOsSpringSlideTransitionSpec.resetView(localToolsContainer)
         HyperOsSpringSlideTransitionSpec.resetView(localLibraryContainer)
-        localLibraryContainer.isInvisible = toolsOpen
-        localToolsContainer.isInvisible = !toolsOpen
+        val mediaMatchOpen = supportFragmentManager.findFragmentById(R.id.localMediaMatchContainer) != null
+        localLibraryContainer.isInvisible = toolsOpen || mediaMatchOpen
+        localToolsContainer.isInvisible = !toolsOpen || mediaMatchOpen
+        localMediaMatchContainer.isInvisible = !mediaMatchOpen
         updatePageAccessibility()
         miniPlayerController.notifyBackdropChanged()
     }
@@ -299,12 +327,12 @@ class LocalMainActivity : BaseActivity(), LocalMainHost {
     }
 
     private fun updatePageAccessibility() = with(binding) {
-        localLibraryContainer.importantForAccessibility = if (toolsOpen) {
+        localLibraryContainer.importantForAccessibility = if (toolsOpen || localLibraryContainer.isInvisible) {
             View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         } else {
             View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         }
-        localToolsContainer.importantForAccessibility = if (toolsOpen) {
+        localToolsContainer.importantForAccessibility = if (toolsOpen && !localToolsContainer.isInvisible) {
             View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         } else {
             View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS

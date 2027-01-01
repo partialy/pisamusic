@@ -224,6 +224,7 @@ class LocalMediaCoverRepository @Inject constructor(
         signature: String,
         canCommit: () -> Boolean,
         onSaved: () -> Unit = {},
+        overwriteManual: Boolean = false,
     ): Boolean {
         check(store.resolve(path) != null)
         val saved = db.upsertLocalCoverMatch(
@@ -236,6 +237,7 @@ class LocalMediaCoverRepository @Inject constructor(
                 canCommit() && LocalFileSignature.reference(context, target.id) == signature
             },
             onSaved = onSaved,
+            overwriteManual = overwriteManual,
         )
         if (saved) {
             resolvedPathCache.remove(target.id)
@@ -243,5 +245,35 @@ class LocalMediaCoverRepository @Inject constructor(
             _versions.update { it + (target.id to ((it[target.id] ?: 0L) + 1)) }
         }
         return saved
+    }
+
+    /** 手动更换封面写回原文件不可用时的降级保存：允许覆盖既有手动/自动匹配记录并立即刷新版本。 */
+    internal fun saveManualCoverBytes(
+        target: SongInfo,
+        rawBytes: ByteArray,
+        source: SongInfo?,
+    ): Boolean {
+        val signature = LocalFileSignature.reference(context, target.id) ?: return false
+        val encoded = store.encode(rawBytes) ?: return false
+        return store.withPublicationLock {
+            if (LocalFileSignature.reference(context, target.id) != signature) return@withPublicationLock false
+            val effectiveSource = source?.takeIf { it.type != SongType.LOCAL }
+            val path = if (effectiveSource != null) store.write(effectiveSource.type, encoded) else store.writeEmbedded(encoded)
+            if (effectiveSource != null) {
+                save(
+                    target = target,
+                    source = effectiveSource,
+                    path = path,
+                    method = LocalMediaMatchMethod.MANUAL,
+                    signature = signature,
+                    canCommit = { true },
+                    overwriteManual = true,
+                )
+            } else {
+                db.upsertLocalEmbeddedCover(target, path, signature, overwriteMatched = true).also { ok ->
+                    if (ok) invalidateReferences(setOf(target.id))
+                }
+            }
+        }
     }
 }

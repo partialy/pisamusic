@@ -28,7 +28,8 @@
 | `gender` | `string \| null` | 否 | `male`、`female`、`non_binary`、`other`、`prefer_not_to_say`，或传 `null` 清除 |
 | `birthday` | `string \| null` | 否 | 有效公历日期 `YYYY-MM-DD`，不晚于当前 UTC 日期，或传 `null` 清除 |
 | `bio` | `string \| null` | 否 | 个性签名，最多 160 字。空白或 `null` 清除，省略保留 |
-| `avatarKey` | `string` | 否 | 新头像 Key，必须为 `default` 或通过 `/api/auth/avatar/upload-token` 分配的合法七牛对象 Key |
+| `avatarKey` | `string` | 否 | 新头像 Key，必须为 `default` 或经头像上传凭证分配的合法对象 Key |
+| `avatarSessionId` | `string` | 否 | V2 头像上传会话 ID，与 `avatarKey` 一起提交。iOS V2 更换自定义头像必须提供对应会话，恢复默认头像无需提供 |
 | `email` | `string` | 否 | 待换绑的新邮箱（若修改邮箱则必须同时传递 `code`） |
 | `phone` | `string` | 否 | 待绑定的新手机号（若修改手机号则必须同时传递 `code`） |
 | `code` | `string` | 否 | 新邮箱或手机号收到的对应验证码 |

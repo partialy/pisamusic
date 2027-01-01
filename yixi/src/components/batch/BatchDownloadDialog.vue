@@ -3,7 +3,7 @@
     <div class="batch-download-form">
       <p>共选择 {{ plan.total }} 首，可入队 {{ plan.count }} 首；不支持、不可播放及重复项跳过 {{ plan.skipped }} 首。</p>
       <label v-for="[source, songs] in plan.groups" :key="source">
-        <span>{{ getSourceTagLabel(source) }} · {{ songs.length }} 首</span>
+        <span>{{ getSourceDisplayName(source) }} · {{ songs.length }} 首</span>
         <n-select v-model:value="qualities[source]" :options="qualityOptions(source)" :disabled="submitting || qualityLoading" />
       </label>
       <p v-if="qualityLoading">正在查询歌曲音质…</p>
@@ -39,7 +39,7 @@ import { resolveBatchDownloadMaxCount } from "@/batch/batchDownloadPolicy";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { enqueueDownloads } from "@/utils/api/downloadAPI";
 import { getQualityOptionsForSong, type QualitySource } from "@/utils/musicQuality";
-import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
+import { getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import { getQualityAccessLevel, normalizeQualityKeyForAccess } from "@/musicQuality/musicQualityPolicy";
 import { useAudioStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { useSettingStore } from "@/store/settingStore";

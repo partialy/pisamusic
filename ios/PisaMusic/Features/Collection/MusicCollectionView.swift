@@ -26,7 +26,7 @@ struct MusicCollectionView: View {
                     playback.play(first, queue: detail.tracks)
                 }
             } label: {
-                Label("播放全部", systemImage: "play.fill")
+                Label { Text("播放全部") } icon: { PisaIcon("play.fill", size: 22) }
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)

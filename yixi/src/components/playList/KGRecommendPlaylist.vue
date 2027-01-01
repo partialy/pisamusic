@@ -62,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 import { computed, ref } from "vue";
 import { NImage, NButton, NIcon, NText, NTooltip, NCheckbox } from "naive-ui";
 import { CollectIcon, PlaylistPlayIcon } from "@/icons";
@@ -94,7 +95,7 @@ const cover = computed(() => {
 });
 
 const sourceBadgeLabel = computed(() =>
-  props.item.source === "local" ? "自建" : props.item.source.toUpperCase()
+  props.item.source === "local" ? "自建" : getSourceTagLabel(props.item.source)
 );
 
 const bottomMetaText = computed(() => {

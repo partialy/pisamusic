@@ -76,6 +76,8 @@ import cn.partialy.pm.ui.insets.PmImeTarget
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.localSongRemoveAction
+import cn.partialy.pm.ui.local.showLocalFolderCover
 import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.local.adapters.LocalGroupRow
 import cn.partialy.pm.ui.local.adapters.LocalMusicAdapter
@@ -109,6 +111,7 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
+import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.LocalMusicTreeAccess
 import cn.partialy.pm.utils.LocalSongStore
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -244,6 +247,10 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                 navigate { model.cloudPlatform = position }
             }
         }
+    }
+
+    private val songFileDeleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        model.onFileDeleteConfirmed(it.resultCode == Activity.RESULT_OK)
     }
 
     private val editLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -1159,9 +1166,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         groupRefresh.alpha = if (groupRefresh.isEnabled) 1f else 0.42f
         groupCoverJob?.cancel()
         if (model.localTab == LocalMusicTab.FOLDERS) {
-            groupCover.setBackgroundResource(R.drawable.bg_pm_local_music_gradient_pill)
-            groupCover.scaleType = ImageView.ScaleType.CENTER
-            groupCover.setImageResource(R.drawable.ic_local_music_folder)
+            groupCover.showLocalFolderCover()
         } else {
             groupCover.background = null
             groupCover.scaleType = ImageView.ScaleType.CENTER_CROP
@@ -1258,7 +1263,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
             edit,
         ) + if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) listOf(
             PmAnchoredMenuItem("批量词图", iconRes = R.drawable.ic_lyric_setting) { openMediaMatch() },
-            PmAnchoredMenuItem("词图任务", iconRes = R.drawable.ic_history_recent_24) { LocalMediaMatchActivity.open(host) },
+            PmAnchoredMenuItem(getString(R.string.local_media_match_title), iconRes = R.drawable.ic_history_recent_24) { LocalMediaMatchActivity.open(host) },
         ) else emptyList()
         popup = PmAnchoredMenu.show(b.localMoreButton, items)
     }
@@ -1268,7 +1273,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH || model.cloud) return
         popup = PmAnchoredMenu.show(anchor, listOf(
             PmAnchoredMenuItem("批量词图", iconRes = R.drawable.ic_lyric_setting) { openMediaMatch() },
-            PmAnchoredMenuItem("词图任务", iconRes = R.drawable.ic_history_recent_24) { LocalMediaMatchActivity.open(host) },
+            PmAnchoredMenuItem(getString(R.string.local_media_match_title), iconRes = R.drawable.ic_history_recent_24) { LocalMediaMatchActivity.open(host) },
         ))
     }
 
@@ -1410,8 +1415,9 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         )
     }
 
-    private fun showSongMenu(anchor: View, song: SongInfo, isStillBound: () -> Boolean) {
+    private fun showSongMenu(anchor: View, track: LocalLibraryTrack, isStillBound: () -> Boolean) {
         val host = activity as? BaseDownloadActivity ?: return
+        val song = track.song
         val page = pageKey()
         songMenuJob?.cancel()
         popup?.dismissImmediate()
@@ -1423,6 +1429,18 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
             val comments = if (SongOnlineAction.COMMENTS.isAvailable(original)) {
                 listOf(ActionMenuItem(R.drawable.ic_sider_feedback_24, getString(R.string.view_song_comments)) {
                     host.runOnlineSongAction(song, SongOnlineAction.COMMENTS, original)
+                })
+            } else emptyList()
+            val matchMedia = if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH && !model.cloud) {
+                listOf(ActionMenuItem(R.drawable.ic_lyric_setting, getString(R.string.local_music_song_match_media)) {
+                    LocalMediaMatchOptionsSheet.open(
+                        activity = host,
+                        scheduler = mediaMatchScheduler,
+                        store = mediaMatchTasks,
+                        scopeType = "single",
+                        scopeLabel = song.name.ifBlank { getString(R.string.local_song_detail_match_scope) },
+                        tracks = listOf(track),
+                    )
                 })
             } else emptyList()
             popup = SongMoreMenu.showAnchored(
@@ -1437,7 +1455,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                     showDownload = original != null,
                     showShare = original != null,
                     onShareClick = { host.runOnlineSongAction(song, SongOnlineAction.SHARE, it) },
-                    extraItems = comments,
+                    extraItems = comments + matchMedia + localSongRemoveAction(track, model, songFileDeleteLauncher),
                     onlineSong = original,
                 ),
             )

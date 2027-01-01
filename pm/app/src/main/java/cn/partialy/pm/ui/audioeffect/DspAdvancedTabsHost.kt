@@ -45,6 +45,7 @@ internal class DspAdvancedTabsHost(
     private val manager: AudioEffectsManager,
     private val binding: ActivityAudioEffectAdvancedTabsRefreshedBinding,
     initialPage: DspControlPage,
+    onBack: () -> Unit,
 ) {
     private val density = activity.resources.displayMetrics.density
     private val baseScrollBottomPadding = binding.advScrollView.paddingBottom
@@ -60,7 +61,7 @@ internal class DspAdvancedTabsHost(
             binding.advScrollView.updatePadding(bottom = baseScrollBottomPadding + insets.bottom)
         }
 
-        binding.toolbar.setNavigationOnClickListener { activity.finish() }
+        binding.toolbar.setNavigationOnClickListener { onBack() }
         binding.btnResetCurrentTab.setOnClickListener { resetCurrentTab() }
 
         binding.advancedSegments.setStyle(PmSegmentStyle.Standard)

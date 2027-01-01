@@ -13,7 +13,8 @@ import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
 import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46, schemaFingerprintV49, schemaFingerprintV50 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
-import { schemaFingerprintV52, schemaFingerprintV55 } from "./version";
+import { schemaFingerprintV52, schemaFingerprintV55, schemaFingerprintV57, schemaFingerprintV58 } from "./version";
+import { MYSQL_TABLES_V57, MYSQL_TABLES_V58 } from "./mysql/tables";
 import { WEBSITE_DOWNLOAD_RECORDS_SQL } from "./websiteDownloadPlatformV56";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -32,6 +33,65 @@ test("SQLite fresh baseline and FAST use only three read queries",async()=>{
     await db.withSchemaLock(tx=>prepareSqliteStartup({...tx,queryOne:async(sql,p)=>{seen.push(sql);return tx.queryOne(sql,p);},query:async(sql,p)=>{seen.push(sql);return tx.query(sql,p);},execute:async(sql,p)=>{seen.push(sql);return tx.execute(sql,p);}},fp,async()=>{throw Error("unexpected legacy bootstrap");}));
     assert.equal(seen.length,3);assert.ok(!seen.some(sql=>/PRAGMA|CREATE|UPDATE|sqlite_master|INFORMATION_SCHEMA/i.test(sql)));
   }finally{await db.close();}
+});
+
+test("SQLite V57 依次升级 V58 和 V59 并保留原发布和下载权限数据", async () => {
+  const { db, boot } = await fixture();
+  try {
+    await db.execute("ALTER TABLE release_info DROP COLUMN min_supported_version");
+    await db.execute("ALTER TABLE update_history DROP COLUMN min_supported_version");
+    await db.execute("ALTER TABLE user_permissions DROP COLUMN play_mode");
+    await db.execute("ALTER TABLE user_permissions DROP COLUMN module_modes_json");
+    await db.execute("INSERT INTO user_permissions (user_id, download_mode, updated_at) VALUES('legacy', 'deny', 1)");
+    await db.execute(
+      "INSERT OR REPLACE INTO release_info(platform,latest_version,update_time,force_update,download_url,official_url,update_content,platform_label,file_size_text,available,updated_at) VALUES('android','3.9.0','2027-01-01',1,'https://example.test/app.apk','https://example.test','更新','Android','',1,1)",
+    );
+    await db.execute("UPDATE schema_migrations SET version=57,fingerprint=?,validation_revision=NULL", [schemaFingerprintV57]);
+    await boot();
+    const release = await db.queryOne<{ force_update: number; min_supported_version: string | null }>(
+      "SELECT force_update,min_supported_version FROM release_info WHERE platform='android'",
+    );
+    assert.equal(release?.force_update, 1);
+    assert.equal(release?.min_supported_version, null);
+    assert.deepEqual({ ...await db.queryOne<Record<string, unknown>>(
+      "SELECT download_mode, play_mode, module_modes_json FROM user_permissions WHERE user_id='legacy'",
+    ) }, {
+      download_mode: "deny", play_mode: "inherit", module_modes_json: "{}",
+    });
+    assert.deepEqual(
+      (await db.query<{ version: number; fingerprint: string }>("SELECT version, fingerprint FROM schema_migrations ORDER BY version"))
+        .map(({ version, fingerprint }) => [version, fingerprint]),
+      [[57, schemaFingerprintV57], [58, schemaFingerprintV58], [59, schemaFingerprint]],
+    );
+    assert.equal((await readLatestLedger(db))?.version, SCHEMA_VERSION);
+  } finally {
+    await db.close();
+  }
+});
+
+test("SQLite 从已应用的 dev V58 升级 V59，保留 Android 最低版本", async () => {
+  const { db, boot } = await fixture();
+  try {
+    await db.execute("ALTER TABLE user_permissions DROP COLUMN play_mode");
+    await db.execute("ALTER TABLE user_permissions DROP COLUMN module_modes_json");
+    await db.execute("INSERT INTO user_permissions (user_id, download_mode, updated_at) VALUES('legacy', 'allow', 1)");
+    await db.execute(
+      "INSERT OR REPLACE INTO release_info(platform,latest_version,update_time,force_update,download_url,official_url,update_content,platform_label,file_size_text,available,updated_at,min_supported_version) VALUES('android','3.9.1','2027-01-01',0,'https://example.test/app.apk','https://example.test','更新','Android','',1,1,'3.9.0')",
+    );
+    await db.execute("UPDATE schema_migrations SET version=58,fingerprint=?,validation_revision=NULL", [schemaFingerprintV58]);
+    await boot();
+    assert.equal((await db.queryOne<{ min_supported_version: string }>(
+      "SELECT min_supported_version FROM release_info WHERE platform='android'",
+    ))?.min_supported_version, "3.9.0");
+    assert.deepEqual({ ...await db.queryOne<Record<string, unknown>>(
+      "SELECT download_mode, play_mode, module_modes_json FROM user_permissions WHERE user_id='legacy'",
+    ) }, {
+      download_mode: "allow", play_mode: "inherit", module_modes_json: "{}",
+    });
+    assert.equal((await readLatestLedger(db))?.fingerprint, schemaFingerprint);
+  } finally {
+    await db.close();
+  }
 });
 
 test("SQLite V55 官网下载统计升级保留旧记录并支持 iOS、Mac", async () => {
@@ -128,6 +188,60 @@ test("MySQL registry is complete; current version performs zero history reads",a
   const registry=mysqlMigrationRegistry(fake,async()=>{});
   assert.deepEqual(registry.map(r=>r.version),Array.from({length:SCHEMA_VERSION-2},(_,i)=>i+3));
   await runMysqlMigrations(fake,{version:SCHEMA_VERSION,fingerprint:schemaFingerprint,status:"applied"},registry);
+});
+
+test("MySQL 按 V57 或 dev V58 账本执行对应的 V59 升级链（模拟连接）", async () => {
+  for (const startingVersion of [57, 58]) {
+    const startingTables = startingVersion === 57 ? MYSQL_TABLES_V57 : MYSQL_TABLES_V58;
+    const columns = new Map(startingTables.map((table) => [
+      table.name, new Set(table.columns.map(({ name }) => name)),
+    ]));
+    let row: MigrationRow = {
+      version: startingVersion,
+      fingerprint: startingVersion === 57 ? schemaFingerprintV57 : schemaFingerprintV58,
+      status: "applied",
+    };
+    const applied: Array<[number, string]> = [];
+    const validated: string[] = [];
+    const fake = {
+      dialect: "mysql",
+      async queryOne(sql: string) {
+        if (sql.includes("ORDER BY version DESC")) return row;
+        assert.match(sql, /WHERE version=\?/);
+        return null;
+      },
+      async query(sql: string, [table]: string[] = []) {
+        assert.match(sql, /INFORMATION_SCHEMA\.COLUMNS/);
+        const names = columns.get(table ?? "user_permissions");
+        assert.ok(names);
+        return [...names].map((name) => ({ name, nullable: "NO" }));
+      },
+      async execute(sql: string, args: Array<string | number> = []) {
+        const add = /^ALTER TABLE `([^\x60]+)` ADD COLUMN `([^\x60]+)`/.exec(sql);
+        if (sql.startsWith("INSERT INTO schema_migrations")) {
+          row = { version: Number(args[0]), fingerprint: String(args[1]), status: "applying" };
+        } else if (add) {
+          assert.ok(!columns.get(add[1])?.has(add[2]));
+          columns.get(add[1])?.add(add[2]);
+        } else if (sql.includes("SET status='applied'")) {
+          row.status = "applied";
+          applied.push([Number(row.version), row.fingerprint]);
+        } else {
+          assert.match(sql, /(?:UPDATE `user_permissions`|MODIFY COLUMN `module_modes_json`)/);
+        }
+        return { affectedRows: 1 };
+      },
+    } as unknown as DbClient;
+    const registry = mysqlMigrationRegistry(fake, async (_db, name, sql) => {
+      validated.push(name);
+      assert.match(sql, name === "user_permissions" ? /module_modes_json/ : /min_supported_version/);
+    });
+    await runMysqlMigrations(fake, row, registry);
+    assert.deepEqual(applied, startingVersion === 57
+      ? [[58, schemaFingerprintV58], [59, schemaFingerprint]]
+      : [[59, schemaFingerprint]]);
+    assert.deepEqual(validated, startingVersion === 57 ? ["release_info", "update_history", "user_permissions"] : ["user_permissions"]);
+  }
 });
 test("MySQL registry runs only pending versions and stops on failure",async()=>{
   let row:MigrationRow={version:38,fingerprint:"old",status:"applied"};

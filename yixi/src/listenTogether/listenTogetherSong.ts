@@ -41,7 +41,7 @@ export function canShareSong(song: Pick<Song, "id" | "source" | "playable"> | nu
 export function toListenTogetherSong(song: Song): ListenTogetherSong {
   if (/^pc:(kg|wy):/.test(song.id)) throw new Error('私人云盘不支持一起听');
   const source = assertProtocolSongSource(song.source);
-  if (source === "kg-lite" && !KG_LITE_FILE_HASH.test(song.id)) throw new Error("酷狗概念版歌曲标识无效");
+  if (source === "kg-lite" && !KG_LITE_FILE_HASH.test(song.id)) throw new Error("KL 歌曲标识无效");
   return {
     id: song.id,
     source,
@@ -64,7 +64,7 @@ export function toListenTogetherSong(song: Song): ListenTogetherSong {
  * 不信任远端 url（置空，播放时经现有取链逻辑获取本端可播地址），不还原 filePath。
  */
 export function fromListenTogetherSong(remote: ListenTogetherSong): Song {
-  if (remote.source === "kg-lite" && !KG_LITE_FILE_HASH.test(remote.id)) throw new Error("酷狗概念版歌曲标识无效");
+  if (remote.source === "kg-lite" && !KG_LITE_FILE_HASH.test(remote.id)) throw new Error("KL 歌曲标识无效");
   const duration = Math.max(0, Math.floor(remote.duration || 0));
   return {
     id: remote.id,

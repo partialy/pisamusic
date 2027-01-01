@@ -20,19 +20,10 @@ android {
         applicationId = "cn.partialy.pm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 590
-        versionName = "3.9.0"
+        versionCode = 591
+        versionName = "3.9.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        val encV2PepperHex = System.getenv("PM_ENC_V2_PEPPER_HEX")?.trim().orEmpty()
-        externalNativeBuild {
-            cmake {
-                if (encV2PepperHex.isNotEmpty()) {
-                    arguments("-DPM_ENC_V2_PEPPER_HEX=$encV2PepperHex")
-                }
-            }
-        }
     }
 
     ndkVersion = "27.1.12297006"
@@ -67,6 +58,15 @@ android {
 
     buildTypes {
         release {
+            val releasePepperHex = providers.environmentVariable("PM_ENC_V2_PEPPER_HEX").orNull?.trim().orEmpty()
+            externalNativeBuild {
+                cmake {
+                    arguments(
+                        "-DPM_ENC_V2_USE_DEV_PEPPER:BOOL=OFF",
+                        "-DPM_ENC_V2_PEPPER_HEX:STRING=$releasePepperHex",
+                    )
+                }
+            }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -83,6 +83,11 @@ android {
         }
         
         debug {
+            externalNativeBuild {
+                cmake {
+                    arguments("-DPM_ENC_V2_USE_DEV_PEPPER:BOOL=ON")
+                }
+            }
             applicationIdSuffix = ".debug"
             isMinifyEnabled = false
             // isShrinkResources = true

@@ -37,7 +37,6 @@ class CustomSourceManager(private val store: CustomSourceStore, private val vali
     fun reorder(ids: List<String>) = store.reorder(ids).also{publish()}
     fun delete(id: String) = store.remove(id).also{publish()}
     fun readCode(id: String) = store.readCode(id)
-    suspend fun test(id:String):List<SourceCapability> = validator.validate(withContext(Dispatchers.IO){store.readCode(id)})
     fun preview(script: String, updateId: String? = null): ScriptImportPreview = previewWithOrigin(script,updateId)
     @Synchronized private fun previewWithOrigin(script: String, updateId: String? = null, importUrl:String?=null): ScriptImportPreview {
         val bytes = script.toByteArray(Charsets.UTF_8)
@@ -90,7 +89,7 @@ class CustomSourceManager(private val store: CustomSourceStore, private val vali
     fun previewRollback(id: String) = preview(store.readPreviousCode(id), id)
     @Synchronized fun cancel(token: String) { pending.remove(token) }
     private fun take(token: String): Pending = synchronized(this) { pending.remove(token) ?: error("IMPORT_EXPIRED") }
-    suspend fun confirmImport(token: String): CustomSourceRecord {
+    suspend fun confirmImport(token: String, onImported: (CustomSourceRecord) -> Unit): CustomSourceRecord {
         val p = take(token)
         require(p.expires > System.currentTimeMillis()) { "IMPORT_EXPIRED" }
         require(p.revision == store.snapshot().revision) { "IMPORT_STALE" }
@@ -99,7 +98,10 @@ class CustomSourceManager(private val store: CustomSourceStore, private val vali
         require(p.revision == store.snapshot().revision) { "IMPORT_STALE" }
         return withContext(Dispatchers.IO){
             (if(p.updateId != null) store.updateValidated(p.updateId,p.script,caps,p.revision,p.importUrl)
-            else store.importValidated(p.script,caps,importUrl=p.importUrl,expectedRevision=p.revision)).also{publish()}
+            else store.importValidated(p.script,caps,importUrl=p.importUrl,expectedRevision=p.revision)).also { record ->
+                publish()
+                if (p.updateId == null) onImported(record)
+            }
         }
     }
 }

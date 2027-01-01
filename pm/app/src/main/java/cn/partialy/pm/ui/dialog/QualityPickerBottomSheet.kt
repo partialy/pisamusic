@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.dialog
 
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import android.content.Context
 import android.util.TypedValue
 import android.view.Gravity
@@ -72,12 +73,7 @@ internal fun formatQualityOptionLabel(
     return playbackOptionsForSongType(type).firstOrNull { it.choice == choice }?.displayLabel(context).orEmpty()
 }
 
-internal fun qualitySourceDisplayName(context: Context, type: SongType): String = when (type) {
-    SongType.KG -> context.getString(R.string.download_details_source_kg)
-    SongType.KGL -> "酷狗概念版"
-    SongType.WY -> context.getString(R.string.download_details_source_wy)
-    else -> type.name
-}
+internal fun qualitySourceDisplayName(type: SongType): String = SongSourceTagBinder.fullLabel(type)
 
 /**
  * 酷狗概念版按需音质选择 Sheet：

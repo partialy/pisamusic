@@ -1,5 +1,5 @@
 import { Router, type Request } from "express";
-import { RELEASE_PLATFORMS } from "../../config/releasePlatforms";
+import { RELEASE_PLATFORMS, supportsMinimumReleaseVersion } from "../../config/releasePlatforms";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import {
@@ -22,6 +22,7 @@ import {
   upsertAdminUser,
 } from "../../db/configStore";
 import { normalizePlainTextContent } from "../../db/plainTextContent";
+import { ReleaseUpdatePolicyError } from "../../services/releaseUpdatePolicy";
 import {
   PmDocValidationError,
   validatePmDocForPreset,
@@ -299,6 +300,10 @@ function normalizeReleaseInput(
   if (!updateContent.ok) return updateContent;
   const platformLabel = normalizeRequiredString(input.platformLabel, `releases.${platform}.platformLabel`, 100);
   if (!platformLabel.ok) return platformLabel;
+  const minSupportedVersion = input.minSupportedVersion;
+  if (supportsMinimumReleaseVersion(platform) && minSupportedVersion != null && typeof minSupportedVersion !== "string") {
+    return { ok: false, msg: "最低可用版本必须是版本号或空值" };
+  }
   const downloadUrl = typeof input.downloadUrl === "string" ? input.downloadUrl.trim() : "";
   if (platform === "android" && !downloadUrl) return { ok: false, msg: "Android 下载地址不能为空" };
   if (downloadUrl.length > 1000) return { ok: false, msg: `releases.${platform}.downloadUrl 长度不能超过 1000` };
@@ -310,6 +315,8 @@ function normalizeReleaseInput(
       latestVersion: latestVersion.value,
       updateTime: updateTime.value,
       forceUpdate: Boolean(input.forceUpdate),
+      ...(supportsMinimumReleaseVersion(platform) && (typeof minSupportedVersion === "string" || minSupportedVersion === null)
+        ? { minSupportedVersion } : {}),
       downloadUrl,
       officialUrl: officialUrl.value,
       updateContent: updateContent.value,
@@ -467,6 +474,7 @@ adminSystemRouter.post("/app-config-sections", async (req, res) => {
     if (
       e instanceof MusicServiceConfigError ||
       e instanceof MusicSourcesValidationError ||
+      e instanceof ReleaseUpdatePolicyError ||
       (e instanceof Error && e.message.startsWith("公告图片文件无效"))
     ) {
       return res.status(400).json(fail(e.message, 400));

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-export type EncPlatform = "android" | "desktop";
+export type EncPlatform = "android" | "desktop" | "ios";
 
 export const ENC_V2_VER = "2";
 export const HEADER_RANDOM = "x-pm-random";
@@ -35,7 +35,7 @@ export const DEFAULT_DEV_DESKTOP_PEPPER_HEX =
   "a7bdf544f7a2095579ebe6146a4cef28f5014fbe3f287dcc540f6f04a7a56b57";
 
 export function isValidEncPlatform(value: unknown): value is EncPlatform {
-  return value === "android" || value === "desktop";
+  return value === "android" || value === "desktop" || value === "ios";
 }
 
 export function isValidRandomHex(value: string): boolean {
@@ -86,6 +86,16 @@ export function deriveDesktopMasterKey(pepperHex: string, appId: string): Buffer
   const mac = createHmac("sha256", Buffer.from(pepper, "hex"));
   mac.update(Buffer.from(`${normalizedAppId}|desktop|v2`, "utf8"));
   return mac.digest();
+}
+
+// iOS 使用独立的构建身份，兼容 IPA 重新签名。
+export function deriveIOSMasterKey(pepperHex: string, appId: string): Buffer {
+  const pepper = normalizeHex64(pepperHex);
+  const normalizedAppId = appId.trim();
+  if (!pepper) throw new Error("invalid ios pepper hex");
+  if (!normalizedAppId) throw new Error("invalid ios appId");
+  return createHmac("sha256", Buffer.from(pepper, "hex"))
+    .update(`${normalizedAppId}|ios|v2`, "utf8").digest();
 }
 
 export function deriveV2AesKey(masterKey: Buffer, fullKeyHex: string): Buffer {
@@ -262,6 +272,18 @@ export function resolvePlatformMasterKeys(platform: EncPlatform): Buffer[] {
       for (const cert of debugCerts) {
         pushKey(deriveAndroidMasterKey(debugPepper, cert, debugPkg));
       }
+    }
+    return keys;
+  }
+
+  if (platform === "ios") {
+    const releasePepper = normalizeHex64(process.env.ENC_V2_IOS_PEPPER);
+    const debugPepper = normalizeHex64(process.env.ENC_V2_IOS_DEBUG_PEPPER);
+    if (releasePepper) {
+      pushKey(deriveIOSMasterKey(releasePepper, process.env.ENC_V2_IOS_APP_ID?.trim() || "cn.partialy.PisaMusic"));
+    }
+    if (debugPepper) {
+      pushKey(deriveIOSMasterKey(debugPepper, process.env.ENC_V2_IOS_DEBUG_APP_ID?.trim() || "cn.partialy.PisaMusic.debug"));
     }
     return keys;
   }

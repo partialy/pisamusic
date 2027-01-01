@@ -103,6 +103,24 @@
                 android:orientation="vertical"
                 android:padding="12dp" />
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/custom_source_field_test_results"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/detailTestResultBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:background="@drawable/bg_feedback_desc_box"
+                android:orientation="vertical"
+                android:padding="12dp" />
+
             <!-- 元数据 -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -207,34 +225,6 @@
                         android:textIsSelectable="true"
                         android:textSize="11sp" />
                 </LinearLayout>
-            </LinearLayout>
-
-            <!-- 最近测试结果 -->
-            <LinearLayout
-                android:id="@+id/detailTestResultBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_feedback_desc_box"
-                android:orientation="vertical"
-                android:padding="12dp"
-                android:visibility="gone">
-
-                <TextView
-                    android:id="@+id/detailTestResultTitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/detailTestResultBody"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:lineSpacingExtra="2dp"
-                    android:textColor="@color/search_text_secondary"
-                    android:textSize="12sp" />
             </LinearLayout>
 
             <!-- 操作项 -->

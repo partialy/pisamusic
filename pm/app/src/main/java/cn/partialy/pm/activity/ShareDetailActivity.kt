@@ -6,13 +6,17 @@ import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivityShareDetailBinding
 import cn.partialy.pm.model.CanonicalPlaylist
 import cn.partialy.pm.model.CanonicalSong
@@ -21,6 +25,7 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.fromCanonicalSourceOrNull
 import cn.partialy.pm.model.kglPlaybackFields
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.model.toCollectedPlaylist
 import cn.partialy.pm.model.toSongInfo
 import cn.partialy.pm.network.config.MusicCapability
@@ -28,22 +33,29 @@ import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.musicservice.MusicServiceSource
 import cn.partialy.pm.share.SharePublicData
 import cn.partialy.pm.share.ShareRepository
+import cn.partialy.pm.ui.adaptive.PmAdaptiveMetrics
 import cn.partialy.pm.ui.dialog.ShareBottomSheet
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
+import cn.partialy.pm.ui.mine.MineRefreshedChromePolicy
 import cn.partialy.pm.ui.playlistdetail.PlaylistCoverRequestBinder
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
-import coil.load
+import cn.partialy.pm.ui.songdetail.LocalSongDetailFragment
+import cn.partialy.pm.ui.songdetail.OnlineSongDetailActions
+import cn.partialy.pm.ui.songdetail.OnlineSongDetailRenderer
+import cn.partialy.pm.ui.songdetail.SongDetailColumnsHost
+import kotlin.math.ceil
+import kotlinx.coroutines.CancellationException
 import com.google.gson.Gson
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class ShareDetailActivity : BaseActivity() {
+class ShareDetailActivity : BaseDownloadActivity() {
     @Inject
     lateinit var shareRepository: ShareRepository
 
@@ -54,22 +66,49 @@ class ShareDetailActivity : BaseActivity() {
     private var uuid: String = ""
     private val gson = Gson()
     private var playlistCoverBinder: PlaylistCoverRequestBinder? = null
+    private var onlineSongDetail: OnlineSongDetailRenderer? = null
+    private var showingSong = false
+    private var toolbarTotalHeightPx = 0
+    private var contentInsetLeft = 0
+    private var contentInsetRight = 0
+    private var contentInsetBottom = 0
+    private var lastScrollOffsetPx = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityShareDetailBinding.inflate(layoutInflater)
-        setDrawerContentView(binding.root, savedInstanceState)
-        enableEdgeToEdgeSystemBars(lightStatusBarIcons = true, lightNavigationBarIcons = true)
+        val openWide = intent.getStringExtra(EXTRA_LOCAL_TYPE) == LOCAL_TYPE_SONG ||
+            savedInstanceState?.getBoolean(STATE_SHOWING_SONG) == true
+        val drawerWidth = if (openWide) SONG_DRAWER_WIDTH else PmAdaptiveMetrics.ActivityDrawerWidth.Default
+        setDrawerContentView(binding.root, savedInstanceState, drawerWidth)
+        val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
+        enableEdgeToEdgeSystemBars(lightStatusBarIcons = light, lightNavigationBarIcons = light)
+        binding.shareDetailGlass.bindBackdropSource(binding.shareDetailBackdrop)
         val toolbarContentHeightPx = resources.getDimensionPixelSize(R.dimen.share_detail_toolbar_content_height)
+        toolbarTotalHeightPx = toolbarContentHeightPx
         binding.shareDetailRoot.applySystemBarsInsets { insets ->
+            toolbarTotalHeightPx = toolbarContentHeightPx + insets.top
+            contentInsetLeft = insets.left
+            contentInsetRight = insets.right
+            contentInsetBottom = insets.bottom
             binding.shareDetailToolbar.updateLayoutParams {
-                height = toolbarContentHeightPx + insets.top
+                height = toolbarTotalHeightPx
             }
             binding.shareDetailToolbar.updatePadding(top = insets.top)
-            binding.shareDetailContent.updatePadding(bottom = insets.bottom)
+            binding.shareDetailContent.updatePadding(top = toolbarTotalHeightPx, bottom = insets.bottom)
+            syncGlassGeometry()
+            dispatchSongDetailInsets()
+        }
+        binding.shareDetailContent.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            onSongDetailScrollChanged(scrollY)
         }
         binding.shareDetailBackButton.setOnClickListener { finish() }
         binding.shareDetailRetryButton.setOnClickListener { loadShare() }
+        binding.shareDetailMoreButton.setOnClickListener { onlineSongDetail?.showMore(it) }
+        binding.shareDetailEditButton.setOnClickListener {
+            (supportFragmentManager.findFragmentById(R.id.songDetailContainer) as? LocalSongDetailFragment)
+                ?.requestEditMetadata()
+        }
 
         if (renderLocalDetailFromIntent()) {
             return
@@ -89,7 +128,7 @@ class ShareDetailActivity : BaseActivity() {
         if (type.isBlank() || raw.isBlank()) return false
         return runCatching {
             when (type) {
-                LOCAL_TYPE_SONG -> renderLocalSong(gson.fromJson(raw, CanonicalSong::class.java))
+                LOCAL_TYPE_SONG -> renderDirectSong(gson.fromJson(raw, CanonicalSong::class.java))
                 LOCAL_TYPE_PLAYLIST -> renderLocalPlaylist(gson.fromJson(raw, CanonicalPlaylist::class.java))
                 else -> showError(getString(R.string.share_detail_invalid), getString(R.string.share_detail_invalid_message), false)
             }
@@ -99,16 +138,18 @@ class ShareDetailActivity : BaseActivity() {
     private fun loadShare() {
         showLoading()
         lifecycleScope.launch {
-            runCatching { shareRepository.getPublicShare(uuid) }
-                .onSuccess { renderShare(it) }
-                .onFailure { error ->
-                    showError(
-                        getString(R.string.share_detail_invalid),
-                        error.message?.takeIf { it.isNotBlank() } ?: getString(R.string.share_detail_invalid_message),
-                        true,
-                        pmPageFailureKind(this@ShareDetailActivity, error),
-                    )
-                }
+            try {
+                renderShare(shareRepository.getPublicShare(uuid))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (error: Exception) {
+                showError(
+                    getString(R.string.share_detail_invalid),
+                    getString(R.string.share_detail_invalid_message),
+                    true,
+                    pmPageFailureKind(this@ShareDetailActivity, error),
+                )
+            }
         }
     }
 
@@ -116,6 +157,9 @@ class ShareDetailActivity : BaseActivity() {
         binding.shareDetailLoading.isVisible = true
         binding.shareDetailContent.isVisible = false
         binding.shareDetailErrorGroup.isVisible = false
+        binding.songDetailContainer.isVisible = false
+        binding.shareDetailMoreButton.isVisible = false
+        binding.shareDetailEditButton.isVisible = false
     }
 
     private fun showError(title: String, message: String, retry: Boolean, kind: PmStateKind = PmStateKind.ERROR) {
@@ -126,42 +170,50 @@ class ShareDetailActivity : BaseActivity() {
         binding.shareDetailErrorTitle.text = title
         binding.shareDetailErrorText.text = message
         binding.shareDetailRetryButton.isVisible = retry
+        binding.songDetailContainer.isVisible = false
+        binding.shareDetailMoreButton.isVisible = false
+        binding.shareDetailEditButton.isVisible = false
     }
 
     private fun renderShare(share: SharePublicData) {
-        binding.shareDetailLoading.isVisible = false
-        binding.shareDetailErrorGroup.isVisible = false
-        binding.shareDetailContent.isVisible = true
-        binding.shareDetailName.text = share.title
-        binding.shareDetailSubtitle.text = share.description
         if (share.type == "playlist") {
-            // 公开分享只能加载网络地址，不能将远端内容作为本机文件引用。
+            updateActivityDrawerWidth(PmAdaptiveMetrics.ActivityDrawerWidth.Default)
+            binding.shareDetailLoading.isVisible = false
+            binding.shareDetailErrorGroup.isVisible = false
+            binding.shareDetailContent.isVisible = true
+            binding.shareDetailName.text = share.title
+            binding.shareDetailSubtitle.text = share.description
             val remoteCover = share.coverUrl.trim().takeIf {
                 it.startsWith("https://") || it.startsWith("http://")
             }.orEmpty()
             bindPlaylistCover(share.source, remoteCover)
             renderPlaylistShare(share)
         } else {
-            bindCover(share.source, share.coverUrl)
             renderSongShare(share)
         }
     }
 
-    private fun renderLocalSong(song: CanonicalSong) {
-        val safeSong = song.copy(
-            cover = if (song.source == "local") "" else SongCoverUrl.getRawRemoteCover(song.cover),
-        )
-        binding.shareDetailLoading.isVisible = false
-        binding.shareDetailErrorGroup.isVisible = false
-        binding.shareDetailContent.isVisible = true
-        binding.shareDetailName.text = safeSong.name
-        binding.shareDetailSubtitle.text = safeSong.singer
-        bindCover(safeSong.source, safeSong.cover)
-        renderSongDetail(
-            song = safeSong.toSongInfo(),
-            artist = safeSong.singer,
-            album = safeSong.album,
-            duration = safeSong.duration.toDouble(),
+    private fun renderDirectSong(song: CanonicalSong) {
+        val type = OnlineSongDetailActions.resolveSourceType(song.source)
+        if (type == SongType.LOCAL) {
+            showSongPage(local = true)
+            if (supportFragmentManager.findFragmentById(R.id.songDetailContainer) == null) {
+                supportFragmentManager.beginTransaction()
+                    .replace(R.id.songDetailContainer, LocalSongDetailFragment.newInstance(song.copy(cover = "")))
+                    .commitNow()
+            }
+            return
+        }
+        val cover = SongCoverUrl.getRawRemoteCover(song.cover)
+        val online = type?.let { song.copy(source = it.toCanonicalSource(), cover = cover).toSongInfo() }
+        renderOnlineSong(
+            song = online,
+            title = song.name,
+            artist = song.singer,
+            album = song.album,
+            durationMs = durationMillis(song.duration.toDouble(), song.durationMs),
+            source = type?.toCanonicalSource().orEmpty(),
+            coverUrl = cover,
         )
     }
 
@@ -188,50 +240,98 @@ class ShareDetailActivity : BaseActivity() {
     }
 
     private fun renderSongShare(share: SharePublicData) {
-        val song = share.toCanonicalSongOrNull()?.toSongInfo()
-        renderSongDetail(
-            song = song,
-            artist = share.rawString("singer").ifBlank { share.description },
-            album = share.rawString("album"),
-            duration = share.rawNumber("duration"),
+        val snapshot = share.toCanonicalSongOrNull()
+        renderOnlineSong(
+            song = snapshot?.toSongInfo(),
+            title = snapshot?.name ?: share.title,
+            artist = snapshot?.singer ?: share.description,
+            album = snapshot?.album ?: share.rawString("album"),
+            durationMs = durationMillis(share.rawNumber("duration"), snapshot?.durationMs),
+            source = snapshot?.source.orEmpty(),
+            coverUrl = snapshot?.cover ?: SongCoverUrl.getRawRemoteCover(share.coverUrl),
+            shared = true,
+            sharer = share.sharer.displayName,
         )
     }
 
-    private fun renderSongDetail(
+    override fun onResume() {
+        super.onResume()
+        binding.shareDetailGlass.applyAppearanceFromPrefs()
+        syncGlassGeometry()
+        onSongDetailScrollChanged(lastScrollOffsetPx)
+    }
+
+    internal fun applyCurrentInsetsTo(host: SongDetailColumnsHost) {
+        host.applyContentInsets(toolbarTotalHeightPx, contentInsetLeft, contentInsetRight, contentInsetBottom)
+    }
+
+    internal fun onSongDetailScrollChanged(offsetPx: Int) {
+        val clamped = offsetPx.coerceAtLeast(0)
+        lastScrollOffsetPx = clamped
+        val progress = MineRefreshedChromePolicy.ambientGlassProgress(clamped.toFloat(), resources.displayMetrics.density)
+        binding.shareDetailGlass.glassProgress = progress
+        if (progress > 0.001f) binding.shareDetailGlass.notifyBackdropChanged()
+    }
+
+    private fun syncGlassGeometry() {
+        if (toolbarTotalHeightPx <= 0) return
+        binding.shareDetailGlass.activeSolidHeightPx = toolbarTotalHeightPx.toFloat()
+        val glassHeight = toolbarTotalHeightPx + ceil(binding.shareDetailGlass.effectiveFeatherHeightPx).toInt()
+        if (binding.shareDetailGlass.layoutParams.height != glassHeight) {
+            binding.shareDetailGlass.updateLayoutParams { height = glassHeight }
+        }
+    }
+
+    private fun dispatchSongDetailInsets() {
+        onlineSongDetail?.columnsHost?.let(::applyCurrentInsetsTo)
+        (supportFragmentManager.findFragmentById(R.id.songDetailContainer) as? LocalSongDetailFragment)
+            ?.applyContentInsets(toolbarTotalHeightPx, contentInsetLeft, contentInsetRight, contentInsetBottom)
+    }
+
+    private fun renderOnlineSong(
         song: SongInfo?,
+        title: String,
         artist: String,
         album: String,
-        duration: Double,
+        durationMs: Long?,
+        source: String,
+        coverUrl: String,
+        shared: Boolean = false,
+        sharer: String? = null,
     ) {
-        binding.shareDetailToolbarTitle.setText(R.string.share_detail_song_title)
-        binding.shareDetailPrimaryButton.setText(R.string.share_detail_play)
-        binding.shareDetailSecondaryButton.setText(R.string.share_detail_favorite)
-        binding.shareDetailSecondaryButton.isVisible = song?.type != SongType.KGL ||
-            MusicSourceRuntime.can(SongType.KGL, MusicCapability.FAVORITE)
-        binding.shareDetailPrimaryButton.setIconResource(R.drawable.ic_play_anim_24)
-        binding.shareDetailSecondaryButton.setIconResource(R.drawable.ic_love_24)
-        SongSourceTagBinder.hide(binding.shareDetailSourceTag)
-        binding.shareDetailInfoRow1.text = infoLine(getString(R.string.singer), artist)
-        binding.shareDetailInfoRow2.text = infoLine(getString(R.string.share_detail_album), album)
-        binding.shareDetailInfoRow3.text = infoLine(getString(R.string.share_detail_duration), formatDuration(duration, song?.durationMs))
-        binding.shareDetailPrimaryButton.setOnClickListener {
-            if (song == null || song.type == SongType.LOCAL ||
-                (song.type == SongType.KGL && !MusicSourceRuntime.can(song.type, MusicCapability.PLAY))
-            ) {
-                PmMessage.warning(this@ShareDetailActivity, getString(R.string.share_detail_song_unplayable))
-                return@setOnClickListener
-            }
-            musicController.play(song)
-            PmMessage.info(this@ShareDetailActivity, getString(R.string.share_detail_playing))
-        }
-        binding.shareDetailSecondaryButton.setOnClickListener {
-            if (song == null) {
-                PmMessage.warning(this@ShareDetailActivity, getString(R.string.share_detail_favorite_unavailable))
-                return@setOnClickListener
-            }
-            val liked = loveManager.toggleLikeStatus(song)
-            PmMessage.success(this@ShareDetailActivity, if (liked) getString(R.string.share_detail_favorited) else getString(R.string.share_detail_unfavorited))
-        }
+        showSongPage(local = false)
+        onlineSongDetail?.dispose()
+        binding.songDetailContainer.removeAllViews()
+        val renderer = OnlineSongDetailRenderer(
+            activity = this,
+            playlists = playlistCollectionManager,
+            onScrollChanged = ::onSongDetailScrollChanged,
+            openLocalDetail = { localSong -> startSongDetail(this, localSong) },
+        )
+        onlineSongDetail = renderer
+        applyCurrentInsetsTo(renderer.columnsHost)
+        binding.shareDetailMoreButton.isVisible = song != null
+        val page = renderer.render(song, title, artist, album, durationMs, source, coverUrl, shared, sharer)
+        binding.songDetailContainer.addView(page, MATCH_PARENT, MATCH_PARENT)
+    }
+
+    internal fun setLocalEditActionVisible(visible: Boolean) {
+        binding.shareDetailEditButton.isVisible = visible
+    }
+
+    private fun showSongPage(local: Boolean) {
+        showingSong = true
+        updateActivityDrawerWidth(SONG_DRAWER_WIDTH)
+        binding.shareDetailLoading.isVisible = false
+        binding.shareDetailErrorGroup.isVisible = false
+        binding.shareDetailContent.isVisible = false
+        binding.songDetailContainer.isVisible = true
+        binding.shareDetailEditButton.isVisible = false
+        binding.shareDetailToolbarTitle.setText(if (local) R.string.local_song_detail_title else R.string.share_detail_song_title)
+        val textColor = ContextCompat.getColor(this, R.color.search_text_primary)
+        binding.shareDetailToolbarTitle.setTextColor(textColor)
+        binding.shareDetailBackButton.imageTintList = ColorStateList.valueOf(textColor)
+        onSongDetailScrollChanged(0)
     }
 
     private fun renderPlaylistShare(share: SharePublicData) {
@@ -374,10 +474,6 @@ class ShareDetailActivity : BaseActivity() {
         }
     }
 
-    private fun bindCover(source: String, coverUrl: String) {
-        bindPlaylistCover(source, coverUrl)
-    }
-
     private fun bindPlaylistCover(source: String, cover: String, fallbackRes: Int = R.drawable.default_playlist_cover) {
         playlistCoverBinder?.dispose()
         playlistCoverBinder = PlaylistCoverRequestBinder(binding.shareDetailCover, fallbackRes).also {
@@ -389,7 +485,14 @@ class ShareDetailActivity : BaseActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(STATE_SHOWING_SONG, showingSong)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onDestroy() {
+        binding.shareDetailGlass.bindBackdropSource(null)
+        onlineSongDetail?.dispose()
         playlistCoverBinder?.dispose()
         super.onDestroy()
     }
@@ -399,21 +502,29 @@ class ShareDetailActivity : BaseActivity() {
         val source = rawString("source").ifBlank { this.source }
         val name = rawString("name").ifBlank { title }
         val singer = rawString("singer").ifBlank { description }
-        if (id.isBlank() || source.isBlank() || name.isBlank()) return null
-        val isKgLite = SongType.fromCanonicalSourceOrNull(source) == SongType.KGL
+        val type = OnlineSongDetailActions.resolveSourceType(source) ?: return null
+        if (type == SongType.LOCAL || name.isBlank() || !isOnlineReference(id)) return null
+        val isKgLite = type == SongType.KGL
         val durationMs = rawNumber("durationMs").takeIf { isKgLite && it.isFinite() && it > 0.0 }?.toLong()
         return CanonicalSong(
             id = id,
-            source = source,
-            urlParam = rawString("urlParam").ifBlank { id },
+            source = type.toCanonicalSource(),
+            urlParam = rawString("urlParam").takeIf(::isOnlineReference) ?: id,
             name = name,
             singer = singer,
             album = rawString("album"),
             cover = SongCoverUrl.getRawRemoteCover(rawString("cover").ifBlank { coverUrl }),
             duration = durationMs?.div(1000L)?.toInt() ?: rawNumber("duration").toInt(),
             durationMs = durationMs,
+            playable = rawJson["playable"] as? Boolean,
             musicServiceExtra = if (isKgLite) rawKgLitePlaybackFields() else null,
         )
+    }
+
+    private fun isOnlineReference(reference: String): Boolean {
+        val value = reference.trim()
+        return value.isNotEmpty() && !value.startsWith('/') && '\\' !in value &&
+            "://" !in value && !value.startsWith("file:", ignoreCase = true) && !value.startsWith("content:", ignoreCase = true)
     }
 
     private fun SharePublicData.rawKgLitePlaybackFields(): Map<String, String>? =
@@ -449,31 +560,12 @@ class ShareDetailActivity : BaseActivity() {
     private fun infoLine(label: String, value: String): String =
         "$label  ${value.ifBlank { getString(R.string.account_profile_value_placeholder) }}"
 
-    private fun formatDuration(value: Double, durationMs: Long?): String {
-        val raw = value.toLong()
-        val seconds = durationMs?.takeIf { it > 0L }?.div(1000L) ?: if (raw > 10_000L) raw / 1000L else raw
-        if (seconds <= 0L) return ""
-        return "%02d:%02d".format(seconds / 60L, seconds % 60L)
-    }
+    private fun durationMillis(value: Double, durationMs: Long?): Long? = durationMs?.takeIf { it > 0L }
+        ?: value.takeIf { it.isFinite() && it > 0.0 }?.let { if (it > 10_000.0) it.toLong() else (it * 1000.0).toLong() }
 
     private fun sourceLabel(source: String): String =
-        when (source.trim().lowercase()) {
-            "kg" -> getString(R.string.search_source_kg)
-            "kg-lite" -> "酷狗概念版"
-            "wy" -> getString(R.string.search_source_wy)
-            "kw" -> getString(R.string.search_source_kw)
-            "qq" -> getString(R.string.search_source_qq_name)
-            "soda" -> getString(R.string.search_source_soda_name)
-            "migu" -> getString(R.string.search_source_migu_name)
-            "qianqian" -> getString(R.string.search_source_qianqian_name)
-            "fivesing" -> getString(R.string.search_source_fivesing_name)
-            "bilibili" -> getString(R.string.search_source_bilibili_name)
-            "apple" -> getString(R.string.search_source_apple_name)
-            "jamendo" -> getString(R.string.search_source_jamendo_name)
-            "joox" -> getString(R.string.search_source_joox_name)
-            "local" -> getString(R.string.source_local_music)
-            else -> source.ifBlank { getString(R.string.account_profile_value_placeholder) }
-        }
+        if (source.equals("local", ignoreCase = true)) getString(R.string.source_local_music)
+        else SongSourceTagBinder.fullLabel(source).ifBlank { getString(R.string.account_profile_value_placeholder) }
 
     private enum class PlaylistSecondaryAction {
         Share,
@@ -486,6 +578,8 @@ class ShareDetailActivity : BaseActivity() {
         private const val EXTRA_LOCAL_JSON = "cn.partialy.pm.extra.SHARE_LOCAL_JSON"
         private const val LOCAL_TYPE_SONG = "song"
         private const val LOCAL_TYPE_PLAYLIST = "playlist"
+        private const val STATE_SHOWING_SONG = "share_detail_showing_song"
+        private val SONG_DRAWER_WIDTH = PmAdaptiveMetrics.ActivityDrawerWidth.FixedDp(960f)
         private val intentGson = Gson()
 
         fun start(context: Context, uuid: String) {

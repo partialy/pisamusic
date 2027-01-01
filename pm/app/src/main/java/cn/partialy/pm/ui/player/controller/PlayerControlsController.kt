@@ -9,10 +9,10 @@ import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.AudioEffectsActivity
+import cn.partialy.pm.activity.AudioEffectsFragment
 import cn.partialy.pm.activity.LanLinkActivity
 import cn.partialy.pm.activity.ShareDetailActivity
-import cn.partialy.pm.activity.StatusBarLyricSettingsActivity
+import cn.partialy.pm.activity.StatusBarLyricSettingsFragment
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.audioeffect.AudioEffectsManager
@@ -153,7 +153,7 @@ internal class PlayerControlsController(
         }
 
         binding.audioEffectsButton.setOnClickListener {
-            AudioEffectsActivity.start(activity)
+            AudioEffectsFragment.start(activity)
         }
 
         binding.commentButton.setOnClickListener {
@@ -517,7 +517,7 @@ internal class PlayerControlsController(
             PlayerActionGrid.Item(
                 R.drawable.ic_equalizer_24,
                 R.string.player_actions_effects,
-            ) { AudioEffectsActivity.start(activity) },
+            ) { AudioEffectsFragment.start(activity) },
             PlayerActionGrid.Item(
                 R.drawable.ic_audio_quality_24,
                 R.string.player_actions_quality,
@@ -542,7 +542,7 @@ internal class PlayerControlsController(
             PlayerActionGrid.Item(
                 R.drawable.ic_status_bar_lyric_24,
                 R.string.settings_status_bar_lyric_title,
-            ) { StatusBarLyricSettingsActivity.start(activity) },
+            ) { StatusBarLyricSettingsFragment.start(activity) },
             PlayerActionGrid.Item(
                 R.drawable.ic_lyric_setting,
                 R.string.player_actions_lyric_settings,

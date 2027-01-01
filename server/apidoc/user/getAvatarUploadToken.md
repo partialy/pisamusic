@@ -24,6 +24,7 @@
 | `fileName` | `string` | 是 | 图片原始文件名（如 `avatar.jpg`） |
 | `fileSize` | `number` | 是 | 文件大小（字节数，限制 5MB 以内） |
 | `mimeType` | `string` | 否 | MIME 类型（如 `image/jpeg`、`image/png`、`image/webp`） |
+| `uploadProtocol` | `number` | 否 | `2` 返回[通用受管上传会话](../storage/overview.md#上传凭证和会话)，支持七牛 POST 和 R2 PUT；iOS 自定义头像使用此协议 |
 
 ### 请求示例
 

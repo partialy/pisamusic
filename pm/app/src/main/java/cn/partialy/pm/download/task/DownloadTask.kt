@@ -1,8 +1,10 @@
 package cn.partialy.pm.download.task
 
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.download.storage.DownloadArtifactRef
 import org.json.JSONArray
+import org.json.JSONObject
 
 enum class DownloadTaskStatus {
     QUEUED,
@@ -75,11 +77,23 @@ data class DownloadTask(
     val downloadResourceIdentity: String? = null,
     val downloadDowngraded: Boolean = false,
     val durationMs: Long? = null,
+    val localMetadataJson: String? = null,
 ) {
     val usesStaging: Boolean get() = destinationSnapshotJson != null
     val workPath: String? get() = if (usesStaging) stagingPath else targetPath
     val finalArtifact: DownloadArtifactRef? get() = finalRefJson?.let { runCatching { DownloadArtifactRef.decode(it) }.getOrNull() }
     val finalReference: String? get() = if (usesStaging) finalArtifact?.reference else targetPath
+
+    internal fun localDisplaySong(song: SongInfo): SongInfo {
+        val raw = localMetadataJson ?: return song
+        return runCatching {
+            val fields = JSONObject(raw)
+            if (fields.getLong("generation") != attemptGeneration || fields.getString("reference") != finalReference) {
+                return song
+            }
+            song.copy(name = fields.getString("title"), artist = fields.getString("artist"), album = fields.getString("album"))
+        }.getOrDefault(song)
+    }
     val finalSidecars: List<DownloadArtifactRef> get() = finalSidecarRefsJson?.let { raw ->
         runCatching { val array = JSONArray(raw); List(array.length()) { DownloadArtifactRef.decode(array.getJSONObject(it).toString()) } }.getOrNull()
     }.orEmpty()

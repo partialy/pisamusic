@@ -11,6 +11,7 @@ import { verifyAccountSession } from "../middleware/requireUserJwt";
 import { touchUserLastLoginAt } from "../db/userStore";
 import { listUnreadFeedbackReplies, type UnreadFeedbackReplies } from "../db/feedbackStore";
 import { readPublicAnnouncements } from "./announcementService";
+import { androidUpdateForClient, releaseUpdateForClient } from "./releaseUpdatePolicy";
 import {
   reportAndroidDevice,
   associateReportedDevice,
@@ -259,7 +260,7 @@ export async function executeAndroidStartup(
   const sidebarMenu = projectSidebarMenuPermissions(rawSidebarMenu, common.userPermissions.modules);
 
   const update: AppUpdate = await decorateAppUpdateWithBackupProxy(
-    common.cfg.update,
+    androidUpdateForClient(common.cfg.update, asObject(body.device).appVersion),
     input.absolutizeUrl,
   );
 
@@ -292,8 +293,9 @@ export async function executeAndroidStartupLegacyUpdateOnly(
   if (blockState.blocked) {
     throw new StartupServiceBlockedError(blockState.reason);
   }
+  const body = asObject(input.rawBody);
   const update: AppUpdate = await decorateAppUpdateWithBackupProxy(
-    cfg.update,
+    androidUpdateForClient(cfg.update, asObject(body.device).appVersion, true),
     input.absolutizeUrl,
   );
   const now = Date.now();
@@ -373,8 +375,9 @@ export async function executeDesktopStartupLegacyUpdateOnly(
   if (blockState.blocked) {
     throw new StartupServiceBlockedError(blockState.reason);
   }
+  const currentVersion = asObject(asObject(input.rawBody).device).appVersion;
   const [update, decoratedDesktopUpdater] = await Promise.all([
-    decorateReleaseForBackupCheck(cfg.releases.desktop, input.absolutizeUrl),
+    decorateReleaseForBackupCheck(releaseUpdateForClient(cfg.releases.desktop, currentVersion), input.absolutizeUrl),
     decorateDesktopUpdaterConfigWithBackupProxy(
       cfg.bootstrap.updater?.desktop,
       input.absolutizeUrl,
@@ -466,7 +469,7 @@ export async function executeDesktopStartup(
   ]);
   const sidebarMenu = projectSidebarMenuPermissions(rawSidebarMenu, common.userPermissions.modules);
 
-  const desktopRelease = common.cfg.releases.desktop;
+  const desktopRelease = releaseUpdateForClient(common.cfg.releases.desktop, asObject(body.device).appVersion);
   const [update, decoratedDesktopUpdater] = await Promise.all([
     decorateReleaseForBackupCheck(desktopRelease, input.absolutizeUrl),
     decorateDesktopUpdaterConfigWithBackupProxy(

@@ -7,18 +7,24 @@ struct RootToolbar: ToolbarContent {
 
     var body: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
-            Button("搜索", systemImage: "magnifyingglass") {
+            Button {
                 router.open(.search())
+            } label: {
+                Label { Text("搜索") } icon: { PisaIcon.image(for: "magnifyingglass") }
             }
         }
 
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Button("通知", systemImage: "bell") { router.open(.notifications) }
-                Button("播放器", systemImage: "music.note") { presentation.present(reduceMotion: reduceMotion) }
-                Button("设置", systemImage: "gearshape") { router.open(.settings) }
+                Button { presentation.present(reduceMotion: reduceMotion) } label: {
+                    Label { Text("播放器") } icon: { PisaIcon.image(for: "music.note") }
+                }
+                Button { router.open(.settings) } label: {
+                    Label { Text("设置") } icon: { PisaIcon.image(for: "gearshape") }
+                }
             } label: {
-                Label("菜单", systemImage: "line.3.horizontal")
+                Label { Text("菜单") } icon: { PisaIcon.image(for: "line.3.horizontal") }
             }
         }
     }

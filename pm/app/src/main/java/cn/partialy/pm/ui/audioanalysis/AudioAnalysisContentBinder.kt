@@ -11,9 +11,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
-import androidx.lifecycle.lifecycleScope
+import androidx.activity.ComponentActivity
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.AudioAnalysisActivity
 import cn.partialy.pm.audioanalysis.AudioAnalysisManager
 import cn.partialy.pm.audioanalysis.model.*
 import cn.partialy.pm.model.SongInfo
@@ -23,12 +22,14 @@ import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.settings.SettingsTone
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
 internal class AudioAnalysisContentBinder(
-    private val activity: AudioAnalysisActivity,
+    private val activity: ComponentActivity,
+    private val scope: CoroutineScope,
     private val parent: LinearLayout,
     private val manager: AudioAnalysisManager,
     private val controller: MusicController,
@@ -203,7 +204,7 @@ internal class AudioAnalysisContentBinder(
     private fun pickQuality() {
         if(pickerOpen) return
         pickerOpen=true
-        activity.lifecycleScope.launch {
+        scope.launch {
             try {
                 val choices=AudioAnalysisQuality.entries.map {
                     SettingsOption(it.name,qualityLabel(it),"${it.sampleRate/1000} kHz · ${it.spectrumBands} bands · ${it.publishHz} Hz")
@@ -220,7 +221,7 @@ internal class AudioAnalysisContentBinder(
     private fun pickMode() {
         if(pickerOpen) return
         pickerOpen=true
-        activity.lifecycleScope.launch {
+        scope.launch {
             try {
                 val choices=AudioAnalysisPlotView.SpectrumMode.entries.map { SettingsOption(it.name,modeLabel(it)) }
                 showSettingsOptionPicker(activity,activity.getString(R.string.audio_analysis_mode),

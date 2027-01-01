@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.mine.fragment
 
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -338,7 +339,7 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
         b.sourceFilterHost.isVisible = showFilter
         if (showFilter) {
             val segItems = listOf(PmSegmentItem(SOURCE_ALL, "全部")) + availableSources.map { src ->
-                PmSegmentItem(src, sourceShortLabel(src), tagStyle = sourceTagStyle(src))
+                PmSegmentItem(src, SongSourceTagBinder.fullLabel(src), tagStyle = sourceTagStyle(src))
             }
             val useScroll = segItems.size > 4
             b.sourceSegmentFixed.isVisible = !useScroll
@@ -372,22 +373,6 @@ class FavoritePlaylistsFragment : Fragment(), PmSecondaryPageFragment {
         PREFERRED_SOURCE_ORDER.forEach { if (it in present) ordered += it }
         present.sorted().forEach { if (it !in ordered) ordered += it }
         return ordered
-    }
-
-    private fun sourceShortLabel(source: String): String = when (source) {
-        "kg" -> "KG"
-        "wy" -> "WY"
-        "qq" -> "QQ"
-        "kw" -> "KW"
-        "soda" -> "汽水"
-        "migu" -> "咪咕"
-        "qianqian" -> "千千"
-        "fivesing" -> "5sing"
-        "bilibili" -> "B站"
-        "apple" -> "Apple"
-        "jamendo" -> "Jamendo"
-        "joox" -> "JOOX"
-        else -> source.uppercase()
     }
 
     private fun sourceTagStyle(source: String): PmSegmentTagStyle? = when (source) {

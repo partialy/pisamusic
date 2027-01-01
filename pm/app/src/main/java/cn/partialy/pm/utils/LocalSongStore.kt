@@ -449,6 +449,36 @@ class LocalSongStore @Inject constructor(
         }
     }
 
+    /** 更新本地曲库中的歌曲元信息并触发库变更通知，驱动列表与歌手/专辑分组自动刷新。 */
+    internal fun updateSongMetadata(
+        recordId: String,
+        reference: String,
+        title: String,
+        artist: String,
+        album: String?,
+    ): Boolean {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return false
+        val cleanArtist = artist.trim()
+        val cleanAlbum = album?.trim().orEmpty()
+        val now = System.currentTimeMillis()
+        val updated = transaction { db ->
+            val values = ContentValues().apply {
+                put("title", cleanTitle)
+                put("artist", cleanArtist)
+                put("album", cleanAlbum)
+                put("metadata_edited", 1)
+                put("updated_at", now)
+            }
+            db.update(
+                TABLE, values, "id = ? AND is_deleted = 0 AND (content_uri = ? OR file_path = ?)",
+                arrayOf(recordId, reference, reference),
+            )
+        }
+        if (updated > 0) notifyLibraryChanged()
+        return updated > 0
+    }
+
     private inline fun <T> transaction(block: (SQLiteDatabase) -> T): T {
         val db = helper.writableDatabase
         db.beginTransaction()
@@ -589,9 +619,9 @@ class LocalSongStore @Inject constructor(
         val refreshed = rows.map { row ->
             val metadata = readMetadata(row.contentUri, row.filePath, row.displayName)
             row.copy(
-                title = metadata.title ?: row.title,
-                artist = metadata.artist ?: row.artist,
-                album = metadata.album ?: row.album,
+                title = if (row.metadataEdited) row.title else metadata.title ?: row.title,
+                artist = if (row.metadataEdited) row.artist else metadata.artist ?: row.artist,
+                album = if (row.metadataEdited) row.album else metadata.album ?: row.album,
                 duration = row.duration ?: metadata.durationMs,
                 sourceTag = metadata.sourceTag.let { fresh ->
                     if (fresh.signature != null && fresh.copy(checkedAt = row.sourceTag.checkedAt) == row.sourceTag) row.sourceTag else fresh
@@ -604,10 +634,13 @@ class LocalSongStore @Inject constructor(
             db.beginTransaction()
             try {
                 changed.forEach { (_, row) ->
-                    val values = ContentValues().apply {
+                    val tags = ContentValues().apply {
                         put("title", row.title)
                         put("artist", row.artist)
                         put("album", row.album.orEmpty())
+                    }
+                    db.update(TABLE, tags, "id = ? AND is_deleted = 0 AND metadata_edited = 0", arrayOf(row.recordId))
+                    val values = ContentValues().apply {
                         putSourceTag(row.sourceTag)
                         row.duration?.let { put("duration", it) }
                         put("updated_at", System.currentTimeMillis())
@@ -666,6 +699,7 @@ class LocalSongStore @Inject constructor(
                     put("updated_at", now)
                 }
                 db.update(TABLE, values, "id = ?", arrayOf(id))
+                folders.excludeTrack(db, id)
                 db.delete("library_sort_items", "account_id='' AND (scope='library' OR scope LIKE 'group:%') AND song_key=?", arrayOf(id))
             }
             db.setTransactionSuccessful()
@@ -868,6 +902,9 @@ class LocalSongStore @Inject constructor(
     ) {
         val db = helper.writableDatabase
         val existingMeta = readExistingMetaLocked(id)
+        val edited = existingMeta?.editedTags?.takeIf {
+            it.reference == contentUri.ifBlank { filePath }
+        }
         val resolvedGrade = audioGrade?.takeIf { it.isNotBlank() } ?: existingMeta?.audioGrade.orEmpty()
         val resolvedHasLyrics = when {
             hasLyrics != null && hasLyrics >= 0 -> hasLyrics
@@ -881,9 +918,10 @@ class LocalSongStore @Inject constructor(
             if (mediaStoreId != null) put("media_store_id", mediaStoreId) else putNull("media_store_id")
             put("content_uri", contentUri)
             put("file_path", filePath)
-            put("title", title)
-            put("artist", artist)
-            put("album", album.orEmpty())
+            put("title", edited?.title ?: title)
+            put("artist", edited?.artist ?: artist)
+            put("album", edited?.album ?: album.orEmpty())
+            put("metadata_edited", if (edited != null) 1 else 0)
             if (duration != null) put("duration", duration) else putNull("duration")
             if (size != null) put("size", size) else putNull("size")
             put("mime_type", mimeType)
@@ -916,7 +954,10 @@ class LocalSongStore @Inject constructor(
         val audioGrade: String,
         val hasLyrics: Int,
         val specs: LocalAudioSpecs,
+        val editedTags: EditedTags?,
     )
+
+    private data class EditedTags(val reference: String, val title: String, val artist: String, val album: String)
 
     private fun readExistingMetaLocked(id: String): ExistingRowMeta? {
         helper.readableDatabase.query(
@@ -925,6 +966,7 @@ class LocalSongStore @Inject constructor(
                 "created_at", "audio_grade", "has_lyrics",
                 "sample_rate_hz", "bit_depth", "bitrate_kbps", "channel_count",
                 "audio_codec", "pm_quality", "file_status", "file_status_checked_at", "grade_version",
+                "metadata_edited", "is_deleted", "content_uri", "file_path", "title", "artist", "album",
             ),
             "id = ?",
             arrayOf(id),
@@ -938,6 +980,17 @@ class LocalSongStore @Inject constructor(
                 createdAt = cursor.getLong(0),
                 audioGrade = cursor.getString(1).orEmpty(),
                 hasLyrics = cursor.getInt(2),
+                editedTags = if (cursor.getInt(cursor.getColumnIndexOrThrow("metadata_edited")) != 0 &&
+                    cursor.getInt(cursor.getColumnIndexOrThrow("is_deleted")) == 0
+                ) {
+                    EditedTags(
+                        cursor.getString(cursor.getColumnIndexOrThrow("content_uri"))
+                            .ifBlank { cursor.getString(cursor.getColumnIndexOrThrow("file_path")) },
+                        cursor.getString(cursor.getColumnIndexOrThrow("title")),
+                        cursor.getString(cursor.getColumnIndexOrThrow("artist")),
+                        cursor.getString(cursor.getColumnIndexOrThrow("album")),
+                    )
+                } else null,
                 specs = LocalAudioSpecs(
                     sampleRateHz = cursor.getInt(3),
                     bitDepth = cursor.getInt(4),
@@ -1037,6 +1090,7 @@ class LocalSongStore @Inject constructor(
             mimeType = getString(getColumnIndexOrThrow("mime_type")).orEmpty(),
             audioGrade = getString(getColumnIndexOrThrow("audio_grade")).orEmpty(),
             hasLyrics = getInt(getColumnIndexOrThrow("has_lyrics")),
+            metadataEdited = getInt(getColumnIndexOrThrow("metadata_edited")) != 0,
             sourceTag = LocalSourceTag(
                 LocalSourceTagState.fromCode(getInt(getColumnIndexOrThrow("source_tag_state"))),
                 getString(getColumnIndexOrThrow("pm_source"))?.let { name -> SongType.entries.firstOrNull { it.name == name } },
@@ -1172,6 +1226,7 @@ class LocalSongStore @Inject constructor(
             "title",
             "artist",
             "album",
+            "metadata_edited",
             "duration",
             "size",
             "mime_type",

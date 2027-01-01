@@ -1,8 +1,9 @@
 import { getClientRequestCachePolicy, type ClientRequestCachePolicy } from "../../config/clientRequestCachePolicy";
 import { configManager as requestCacheConfigManager } from "../../config/configManager";
-import { RELEASE_PLATFORMS, isReleasePlatform, type ReleasePlatform } from "../../config/releasePlatforms";
+import { RELEASE_PLATFORMS, isReleasePlatform, supportsMinimumReleaseVersion, type ReleasePlatform } from "../../config/releasePlatforms";
 import type { DbTransaction } from "../core/types";
 import { getCachedAppConfig, invalidateAppConfigCache } from "../../services/appConfigCache";
+import { minimumSupportedVersion, resolveReleaseUpdatePolicy } from "../../services/releaseUpdatePolicy";
 import { getAppDb, isInAppDbTransaction } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
@@ -34,6 +35,7 @@ export type AppUpdate = {
   latestVersion: string;
   updateTime: string;
   forceUpdate: boolean;
+  minSupportedVersion?: string | null;
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
@@ -464,6 +466,7 @@ export function appUpdateFromRelease(release: ReleaseInfo): AppUpdate {
     latestVersion: release.latestVersion,
     updateTime: release.updateTime,
     forceUpdate: release.forceUpdate,
+    ...(release.minSupportedVersion !== undefined ? { minSupportedVersion: release.minSupportedVersion } : {}),
     downloadUrl: release.downloadUrl,
     officialUrl: release.officialUrl,
     updateContent: release.updateContent,
@@ -502,6 +505,8 @@ export function normalizeRelease(
     latestVersion: next.latestVersion ?? "",
     updateTime: next.updateTime ?? "",
     forceUpdate: Boolean(next.forceUpdate),
+    ...(supportsMinimumReleaseVersion(platform) && next.minSupportedVersion !== undefined
+      ? { minSupportedVersion: next.minSupportedVersion } : {}),
     downloadUrl: next.downloadUrl ?? "",
     officialUrl: next.officialUrl ?? "",
     updateContent: next.updateContent ?? "",
@@ -838,12 +843,13 @@ export async function replaceRelease(db: DbTransaction, platform: ReleasePlatfor
     db.dialect === "mysql"
       ? `INSERT INTO release_info (
           platform, latest_version, update_time, force_update, download_url, official_url,
-          update_content, platform_label, file_size_text, available, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          update_content, platform_label, file_size_text, available, updated_at, min_supported_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
           latest_version = VALUES(latest_version),
           update_time = VALUES(update_time),
           force_update = VALUES(force_update),
+          min_supported_version = VALUES(min_supported_version),
           download_url = VALUES(download_url),
           official_url = VALUES(official_url),
           update_content = VALUES(update_content),
@@ -853,12 +859,13 @@ export async function replaceRelease(db: DbTransaction, platform: ReleasePlatfor
           updated_at = VALUES(updated_at)`
       : `INSERT INTO release_info (
           platform, latest_version, update_time, force_update, download_url, official_url,
-          update_content, platform_label, file_size_text, available, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          update_content, platform_label, file_size_text, available, updated_at, min_supported_version
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(platform) DO UPDATE SET
           latest_version = excluded.latest_version,
           update_time = excluded.update_time,
           force_update = excluded.force_update,
+          min_supported_version = excluded.min_supported_version,
           download_url = excluded.download_url,
           official_url = excluded.official_url,
           update_content = excluded.update_content,
@@ -878,6 +885,7 @@ export async function replaceRelease(db: DbTransaction, platform: ReleasePlatfor
       release.fileSizeText,
       boolToDb(release.available),
       Date.now(),
+      supportsMinimumReleaseVersion(platform) ? release.minSupportedVersion ?? null : null,
     ],
   );
 }
@@ -968,6 +976,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
     latest_version: string;
     update_time: string;
     force_update: number;
+    min_supported_version?: string | null;
     download_url: string;
     official_url: string;
     update_content: string;
@@ -1019,6 +1028,8 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       latestVersion: row.latest_version,
       updateTime: row.update_time,
       forceUpdate: boolFromDb(row.force_update),
+      ...(supportsMinimumReleaseVersion(row.platform) && row.min_supported_version != null
+        ? { minSupportedVersion: row.min_supported_version } : {}),
       downloadUrl: row.download_url,
       officialUrl: row.official_url,
       updateContent: row.update_content,
@@ -1027,6 +1038,9 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       available: boolFromDb(row.available),
     });
   }
+  const androidRelease = releases.android;
+  const minimum = minimumSupportedVersion(androidRelease);
+  releases.android = { ...androidRelease, minSupportedVersion: minimum };
 
   return {
     availability: {
@@ -1063,7 +1077,9 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
         }),
       },
     },
-    update: currentUpdate,
+    update: currentUpdate.latestVersion === androidRelease.latestVersion
+      ? { ...currentUpdate, minSupportedVersion: minimum }
+      : { ...currentUpdate, minSupportedVersion: minimumSupportedVersion(currentUpdate) },
     releases,
     agreement: pageByCode.get("agreement") ?? DEFAULT_APP_CONFIG.agreement,
     privacy: pageByCode.get("privacy") ?? DEFAULT_APP_CONFIG.privacy,
@@ -1115,6 +1131,12 @@ export async function saveAppConfigSectionsWithDb(
   const endpoints = updatedEndpoints && updatedEndpoints.msBaseUrl === undefined && currentMsBaseUrl !== undefined
     ? { ...updatedEndpoints, msBaseUrl: currentMsBaseUrl }
     : updatedEndpoints ?? current.bootstrap.endpoints;
+  const androidRelease = sections.releases?.android
+    ? normalizeRelease("android", resolveReleaseUpdatePolicy(sections.releases.android, current.update), current.update)
+    : current.releases.android;
+  const desktopRelease = sections.releases?.desktop
+    ? normalizeRelease("desktop", resolveReleaseUpdatePolicy(sections.releases.desktop, current.releases.desktop))
+    : current.releases.desktop;
   const next: AppConfig = {
     ...current,
     availability: sections.availability ?? current.availability,
@@ -1131,11 +1153,11 @@ export async function saveAppConfigSectionsWithDb(
       },
     },
     update: sections.releases?.android
-      ? appUpdateFromRelease(normalizeRelease("android", sections.releases.android, current.update))
+      ? appUpdateFromRelease(androidRelease)
       : current.update,
     releases: {
-      android: normalizeRelease("android", sections.releases?.android ?? current.releases.android, current.update),
-      desktop: normalizeRelease("desktop", sections.releases?.desktop ?? current.releases.desktop),
+      android: androidRelease,
+      desktop: desktopRelease,
       ios: normalizeRelease("ios", sections.releases?.ios ?? current.releases.ios),
       mac: normalizeRelease("mac", sections.releases?.mac ?? current.releases.mac),
     },

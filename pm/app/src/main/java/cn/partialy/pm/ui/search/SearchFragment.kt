@@ -27,7 +27,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.ArtistProfileActivity
-import cn.partialy.pm.activity.FeedbackActivity
+import cn.partialy.pm.activity.FeedbackFragment
 import cn.partialy.pm.activity.MusicServicePlaylistDetailActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
@@ -307,7 +307,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
 
     override fun onSecondaryBackPressed(): Boolean {
         val input = _binding?.searchEditText ?: return false
-        if (!input.hasFocus() && chrome?.isImeVisible != true && !isTabletTopNavCollapsed) return false
+        if (chrome?.isImeVisible != true && !isTabletTopNavCollapsed) return false
         PmImeActions.hide(input, clearFocus = true)
         tabletSearchImeVisible = false
         syncTabletSearchCollapseState(animate = true)
@@ -477,7 +477,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
         binding.searchErrorView.setActions(
             onRetry = ::retryCurrentSearch,
             secondaryLabel = R.string.drawer_feedback,
-            onSecondary = { FeedbackActivity.start(requireActivity()) },
+            onSecondary = { FeedbackFragment.start(requireActivity()) },
         )
     }
 
@@ -1065,7 +1065,7 @@ class SearchFragment : Fragment(), PmSecondaryPageFragment {
     }
 
     private fun hideKeyboard() {
-        PmImeActions.hide(binding.searchEditText, clearFocus = isTabletTopLevel)
+        PmImeActions.hide(binding.searchEditText, clearFocus = true)
         if (isTabletTopLevel) {
             tabletSearchImeVisible = false
             syncTabletSearchCollapseState(animate = true)

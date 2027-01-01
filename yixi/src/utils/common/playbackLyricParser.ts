@@ -1,11 +1,12 @@
+import { getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import { LyricParser } from "./LyricParser";
 import { parseQrcWordLyrics } from "./QQLyricParser";
 
 export const playbackLyricParserOptions = [
   { value: "default", label: "跟随默认" },
-  { value: "kg", label: "酷狗" },
-  { value: "wy", label: "网易" },
-  { value: "qq", label: "QQ" },
+  { value: "kg", label: getSourceDisplayName("kg") },
+  { value: "wy", label: getSourceDisplayName("wy") },
+  { value: "qq", label: getSourceDisplayName("qq") },
 ] as const;
 
 export type PlaybackLyricParser = typeof playbackLyricParserOptions[number]["value"];

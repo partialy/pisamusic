@@ -5,6 +5,8 @@
       v-if="label"
       class="song-source-tag"
       size="tiny"
+      :title="getSourceDisplayName(song?.source, song?.showKuwoMusicServiceLabel)"
+      :aria-label="getSourceDisplayName(song?.source, song?.showKuwoMusicServiceLabel)"
       :color="{ textColor: color, borderColor: color, color: 'transparent' }"
     >{{ label }}</n-tag>
     <n-tag
@@ -22,7 +24,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { NTag } from "naive-ui";
-import { getSourceTagColor, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
+import { getSourceDisplayName, getSourceTagColor, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
 
 const props = defineProps<{
   name?: string | null;

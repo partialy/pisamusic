@@ -46,24 +46,27 @@ final class AppRouter {
     var libraryPath: [AppRoute] = []
 
     func select(_ tab: AppTab) {
-        if selectedTab == tab {
-            switch tab {
-            case .home: homePath = []
-            case .radio: radioPath = []
-            case .discover: discoverPath = []
-            case .library: libraryPath = []
-            }
-        } else {
+        guard selectedTab == tab else {
             selectedTab = tab
+            return
+        }
+
+        switch tab {
+        case .home where !homePath.isEmpty: homePath.removeAll()
+        case .radio where !radioPath.isEmpty: radioPath.removeAll()
+        case .discover where !discoverPath.isEmpty: discoverPath.removeAll()
+        case .library where !libraryPath.isEmpty: libraryPath.removeAll()
+        default: break
         }
     }
 
     func open(_ route: AppRoute) {
         switch selectedTab {
-        case .home: homePath.append(route)
-        case .radio: radioPath.append(route)
-        case .discover: discoverPath.append(route)
-        case .library: libraryPath.append(route)
+        case .home where homePath.last != route: homePath.append(route)
+        case .radio where radioPath.last != route: radioPath.append(route)
+        case .discover where discoverPath.last != route: discoverPath.append(route)
+        case .library where libraryPath.last != route: libraryPath.append(route)
+        default: break
         }
     }
 }

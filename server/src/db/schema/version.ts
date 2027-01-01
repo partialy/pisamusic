@@ -8,9 +8,9 @@ import { faqTableNames } from "./mysql/faqItems";
 import { scheduledTaskTableNames } from "./mysql/scheduledTasks";
 import { MYSQL_TABLES, MYSQL_TABLES_V51, MYSQL_TABLES_V50, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31, MYSQL_TABLES_V32, MYSQL_TABLES_V33, MYSQL_TABLES_V34, MYSQL_TABLES_V35, MYSQL_TABLES_V36, MYSQL_TABLES_V37, MYSQL_TABLES_V38, MYSQL_TABLES_V39, MYSQL_TABLES_V40, MYSQL_TABLES_V41, MYSQL_TABLES_V42, MYSQL_TABLES_V43, MYSQL_TABLES_V44, MYSQL_TABLES_V45, MYSQL_TABLES_V46, MYSQL_TABLES_V47, MYSQL_TABLES_V49 } from "./mysql/tables";
 import { MYSQL_ARCHIVE_TABLES } from "./mysql/archives";
-import { MYSQL_TABLES_V52, MYSQL_TABLES_V53, MYSQL_TABLES_V54, MYSQL_TABLES_V55, MYSQL_TABLES_V57 } from "./mysql/tables";
+import { MYSQL_TABLES_V52, MYSQL_TABLES_V53, MYSQL_TABLES_V54, MYSQL_TABLES_V55, MYSQL_TABLES_V57, MYSQL_TABLES_V58 } from "./mysql/tables";
 
-export const SCHEMA_VERSION = 58;
+export const SCHEMA_VERSION = 59;
 export const schemaFingerprintV51 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V51, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v51-notification-action-state" })).digest("hex");
 export const schemaFingerprintV49 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V49, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v49-notification-center" })).digest("hex");
 export const schemaFingerprintV48 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V47, archives: MYSQL_ARCHIVE_TABLES, dataRevision: "v48-pmdoc-v1" })).digest("hex");
@@ -80,4 +80,5 @@ export const schemaFingerprintV54 = createHash("sha256").update(JSON.stringify({
 export const schemaFingerprintV55 = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES_V55, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v55-update-button-style"})).digest("hex");
 export const schemaFingerprintV56 = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES_V55, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v56-website-download-platforms"})).digest("hex");
 export const schemaFingerprintV57 = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES_V57, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v57-music-credential-diagnostic-snapshot"})).digest("hex");
-export const schemaFingerprint = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v58-user-permissions-center"})).digest("hex");
+export const schemaFingerprintV58 = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES_V58, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v58-android-update-minimum"})).digest("hex");
+export const schemaFingerprint = createHash("sha256").update(JSON.stringify({tables: MYSQL_TABLES, archives: MYSQL_ARCHIVE_TABLES,dataRevision:"v59-user-permissions-center"})).digest("hex");

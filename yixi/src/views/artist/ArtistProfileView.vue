@@ -399,6 +399,7 @@ import {
 } from "@/utils/api/artistAPI";
 import {
   getSourceTagColor,
+  getSourceDisplayName,
   getSourceTagLabel,
 } from "@/musicQuality/musicSourceRuntime";
 import { useFavoriteArtistsStore, useRuntimeConfigStore } from "@/store";
@@ -522,7 +523,7 @@ const sourceDropdownOptions = computed<DropdownOption[]>(() =>
               {
                 style: `display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;font-size:11px;font-weight:700;color:${color};border:1px solid ${color};line-height:1;`,
               },
-              getSourceTagLabel(source),
+              getSourceDisplayName(source),
             ),
             trialLabel
               ? h(
@@ -1028,7 +1029,7 @@ async function handleSwitchSource(target: ArtistSource) {
       window.$message?.warning?.(
         result.reason === "source_disabled"
           ? "目标音源已停用"
-          : `${getSourceTagLabel(target)} 未找到同名歌手「${name}」`,
+          : `${getSourceDisplayName(target)} 未找到同名歌手「${name}」`,
       );
       return;
     }

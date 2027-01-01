@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="online_song_detail_local_copy_size">%1$s · 可离线播放</string>
+    <string name="online_song_detail_shared_by">由 %1$s 分享</string>
+    <string name="online_song_detail_play_now">立即播放</string>
+    <string name="online_song_detail_play_unavailable">暂不可播</string>
+    <string name="online_song_detail_unplayable_notice">当前音源暂不支持播放该曲目，仍可收藏或查看曲目档案</string>
+    <string name="online_song_detail_read_only">该分享仅支持查看曲目信息</string>
+    <string name="online_song_detail_download">下载</string>
+    <string name="online_song_detail_downloaded">已下载</string>
+    <string name="online_song_detail_add_to_playlist">加歌单</string>
+    <string name="online_song_detail_comment">评论</string>
+    <string name="online_song_detail_share">分享</string>
+    <string name="online_song_detail_local_copy_title">已下载至本机 · 本机副本</string>
+    <string name="online_song_detail_local_copy_sub">可直接离线播放与查看文件属性</string>
+    <string name="online_song_detail_local_copy_cta">文件详情</string>
+    <string name="online_song_detail_section_archive">歌曲档案</string>
+    <string name="online_song_detail_section_more">更多能力</string>
+    <string name="online_song_detail_source_quality">音源与音质</string>
+    <string name="online_song_detail_duration">时长</string>
+    <string name="online_song_detail_album">专辑</string>
+    <string name="online_song_detail_singer">歌手</string>
+    <string name="online_song_detail_play_next">下一首播放</string>
+    <string name="online_song_detail_listen_together">开启一起听</string>
+    <string name="online_song_detail_listen_together_scan_hint">请在主界面使用扫码加入房间</string>
+    <string name="online_song_detail_write_nfc">写入 NFC 卡片</string>
+    <string name="online_song_detail_cover_preview">封面大图</string>
+    <string name="online_song_detail_empty_value">—</string>
+    <string name="online_song_detail_album_prefix">《%1$s》</string>
+    <string name="online_song_detail_favorite">收藏歌曲</string>
+
+    <dimen name="online_song_detail_cover_size">204dp</dimen>
+    <dimen name="online_song_detail_cover_size_wide">188dp</dimen>
+    <dimen name="online_song_detail_tile_height">74dp</dimen>
+    <dimen name="online_song_detail_tile_icon_size">28dp</dimen>
+    <dimen name="online_song_detail_section_gap">18dp</dimen>
+    <dimen name="online_song_detail_row_height">46dp</dimen>
+    <dimen name="online_song_detail_primary_button_height">48dp</dimen>
+</resources>

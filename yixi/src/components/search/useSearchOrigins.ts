@@ -3,7 +3,7 @@ import type { SelectGroupOption, SelectOption } from "naive-ui";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { ARTIST_SOURCES } from "@/types/artist";
 import {
-  getSourceTagLabel,
+  getSourceDisplayName,
   isMusicServiceSource,
   MUSIC_SERVICE_SOURCES,
   getSourceTagColor,
@@ -35,7 +35,7 @@ export function useSearchOrigins() {
     const source = value === "kw:ms" ? "kw" : value;
     return {
       value,
-      label: source === "qianqian" ? "QIAN" : getSourceTagLabel(source, value === "kw:ms"),
+      label: getSourceDisplayName(source, value === "kw:ms"),
       color: getSourceTagColor(source),
     };
   }

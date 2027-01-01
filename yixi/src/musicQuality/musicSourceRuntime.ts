@@ -201,21 +201,21 @@ export const MUSIC_SOURCE_TAG_META: Record<
   AllSongSource,
   { shortLabel: string; label: string; color: string }
 > = {
-  kg: { shortLabel: "K", label: "酷狗", color: "#2897ff" },
-  "kg-lite": { shortLabel: "KL", label: "酷狗概念版", color: "var(--color-source-kg-lite)" },
-  wy: { shortLabel: "Y", label: "网易云", color: "#F56C6C" },
-  kw: { shortLabel: "W", label: "酷我", color: "#E6A23C" },
+  kg: { shortLabel: "K", label: "KG", color: "#2897ff" },
+  "kg-lite": { shortLabel: "L", label: "KL", color: "var(--color-source-kg-lite)" },
+  wy: { shortLabel: "Y", label: "WY", color: "#F56C6C" },
+  kw: { shortLabel: "W", label: "KW", color: "#E6A23C" },
   cloud: { shortLabel: "C", label: "云盘", color: "var(--color-source-cloud)" },
-  local: { shortLabel: "LOCAL", label: "本地", color: "#67C23A" },
-  qq: { shortLabel: "Q", label: "QQ音乐", color: "#2E713C" },
-  soda: { shortLabel: "S", label: "汽水音乐", color: "#23714B" },
-  migu: { shortLabel: "M", label: "咪咕音乐", color: "#DA868C" },
-  qianqian: { shortLabel: "QI", label: "千千音乐", color: "#749CCE" },
-  fivesing: { shortLabel: "5", label: "5sing", color: "#AC92CB" },
-  bilibili: { shortLabel: "B", label: "哔哩哔哩", color: "#DD85AE" },
-  apple: { shortLabel: "A", label: "Apple Music", color: "#DE717A" },
-  jamendo: { shortLabel: "JM", label: "Jamendo", color: "#7C6AC8" },
-  joox: { shortLabel: "JX", label: "JOOX", color: "#159B72" },
+  local: { shortLabel: "L", label: "本地", color: "#67C23A" },
+  qq: { shortLabel: "Q", label: "QQ", color: "#2E713C" },
+  soda: { shortLabel: "S", label: "SD", color: "#23714B" },
+  migu: { shortLabel: "M", label: "MG", color: "#DA868C" },
+  qianqian: { shortLabel: "QI", label: "QI", color: "#749CCE" },
+  fivesing: { shortLabel: "5", label: "5S", color: "#AC92CB" },
+  bilibili: { shortLabel: "B", label: "BL", color: "#DD85AE" },
+  apple: { shortLabel: "A", label: "AP", color: "#DE717A" },
+  jamendo: { shortLabel: "JM", label: "JM", color: "#7C6AC8" },
+  joox: { shortLabel: "JX", label: "JX", color: "#159B72" },
 };
 
 export function isAllSongSource(source: string | null | undefined): source is AllSongSource {
@@ -230,26 +230,44 @@ export function isMusicServiceSource(source: string | null | undefined): source 
   return typeof source === "string" && (MUSIC_SERVICE_SOURCES as readonly string[]).includes(source);
 }
 
+function getSourceLabelKey(source: string): string {
+  switch (source.trim().toLowerCase()) {
+    case "kugou": return "kg";
+    case "netease": return "wy";
+    case "kl":
+    case "kgl": return "kg-lite";
+    case "tx": return "qq";
+    case "mg": return "migu";
+    case "kw:ms": return "wn";
+    default: return source.trim().toLowerCase();
+  }
+}
+
 export function getSourceTagLabel(
   source: string | null | undefined,
   showKuwoMusicServiceLabel = false,
 ): string {
   if (!source) return "";
-  if (source === "kw" && showKuwoMusicServiceLabel) return "WN";
-  if (isAllSongSource(source)) return MUSIC_SOURCE_TAG_META[source].shortLabel;
-  return source.toUpperCase();
+  const key = getSourceLabelKey(source);
+  if (key === "wn" || (key === "kw" && showKuwoMusicServiceLabel)) return "WN";
+  return isAllSongSource(key) ? MUSIC_SOURCE_TAG_META[key].shortLabel : source.toUpperCase();
 }
 
 export function getSourceTagColor(source: string | null | undefined): string {
-  if (isAllSongSource(source)) return MUSIC_SOURCE_TAG_META[source].color;
-  return "gray";
+  if (!source) return "gray";
+  const key = getSourceLabelKey(source);
+  if (key === "wn") return MUSIC_SOURCE_TAG_META.kw.color;
+  return isAllSongSource(key) ? MUSIC_SOURCE_TAG_META[key].color : "gray";
 }
 
 export function getSourceDisplayName(
   source: string | null | undefined,
   showKuwoMusicServiceLabel = false,
 ): string {
-  return getSourceTagLabel(source, showKuwoMusicServiceLabel) || "未知";
+  if (!source) return "未知";
+  const key = getSourceLabelKey(source);
+  if (key === "wn" || (key === "kw" && showKuwoMusicServiceLabel)) return "WN";
+  return isAllSongSource(key) ? MUSIC_SOURCE_TAG_META[key].label : source.toUpperCase();
 }
 
 const CORE_SONG_CAPABILITIES: readonly MusicCapability[] = [

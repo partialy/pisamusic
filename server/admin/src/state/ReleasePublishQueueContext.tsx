@@ -403,7 +403,10 @@ export function ReleasePublishQueueProvider({ children }: { children: ReactNode 
           const assetIds = [latestYmlAsset?.id, installerAsset?.id, blockmapAsset?.id].filter(
             (id): id is string => Boolean(id),
           );
-          await activateDesktopUpdate(finalPayload.latestVersion, assetIds);
+          await activateDesktopUpdate(finalPayload.latestVersion, assetIds, {
+            forceUpdate: finalPayload.forceUpdate,
+            minSupportedVersion: finalPayload.minSupportedVersion,
+          });
         }
       }
 

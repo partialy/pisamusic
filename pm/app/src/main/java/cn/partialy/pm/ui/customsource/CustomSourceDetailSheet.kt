@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.customsource.model.CustomSourceRecord
+import cn.partialy.pm.customsource.model.CustomSourceTestSummary
 import cn.partialy.pm.databinding.SheetCustomSourceDetailBinding
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
@@ -139,24 +140,54 @@ internal class CustomSourceDetailSheet(
             copyText("SHA-256", record.sha256)
         }
 
-        val testSummary = state.testResultFor(record)
-        b.detailTestResultBox.isVisible = testSummary != null
-        if (testSummary != null) {
-            b.detailTestResultTitle.text = if (testSummary.ok) {
-                "隔离初始化与能力验证通过"
-            } else {
-                "隔离初始化验证失败"
-            }
-            b.detailTestResultTitle.setTextColor(
-                ContextCompat.getColor(
-                    activity,
-                    if (testSummary.ok) R.color.settings_tone_emerald_fg else R.color.pm_dialog_danger,
-                )
-            )
-            b.detailTestResultBody.text = testSummary.message
-        }
+        val test = state.testFor(record)
+        bindTestResults(b.detailTestResultBox, test?.summary, test?.running == true)
 
         bindActions(b.detailActionsContainer, state, record, busy)
+    }
+
+    private fun bindTestResults(container: LinearLayout, summary: CustomSourceTestSummary?, running: Boolean) {
+        container.removeAllViews()
+        fun resultText(value: String) = TextView(activity).apply {
+            text = value
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(activity, R.color.search_text_secondary))
+        }
+        val status = when {
+            running -> activity.getString(R.string.custom_source_test_running)
+            summary == null -> activity.getString(R.string.custom_source_test_empty)
+            else -> summary.error
+        }
+        if (status != null) {
+            container.addView(resultText(status))
+            return
+        }
+        summary?.platforms?.forEachIndexed { index, result ->
+            val attempts = result.attempts
+            val last = attempts.last()
+            val description = if (last.failure == null) {
+                val seconds = CustomSourceDisplayMapper.formatProbeSeconds(last.elapsedMs)
+                buildList {
+                    add(activity.getString(R.string.custom_source_test_success, attempts.size))
+                    attempts.first().failure?.let {
+                        add(activity.getString(R.string.custom_source_test_first_failure, it))
+                    }
+                    add(activity.getString(R.string.custom_source_test_time, seconds))
+                }.joinToString(" · ")
+            } else {
+                val reasons = attempts.mapNotNull { it.failure }.distinct().joinToString("、")
+                activity.getString(R.string.custom_source_test_failure, attempts.size, reasons)
+            }
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val badge = TextView(activity)
+            CustomSourceDisplayMapper.bindPlatformBadge(badge, result.source)
+            row.addView(badge, LinearLayout.LayoutParams(-2, -2))
+            row.addView(resultText(description), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8f) })
+            container.addView(row, LinearLayout.LayoutParams(-1, -2).apply { if (index > 0) topMargin = dp(8f) })
+        }
     }
 
     private fun bindCapabilities(container: LinearLayout, record: CustomSourceRecord) {
@@ -205,6 +236,7 @@ internal class CustomSourceDetailSheet(
     ) {
         container.removeAllViews()
         val actions = mutableListOf<DetailAction>()
+        val testing = state.testFor(record)?.running == true
 
         actions += DetailAction(
             iconRes = R.drawable.ic_equalizer_24,
@@ -213,9 +245,9 @@ internal class CustomSourceDetailSheet(
             } else {
                 activity.getString(R.string.custom_source_action_test_pending)
             },
-            dimmed = !state.capabilities.testSupported || busy,
+            dimmed = !state.capabilities.testSupported || busy || testing,
             dismissFirst = false,
-            onClick = { onTest(record) },
+            onClick = { if (!testing) onTest(record) },
         )
 
         if (!record.importUrl.isNullOrBlank()) {

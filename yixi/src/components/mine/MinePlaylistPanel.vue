@@ -117,7 +117,7 @@ import {
   onLibraryIdentityChanged,
 } from "@/utils/libraryIdentity";
 
-import { MUSIC_SERVICE_SOURCES, getSourceTagLabel, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
+import { MUSIC_SERVICE_SOURCES, getSourceDisplayName, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
 import electronAPI from "@/utils/electron";
 type PlaylistFilter = "all" | CommonPlaylist["source"];
 
@@ -192,7 +192,7 @@ const sourceActions = computed<SegmentedActionItem[]>(() => [
     disabled: batchBusy.value,
   },
   ...MUSIC_SERVICE_SOURCES.filter(source => store.playlists.some(item => item.source === source) || activeSource.value === source).map(source => ({
-    key: source, label: getSourceTagLabel(source), icon: ListMusic, iconColor: getSourceTagColor(source),
+    key: source, label: getSourceDisplayName(source), icon: ListMusic, iconColor: getSourceTagColor(source),
     active: activeSource.value === source, primary: activeSource.value === source, disabled: batchBusy.value,
   })),
 ]);
@@ -322,7 +322,7 @@ async function handleOpenImportModal() {
   try {
     await Promise.all([store.loadCandidateCache(), store.loadQqCandidateCache()]);
     if (!accounts.kg.loggedIn && !accounts.wy.loggedIn && !store.qqSessionKey && !store.hasCandidateCache) {
-      window.$message.warning("请先登录酷狗、网易云或 QQ 音乐账号");
+      window.$message.warning("请先登录 KG、WY 或 QQ 账号");
       emit("goAccount");
       return;
     }

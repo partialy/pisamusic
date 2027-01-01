@@ -10,7 +10,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.R
-import cn.partialy.pm.activity.FeedbackHistoryActivity
+import cn.partialy.pm.activity.FeedbackHistoryFragment
 import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.directmessage.DirectMessageCheckSource
 import cn.partialy.pm.directmessage.DirectMessageCoordinator
@@ -265,7 +265,7 @@ class MainStartupCoordinator(
             if (!activity.isFinishing && !activity.isDestroyed) {
                 snapshot.unreadFeedbackReplies?.takeIf { canShowDirectMessages() }?.let { unreadReplies ->
                     feedbackReplyCoordinator.presentIfNeeded(activity, unreadReplies.copy(total = FeedbackUnreadStore.count)) {
-                        FeedbackHistoryActivity.start(activity)
+                        FeedbackHistoryFragment.start(activity)
                     }
                 }
             }

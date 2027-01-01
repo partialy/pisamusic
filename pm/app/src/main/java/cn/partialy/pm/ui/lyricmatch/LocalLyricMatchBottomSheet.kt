@@ -275,7 +275,7 @@ class LocalLyricMatchBottomSheet private constructor(
             selectedSource.songType,
             showKuwoMusicServiceLabel = selectedSource.showsMusicServiceKuwoLabel,
         )
-        binding.sourceSelectName.text = selectedSource.lyricMatchDisplayName(activity)
+        binding.sourceSelectName.text = selectedSource.lyricMatchDisplayName()
     }
 
     private fun showSourceDropdown() {
@@ -285,7 +285,7 @@ class LocalLyricMatchBottomSheet private constructor(
             return
         }
         val options = sources.map { source ->
-            val displayName = source.lyricMatchDisplayName(activity)
+            val displayName = source.lyricMatchDisplayName()
             PmAnchoredSelectOption(
                 value = source,
                 label = null,
@@ -294,6 +294,7 @@ class LocalLyricMatchBottomSheet private constructor(
                         tagView,
                         source.songType,
                         showKuwoMusicServiceLabel = source.showsMusicServiceKuwoLabel,
+                        useFullLabel = true,
                     )
                 },
                 contentDescription = activity.getString(R.string.search_source_option_cd, displayName),
@@ -476,7 +477,7 @@ class LocalLyricMatchBottomSheet private constructor(
         val message = buildString {
             append(activity.getString(R.string.lyric_match_confirm_message, item.row.title, target.name))
             append("\n").append(item.row.artist)
-            append(" · ").append(item.source.lyricMatchDisplayName(activity))
+            append(" · ").append(item.source.lyricMatchDisplayName())
             append(" · ").append(modeName)
             if (mismatch) append("\n\n").append(activity.getString(R.string.lyric_match_version_warning))
         }

@@ -304,7 +304,7 @@ import { useCollapsiblePageHeader } from "@/composables/useCollapsiblePageHeader
 import { useKeepAliveScroll } from "@/composables/useKeepAliveScroll";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { navigateToArtist, resolveArtistImageUrl } from "@/composables/useArtistNavigation";
-import { getSourceTagColor, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
+import { getSourceTagColor, getSourceTagLabel, getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import { getPageTransitionMeta } from "@/theme/pageTransitionOptions";
 import type { FavoriteArtistItem } from "@/types/artist";
 import type { CommonPlaylist, Song } from "@/types/song";
@@ -322,9 +322,9 @@ const THIRD_PARTY_TAB_META: readonly {
   name: string;
   color: string;
 }[] = [
-  { source: "kg", label: "KG", name: "酷狗音乐", color: "#2d8cf0" },
-  { source: "wy", label: "WY", name: "网易云音乐", color: "#ec4141" },
-  { source: "qq", label: "QQ", name: "QQ 音乐", color: "#31c27c" },
+  { source: "kg", label: "KG", name: getSourceDisplayName("kg"), color: "#2d8cf0" },
+  { source: "wy", label: "WY", name: getSourceDisplayName("wy"), color: "#ec4141" },
+  { source: "qq", label: "QQ", name: getSourceDisplayName("qq"), color: "#31c27c" },
 ];
 
 const VALID_TABS = new Set<FavoriteTab>(["songs", "playlists", "artists", "kg", "wy", "qq"]);

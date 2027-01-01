@@ -50,14 +50,15 @@ import { upgradeMysqlImV47 } from "./imV47Migration";
 import { upgradeMysqlPmDocV48 } from "./pmDocV48Migration";
 import { notificationTables } from "./notificationSchema";
 import { lyricFontSubmissionTables, lyricFontTables } from "./lyricFontSchema";
-import { schemaFingerprintV50, schemaFingerprintV51, schemaFingerprintV52, schemaFingerprintV53, schemaFingerprintV54, schemaFingerprintV55, schemaFingerprintV56, schemaFingerprintV57 } from "./version";
+import { schemaFingerprintV50, schemaFingerprintV51, schemaFingerprintV52, schemaFingerprintV53, schemaFingerprintV54, schemaFingerprintV55, schemaFingerprintV56, schemaFingerprintV57, schemaFingerprintV58 } from "./version";
+import { upgradeMysqlAndroidUpdatePolicyV58 } from "./androidUpdatePolicyV58Migration";
 import { upgradeMysqlNotificationActionStateV51 } from "./notificationActionStateV51Migration";
 import { upgradeMysqlMusicLinkLogsV50 } from "./musicLinkLogsV50Migration";
 import { upgradeMysqlUpdateHistoryV54 } from "./updateHistoryV54Migration";
 import { upgradeMysqlUpdateHistoryV55 } from "./updateHistoryV55Migration";
 import { upgradeMysqlMusicCredentialDiagnosticV57 } from "./musicCredentialDiagnosticV57Migration";
-import { upgradeMysqlUserPermissionV58 } from "./userPermissionV58Migration";
-import { MYSQL_TABLES, MYSQL_TABLES_V54, MYSQL_TABLES_V55, MYSQL_TABLES_V57 } from "./mysql/tables";
+import { upgradeMysqlUserPermissionV59 } from "./userPermissionV59Migration";
+import { MYSQL_TABLES, MYSQL_TABLES_V54, MYSQL_TABLES_V55, MYSQL_TABLES_V57, MYSQL_TABLES_V58 } from "./mysql/tables";
 import { credentialAuthorizationTables } from "./credentialAuthorizationSchema";
 import { kgCredentialDeviceTable } from "./kgCredentialDeviceSchema";
 import { adminLoginAuditTable } from "./adminLoginAuditSchema";
@@ -345,9 +346,13 @@ export function mysqlMigrationRegistry(client: DbClient, validateRecoveryTable: 
     } },
     { version: 58, up: async (row) => {
       if (Number(row.version) === 57 && row.fingerprint !== schemaFingerprintV57) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v57 Schema 指纹不匹配");
+      await upgradeMysqlAndroidUpdatePolicyV58(client, schemaFingerprintV58, validateRecoveryTable, MYSQL_TABLES_V58);
+    } },
+    { version: 59, up: async (row) => {
+      if (Number(row.version) === 58 && row.fingerprint !== schemaFingerprintV58) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v58 Schema 指纹不匹配");
       const table = MYSQL_TABLES.find((item) => item.name === "user_permissions");
       if (!table) throw new DatabaseError("DB_SCHEMA_NOT_READY", "缺少 user_permissions 表定义");
-      await upgradeMysqlUserPermissionV58(client, schemaFingerprint, validateRecoveryTable, table);
+      await upgradeMysqlUserPermissionV59(client, schemaFingerprint, validateRecoveryTable, table);
     } },
   ];
 }

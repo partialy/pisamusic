@@ -20,7 +20,7 @@ import { readAppConfig } from "../db/configStore";
 import { SqliteClient } from "../db/core/sqliteClient";
 import type { DbClient } from "../db/core/types";
 import { deleteRoom, removeUserSocket } from "../db/listenTogetherStore";
-import { upgradeMysqlUserPermissionV58, upgradeSqliteUserPermissionV58 } from "../db/schema/userPermissionV58Migration";
+import { upgradeMysqlUserPermissionV59, upgradeSqliteUserPermissionV59 } from "../db/schema/userPermissionV59Migration";
 import { MYSQL_TABLES } from "../db/schema/mysql/tables";
 import { acquireDownloadQuotaTx, SongDownloadPermissionDeniedError } from "../db/songDownloadStore";
 import { resolveUserPermissions } from "../db/userPermissionStore";
@@ -203,15 +203,15 @@ test("存量开关和自动初始化的权限配置兼容，首次保存后以�
   });
 });
 
-test("MySQL V58 从已建可空列继续回填，并保留已有权限", async () => {
+test("MySQL V59 从已建可空列继续回填，并保留已有权限", async () => {
   const table = MYSQL_TABLES.find(({ name }) => name === "user_permissions")!;
-  const fingerprint = "fixture-v58";
+  const fingerprint = "fixture-v59";
   let status = "failed";
   let nullable = "YES";
   const stored: Array<string | null> = [null, '{"kl_auto":"allow"}'];
   const client = {
     async queryOne() {
-      return { status, task_id: "upgrade-v58-user-permissions-center", fingerprint, created_objects_json: '["user_permissions"]' };
+      return { status, task_id: "upgrade-v59-user-permissions-center", fingerprint, created_objects_json: '["user_permissions"]' };
     },
     async query() {
       return [{ name: "play_mode", nullable: "NO" }, { name: "module_modes_json", nullable }];
@@ -228,7 +228,7 @@ test("MySQL V58 从已建可空列继续回填，并保留已有权限", async (
       return { affectedRows: 1 };
     },
   } as unknown as DbClient;
-  await upgradeMysqlUserPermissionV58(client, fingerprint, async () => assert.equal(nullable, "NO"), table);
+  await upgradeMysqlUserPermissionV59(client, fingerprint, async () => assert.equal(nullable, "NO"), table);
   assert.equal(status, "applied");
   assert.deepEqual(stored, ["{}", '{"kl_auto":"allow"}']);
 });
@@ -725,7 +725,7 @@ test("7. requireModulePermission 中间件统一返回 403「该功能暂未开�
   });
 });
 
-test("8. SQLite V57 -> V58 增量迁移幂等扩列且保留存量数据", async () => {
+test("8. SQLite V58 -> V59 增量迁移幂等扩列且保留存量数据", async () => {
   const raw = new DatabaseSync(":memory:");
   const db = new SqliteClient(raw);
   try {
@@ -741,9 +741,9 @@ test("8. SQLite V57 -> V58 增量迁移幂等扩列且保留存量数据", async
       VALUES ('legacy-u1', 'deny', '存量禁下载', 1700000000000);
     `);
 
-    await upgradeSqliteUserPermissionV58(db);
+    await upgradeSqliteUserPermissionV59(db);
     // 二次执行验证幂等
-    await upgradeSqliteUserPermissionV58(db);
+    await upgradeSqliteUserPermissionV59(db);
 
     const cols = raw.prepare("PRAGMA table_info(user_permissions)").all() as Array<{ name: string }>;
     assert.deepEqual(

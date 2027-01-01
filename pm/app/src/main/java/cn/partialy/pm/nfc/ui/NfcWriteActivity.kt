@@ -1,5 +1,6 @@
 package cn.partialy.pm.nfc.ui
 
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
@@ -313,7 +314,7 @@ class NfcWriteActivity : BaseActivity() {
                 verifiedGeneration = generation
                 verifiedRuntime = runtime
                 setStatus("校验通过，歌曲 ID 匹配一致", VisualTone.SUCCESS, "曲目信息已确认可用，点击开始写入后贴近 NFC 贴纸。")
-                preview.text = "${song.name}\n${song.artist} · ${target.source.uppercase()}\nID：${target.id}"
+                preview.text = "${song.name}\n${song.artist} · ${SongSourceTagBinder.fullLabel(target.source)}\nID：${target.id}"
                 log("nfc_target_verify_success")
                 if (thenWrite && resumed) beginWaiting()
             } catch (cancel: CancellationException) {
@@ -324,7 +325,7 @@ class NfcWriteActivity : BaseActivity() {
                         "前20首搜索结果中未找到该歌曲",
                         "歌曲信息不完整或 ID 不一致",
                         "当前音源已停用",
-                        "酷我 W 搜索已停用",
+                        "KW 搜索已停用",
                         "账号或配置已变化，请重新校验",
                         "未找到指定歌曲",
                     )

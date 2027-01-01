@@ -396,12 +396,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         }
     }
 
-    private fun platformName(type: SongType): String = when (type) {
-        SongType.KG -> getString(R.string.third_party_accounts_kg)
-        SongType.KGL -> "酷狗概念版"
-        SongType.WY -> getString(R.string.third_party_accounts_wy)
-        else -> getString(R.string.third_party_accounts_qq)
-    }
+    private fun platformName(type: SongType): String = SongSourceTagBinder.fullLabel(type)
 
     private fun showMenu() {
         val enabled = model.states.value.any { it.loggedIn }

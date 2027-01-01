@@ -11,6 +11,7 @@ import {
   shouldBlock,
 } from "../db/configStore";
 import { readPublicDynamicConfig } from "../services/dynamicConfigService";
+import { androidUpdateForClient } from "../services/releaseUpdatePolicy";
 import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
 import { resolveUserPermissions } from "../db/userPermissionStore";
 import { applyUserPermissionsToBootstrap, getPublicUserPermissionsPayload } from "../services/userPermissionService";
@@ -133,14 +134,16 @@ async function sendFullBootstrap(req: Request, res: import("express").Response):
   }
 }
 
-async function sendCheckUpdate(req: Request, res: import("express").Response): Promise<void> {
+async function sendCheckUpdate(req: Request, res: import("express").Response, legacyCheck = false): Promise<void> {
+  res.setHeader("Cache-Control", "private, no-store");
   try {
     const { cfg, state } = (await blockedResponse());
     if (state.blocked) {
       res.json(fail(state.reason, -233));
       return;
     }
-    const decorated = await decorateAppUpdateWithBackupProxy(cfg.update, (url) => toAbsoluteUrl(url, req));
+    const update = androidUpdateForClient(cfg.update, req.query.currentVersion, legacyCheck);
+    const decorated = await decorateAppUpdateWithBackupProxy(update, (url) => toAbsoluteUrl(url, req));
     res.json(ok(decorated));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
@@ -271,7 +274,7 @@ configRouter.post("/desktop-startup", async (req, res) => {
 });
 
 configRouter.get("/check-update", async (req, res) => {
-  await sendCheckUpdate(req, res);
+  await sendCheckUpdate(req, res, true);
 });
 
 configRouter.get("/releases", async (req, res) => {
@@ -282,7 +285,7 @@ configRouter.get("/releases", async (req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok(await getPublicReleases(cfg.releases, (url) => toAbsoluteUrl(url, req))));
+    res.json(ok(await getPublicReleases(cfg.releases, (url) => toAbsoluteUrl(url, req), req.query.currentVersion)));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
@@ -672,6 +675,7 @@ configRouter.get("/releases/history", async (req, res) => {
 });
 
 configRouter.get("/releases/detail", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
     const { state } = (await blockedResponse());
     if (state.blocked) {

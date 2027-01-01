@@ -13,8 +13,6 @@ import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.*
 import cn.partialy.pm.activity.base.BaseActivity
-import cn.partialy.pm.activity.setting.SettingAboutActivity
-import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
 import cn.partialy.pm.ui.settings.ManualUpdateChecker
 import androidx.appcompat.app.AppCompatActivity
 import cn.partialy.pm.listen.ListenTogetherScanLink

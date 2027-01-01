@@ -1,4 +1,4 @@
-import { getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
+import { getSourceTagColor, getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 
 export type CustomSourcePlatform = "kg" | "wy" | "tx" | "kw" | "mg";
 export type CustomSourceQuality = "128k" | "320k" | "flac" | "flac24bit";
@@ -82,22 +82,6 @@ export const PROVIDER_MODE_OPTIONS: ReadonlyArray<{
 export const PLATFORM_ORDER: readonly CustomSourcePlatform[] = ["kg", "wy", "tx", "kw", "mg"];
 export const QUALITY_ORDER: readonly CustomSourceQuality[] = ["128k", "320k", "flac", "flac24bit"];
 
-const PLATFORM_LABELS: Record<CustomSourcePlatform, string> = {
-  kg: "KG",
-  wy: "WY",
-  tx: "QQ",
-  kw: "KW",
-  mg: "MG",
-};
-
-const PLATFORM_COLOR_SOURCE: Record<CustomSourcePlatform, string> = {
-  kg: "kg",
-  wy: "wy",
-  tx: "qq",
-  kw: "kw",
-  mg: "migu",
-};
-
 const QUALITY_SHORT_LABELS: Record<CustomSourceQuality, string> = {
   "128k": "128k",
   "320k": "320k",
@@ -113,12 +97,11 @@ const QUALITY_DETAIL_LABELS: Record<CustomSourceQuality, string> = {
 };
 
 export function getCustomSourcePlatformLabel(source: string): string {
-  return PLATFORM_LABELS[source as CustomSourcePlatform] ?? source.toUpperCase();
+  return getSourceDisplayName(source);
 }
 
 export function getCustomSourcePlatformColor(source: string): string {
-  const mapped = PLATFORM_COLOR_SOURCE[source as CustomSourcePlatform] ?? source;
-  return getSourceTagColor(mapped);
+  return getSourceTagColor(source);
 }
 
 export function getCustomSourceQualityLabel(quality: string, detailed = false): string {

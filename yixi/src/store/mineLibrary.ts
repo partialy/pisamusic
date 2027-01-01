@@ -191,7 +191,7 @@ export const useMineLibraryStore = defineStore("mineLibrary", () => {
 
       if (!canFetchKg && !canFetchWy && !canFetchQq) {
         await clearCandidateCache();
-        throw new Error("请先登录酷狗、网易云或 QQ 音乐账号");
+        throw new Error("请先登录 KG、WY 或 QQ 账号");
       }
 
       const [kgResult, wyResult, qqResult] = await Promise.allSettled([

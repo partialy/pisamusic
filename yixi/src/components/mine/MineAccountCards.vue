@@ -109,7 +109,7 @@ import WebMusicAccountCards from "@/components/setting/account/WebMusicAccountCa
 import ThirdPartyLoginModal from "@/components/setting/account/ThirdPartyLoginModal.vue";
 import KlImportModal from "@/views/conceptVip/KlImportModal.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
-import { MUSIC_SOURCE_TAG_META } from "@/musicQuality/musicSourceRuntime";
+import { MUSIC_SOURCE_TAG_META, getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import electronAPI from "@/utils/electron";
 import { renderIcon } from "@/utils/common";
 import defaultAvatar from "@/assets/pisamusic_icon_1024.png";
@@ -213,25 +213,25 @@ const actionLoading = reactive<Record<PlatformSource, boolean>>({
 
 const accountMeta: Record<PlatformSource, { name: string; color: string; icon: any; emptyText: string }> = {
   kg: {
-    name: "酷狗音乐",
+    name: getSourceDisplayName("kg"),
     color: MUSIC_SOURCE_TAG_META.kg.color,
     icon: KGIcon,
-    emptyText: "登录后显示酷狗歌单、会员状态和云盘入口",
+    emptyText: "登录后显示 KG 歌单、会员状态和云盘入口",
   },
   wy: {
-    name: "网易云音乐",
+    name: getSourceDisplayName("wy"),
     color: MUSIC_SOURCE_TAG_META.wy.color,
     icon: NeteaseIcon,
-    emptyText: "登录后显示网易云歌单、红心和每日推荐",
+    emptyText: "登录后显示 WY 歌单、红心和每日推荐",
   },
   "kg-lite": {
-    name: "酷狗概念版",
+    name: getSourceDisplayName("kg-lite"),
     color: MUSIC_SOURCE_TAG_META["kg-lite"].color,
     icon: KGIcon,
-    emptyText: "单槽位概念版账号，支持从 KLAUTO 导入",
+    emptyText: "单槽位 KL 账号，支持从 KLAUTO 导入",
   },
   qq: {
-    name: "QQ 音乐",
+    name: getSourceDisplayName("qq"),
     color: MUSIC_SOURCE_TAG_META.qq.color,
     icon: Music,
     emptyText: "支持 QQ 扫码、短信或网页登录兜底",
@@ -317,13 +317,13 @@ async function refreshAccount(source: PlatformSource) {
   try {
     if (source === "kg-lite") {
       await loadKlProfile();
-      window.$message.success(klProfile.validity === "valid" ? "酷狗概念版状态校验成功" : "概念版凭据已过期，请重新登录或从 KLAUTO 导入");
+      window.$message.success(klProfile.validity === "valid" ? "KL 状态校验成功" : "KL 凭据已过期，请重新登录或从 KLAUTO 导入");
       return;
     }
     if (source === "qq") {
       const res = await electronAPI.qqRefreshWebLogin();
       await loadQqProfile(false);
-      if (res.success) window.$message.success(res.message || "QQ 音乐凭据刷新成功");
+      if (res.success) window.$message.success(res.message || "QQ 凭据刷新成功");
       else window.$message.warning(getUserErrorMessage(res.message));
       return;
     }
@@ -382,13 +382,13 @@ async function logout(source: PlatformSource) {
   if (source === "kg-lite") {
     await electronAPI.klPersonalClear();
     await loadKlProfile();
-    window.$message.success("酷狗概念版登录凭据已清除");
+    window.$message.success("KL 登录凭据已清除");
     return;
   }
   if (source === "qq") {
     await electronAPI.qqClearWebLogin();
     await loadQqProfile(false);
-    window.$message.success("QQ 音乐登录凭据已清除");
+    window.$message.success("QQ 登录凭据已清除");
     return;
   }
   try {

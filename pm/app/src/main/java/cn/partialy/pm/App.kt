@@ -6,6 +6,7 @@ import cn.partialy.pm.ui.dialog.PmLoadingDialog
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.overlay.PmOverlayRuntime
 import androidx.appcompat.app.AppCompatDelegate
+import cn.partialy.pm.customsource.model.CustomSourceLimits
 import cn.partialy.pm.logging.PmLogger
 import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.logging.cleanup.LogRetentionManager
@@ -17,15 +18,23 @@ import cn.partialy.pm.network.auth.TokenManager
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.repository.KgRepository
+import cn.partialy.pm.player.source.PlaybackSourceStateStore.LoadingKind
 import cn.partialy.pm.utils.DownloadManager
 import cn.partialy.pm.utils.GlobalExceptionHandler
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jaudiotagger.tag.TagOptionSingleton
 import javax.inject.Inject
 
@@ -149,15 +158,50 @@ class App : Application(), coil.ImageLoaderFactory {
 
     private fun observePlaybackSourceLoading() {
         appScope.launch(Dispatchers.Main.immediate) {
-            musicController.playbackSourceLoading.collectLatest { request ->
+            val loading = musicController.playbackSourceLoading
+            loading.distinctUntilChangedBy { it?.id }.collectLatest { request ->
                 if (request == null) return@collectLatest
-                kotlinx.coroutines.delay(200L)
-                if (musicController.playbackSourceLoading.value?.id != request.id) return@collectLatest
-                val handle = PmMessage.loading(R.string.pm_source_loading_message)
-                try {
-                    kotlinx.coroutines.awaitCancellation()
-                } finally {
-                    handle.dismiss()
+                suspend fun showLoading() {
+                    delay(200L)
+                    if (loading.value?.id != request.id) return
+                    val initialText = if (request.usesCustomSource) {
+                        R.string.pm_loading_message
+                    } else {
+                        R.string.pm_source_loading_message
+                    }
+                    val shown = CompletableDeferred<Unit>()
+                    val handle = PmMessage.persistentLoading(initialText) { shown.complete(Unit) }
+                    try {
+                        loading.map { it?.takeIf { current -> current.id == request.id }?.phase }
+                            .filterNotNull()
+                            .distinctUntilChanged()
+                            .collectLatest phaseChanged@{ phase ->
+                                PmMessage.updatePersistentLoading(handle, initialText)
+                                val slowText = when (phase.kind) {
+                                    LoadingKind.CUSTOM_SOURCE -> {
+                                        shown.await()
+                                        delay(5_000L)
+                                        R.string.pm_custom_source_slow_message
+                                    }
+                                    LoadingKind.KUGOU_FALLBACK -> {
+                                        delay(3_000L - phase.startedAt.elapsedNow().inWholeMilliseconds)
+                                        R.string.pm_kugou_fallback_slow_message
+                                    }
+                                    LoadingKind.SOURCE -> return@phaseChanged
+                                }
+                                val current = loading.value
+                                if (current?.id == request.id && current.phase == phase) {
+                                    PmMessage.updatePersistentLoading(handle, slowText)
+                                }
+                            }
+                    } finally {
+                        handle.dismiss()
+                    }
+                }
+                if (request.usesCustomSource) {
+                    withTimeoutOrNull(CustomSourceLimits.TIMEOUT_MS) { showLoading() }
+                } else {
+                    showLoading()
                 }
             }
         }

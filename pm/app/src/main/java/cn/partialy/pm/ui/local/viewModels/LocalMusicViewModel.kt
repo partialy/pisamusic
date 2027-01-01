@@ -1,12 +1,17 @@
 package cn.partialy.pm.ui.local.viewModels
 
+import android.content.IntentSender
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cn.partialy.pm.download.task.DeleteDownloadTasksUseCase
+import cn.partialy.pm.localmedia.LocalMediaMaintenance
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.ui.local.LocalAudioGrade
 import cn.partialy.pm.ui.local.LocalAudioSpecs
 import cn.partialy.pm.ui.local.LocalMusicLibrarySource
+import cn.partialy.pm.ui.local.LocalSongFileDeletion
+import cn.partialy.pm.ui.local.LocalSongRemovalResult
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.local.LocalTrackMetadata
 import cn.partialy.pm.ui.local.adapters.LocalSongRow
@@ -20,8 +25,10 @@ import cn.partialy.pm.utils.LocalSongStore
 import cn.partialy.pm.utils.localdata.LocalMusicFolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
@@ -30,6 +37,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -49,6 +58,7 @@ internal data class LocalMusicLibrary(
     val artists: List<LocalMusicGroup>,
     val albums: List<LocalMusicGroup>,
     val folders: List<LocalMusicGroup>,
+    val groupsReady: Boolean = true,
 ) {
     fun groups(tab: LocalMusicTab): List<LocalMusicGroup> = when (tab) {
         LocalMusicTab.ALL -> emptyList()
@@ -58,7 +68,7 @@ internal data class LocalMusicLibrary(
     }
 
     companion object {
-        val Empty = LocalMusicLibrary(emptyList(), emptyList(), emptyList(), emptyList())
+        val Empty = LocalMusicLibrary(emptyList(), emptyList(), emptyList(), emptyList(), groupsReady = false)
 
         fun from(tracks: List<LocalLibraryTrack>): LocalMusicLibrary {
             val artists = tracks.groupBy { it.song.artist.trim().takeUnless { name -> name.equals("<unknown>", true) }.orEmpty() }
@@ -100,6 +110,9 @@ class LocalMusicViewModel @Inject constructor(
     private val metadata: LocalTrackMetadata,
     private val manualMatches: LocalLyricMatchRepository,
     private val source: LocalMusicLibrarySource,
+    private val deleteDownloads: DeleteDownloadTasksUseCase,
+    private val fileDeletion: LocalSongFileDeletion,
+    private val mediaMaintenance: LocalMediaMaintenance,
 ) : ViewModel() {
     private val mutableLibrary = MutableStateFlow(LocalMusicLibrary.Empty)
     internal val library = mutableLibrary.asStateFlow()
@@ -119,9 +132,12 @@ class LocalMusicViewModel @Inject constructor(
     private var countJob: Job? = null
     private var groupJob: Job? = null
     private var downloadJob: Job? = null
+    private val songRemoval = Mutex()
+    private var fileDeleteConfirmation: CompletableDeferred<Boolean>? = null
     private val downloadRefreshRequests = Channel<Unit>(Channel.CONFLATED)
     private var downloadRefreshRunning = false
     private var hasVerifiedDownloads = false
+    private var loadedLibraryRevision = songStore.libraryRevision.value
     private var preparedPageNeedsBackfill = false
     private val preparedFirstPage = source.preparedFirstPage()
     private var downloads = preparedFirstPage?.completed ?: source.currentDownloadsSnapshot().orEmpty()
@@ -129,9 +145,8 @@ class LocalMusicViewModel @Inject constructor(
     private var nextOffset = 0
     private var seen = emptySet<String>()
     private var filteredTracks: List<LocalLibraryTrack>? = null
-    private var groupReady = false
     private var groupsRequested = false
-    val groupsReady: Boolean get() = groupReady
+    val groupsReady: Boolean get() = library.value.groupsReady
     internal val hasFirstPageReady: Boolean
         get() = !allPage.value.loading && pageQuery != null
     internal val allLibraryAvailable: Boolean
@@ -164,6 +179,11 @@ class LocalMusicViewModel @Inject constructor(
     private fun searchKey(suffix: String): String = "search:${if (groupKey == null) "all" else "group"}:$suffix"
 
     init {
+        viewModelScope.launch {
+            songStore.libraryRevision.collect { revision ->
+                if (revision != loadedLibraryRevision) reload(keepVisible = true)
+            }
+        }
         if (preparedFirstPage == null && source.currentDownloadsSnapshot() == null) {
             viewModelScope.launch {
                 val preview = try {
@@ -365,7 +385,7 @@ class LocalMusicViewModel @Inject constructor(
     }
 
     internal fun ensureGroups() {
-        if (cloud || localTab == LocalMusicTab.ALL || groupsRequested) return
+        if (cloud || groupsRequested || (localTab == LocalMusicTab.ALL && !hasFirstPageReady)) return
         groupsRequested = true
         mutableLoading.value = true
         val completed = downloads
@@ -375,7 +395,6 @@ class LocalMusicViewModel @Inject constructor(
                     val tracks = source.merge(songStore.queryLibrary(), completed).tracks
                     LocalMusicLibrary.from(tracks) to buildBadgesFromSnapshot(tracks, manualMatches.matchedKeys())
                 }
-                groupReady = true
                 mutableBadges.value = badges
                 mutableLibrary.value = next
                 mutableTotal.value = next.tracks.size
@@ -428,9 +447,89 @@ class LocalMusicViewModel @Inject constructor(
         reload(keepVisible = true)
     }
 
+    internal fun removeSong(
+        track: LocalLibraryTrack,
+        deleteFiles: Boolean,
+        launchConfirmation: (IntentSender) -> Unit,
+        onResult: (LocalSongRemovalResult) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val (result, removedTaskIds) = try {
+                songRemoval.withLock {
+                    removeSongRecords(track, deleteFiles) { sender ->
+                        withContext(Dispatchers.Main) {
+                            val confirmation = CompletableDeferred<Boolean>()
+                            fileDeleteConfirmation = confirmation
+                            try {
+                                launchConfirmation(sender)
+                                confirmation.await()
+                            } finally {
+                                fileDeleteConfirmation = null
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                val failure = if (deleteFiles) LocalSongRemovalResult.FILES_FAILED else LocalSongRemovalResult.FAILED
+                failure to emptySet()
+            }
+            downloads = downloads.filterNot { it.taskId in removedTaskIds }
+            reload(keepVisible = true)
+            refreshDownloads()
+            onResult(result)
+        }
+    }
+
+    internal fun onFileDeleteConfirmed(approved: Boolean) {
+        fileDeleteConfirmation?.complete(approved)
+    }
+
+    private suspend fun removeSongRecords(
+        track: LocalLibraryTrack,
+        deleteFiles: Boolean,
+        confirm: suspend (IntentSender) -> Boolean,
+    ): Pair<LocalSongRemovalResult, Set<String>> = withContext(Dispatchers.IO) {
+        val completed = source.readDownloads()
+        val snapshot = source.merge(songStore.queryTrackList(), completed)
+        val current = snapshot.tracks.firstOrNull { it.recordId == track.recordId }
+        if (current?.reference != track.reference) return@withContext LocalSongRemovalResult.FAILED to emptySet()
+
+        val taskIds = snapshot.taskIds[track.recordId].orEmpty()
+        if (deleteFiles && taskIds.isEmpty()) {
+            val result = fileDeletion.removeImported(track.reference, confirm)
+            if (result != LocalSongRemovalResult.FILES_REMOVED) return@withContext result to emptySet()
+        }
+
+        withContext(NonCancellable) finish@{
+            var filesRetained = false
+            if (taskIds.isNotEmpty()) {
+                val result = deleteDownloads.execute(taskIds, deleteFiles)
+                if (result.removedCount != taskIds.size || result.failedCount > 0) {
+                    val failure = if (deleteFiles) LocalSongRemovalResult.FILES_FAILED else LocalSongRemovalResult.FAILED
+                    return@finish failure to emptySet()
+                }
+                filesRetained = deleteFiles && result.sharedFileCount > 0 && fileDeletion.isAvailable(track.reference)
+            }
+            songStore.markDeleted(setOf(track.recordId))
+            val result = when {
+                !deleteFiles -> LocalSongRemovalResult.REMOVED
+                filesRetained -> LocalSongRemovalResult.FILES_PARTIAL
+                else -> {
+                    val references = completed.filter { it.taskId in taskIds }.mapTo(mutableSetOf(track.reference)) { it.track.reference }
+                    val cleaned = runCatching { mediaMaintenance.removeSongResources(references) }.getOrDefault(false)
+                    if (cleaned) LocalSongRemovalResult.FILES_REMOVED else LocalSongRemovalResult.FILES_PARTIAL
+                }
+            }
+            result to taskIds
+        }
+    }
+
     fun reload() = reload(keepVisible = false)
 
     private fun reload(keepVisible: Boolean) {
+        loadedLibraryRevision = songStore.libraryRevision.value
         pageJob?.cancel()
         countJob?.cancel()
         groupJob?.cancel()
@@ -440,7 +539,6 @@ class LocalMusicViewModel @Inject constructor(
         pageQuery = null
         groupsRequested = false
         if (!keepVisible) {
-            groupReady = false
             mutableTotal.value = null
             mutableLibrary.value = LocalMusicLibrary.Empty
             mutableBadges.value = emptyMap()

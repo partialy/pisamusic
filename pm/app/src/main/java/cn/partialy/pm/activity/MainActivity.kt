@@ -1863,7 +1863,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost, PmSecondaryPa
         inflated.drawerFeedbackButton.setOnClickListener {
             runDrawerAction {
                 if (cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(this, "feedback")) {
-                    FeedbackActivity.start(this)
+                    FeedbackFragment.start(this)
                 }
             }
         }

@@ -31,7 +31,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, watch } from "vue";
 import ThirdPartyAccountCard from "./ThirdPartyAccountCard.vue";
-import { MUSIC_SOURCE_TAG_META } from "@/musicQuality/musicSourceRuntime";
+import { MUSIC_SOURCE_TAG_META, getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import { useRuntimeConfigStore } from "@/store";
 import { onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
@@ -69,22 +69,22 @@ const sources = ["qq", "migu", "fivesing", "qianqian"] as const;
 
 const sourceMeta: Record<WebMusicAccountSource, { code: string; color: string; emptyHint: string }> = {
   qq: {
-    code: "QQ",
+    code: getSourceDisplayName("qq"),
     color: MUSIC_SOURCE_TAG_META.qq.color,
     emptyHint: "官方网页登录 · 个人歌单",
   },
   migu: {
-    code: MUSIC_SOURCE_TAG_META.migu.shortLabel,
+    code: getSourceDisplayName("migu"),
     color: MUSIC_SOURCE_TAG_META.migu.color,
     emptyHint: "网页登录 · 扩展音源凭据",
   },
   fivesing: {
-    code: MUSIC_SOURCE_TAG_META.fivesing.shortLabel,
+    code: getSourceDisplayName("fivesing"),
     color: MUSIC_SOURCE_TAG_META.fivesing.color,
     emptyHint: "网页登录 · 扩展音源凭据",
   },
   qianqian: {
-    code: MUSIC_SOURCE_TAG_META.qianqian.shortLabel,
+    code: getSourceDisplayName("qianqian"),
     color: MUSIC_SOURCE_TAG_META.qianqian.color,
     emptyHint: "网页登录 · 扩展音源凭据",
   },

@@ -55,8 +55,7 @@ struct CollectionRow: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
+                PisaIcon("chevron.right", size: 17)
                     .foregroundStyle(PisaTheme.tertiary)
             }
             .frame(minHeight: 52)

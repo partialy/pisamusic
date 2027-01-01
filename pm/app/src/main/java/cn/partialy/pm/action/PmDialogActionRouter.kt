@@ -76,7 +76,7 @@ internal object PmDialogActionRouter {
         when (dialog) {
             "feedback" -> {
                 if (!cn.partialy.pm.network.config.MusicSourceRuntime.guardModule(activity, "feedback")) return
-                FeedbackActivity.start(activity)
+                FeedbackFragment.start(activity)
             }
             "sleep_timer" -> {
                 val host = activity as? AppCompatActivity ?: unavailable()

@@ -1,6 +1,6 @@
 import type { DbTransaction } from "../core/types";
 import { getAppDb } from "../appDb";
-import { RELEASE_PLATFORMS, isReleasePlatform } from "../../config/releasePlatforms";
+import { RELEASE_PLATFORMS, isReleasePlatform, supportsMinimumReleaseVersion } from "../../config/releasePlatforms";
 import {
   mapFileRecord,
   releaseFileFromRecord,
@@ -23,6 +23,7 @@ type UpdateHistoryJoinedRow = {
   version: string;
   update_time: string;
   force_update: number;
+  min_supported_version?: string | null;
   download_url: string;
   official_url: string;
   update_content: string;
@@ -63,7 +64,7 @@ const SELECT_HISTORY_JOINED_COLUMNS = `
   h.id, h.platform, h.version, h.update_time, h.force_update, h.download_url,
   h.official_url, h.update_content, h.release_file_id, h.app_name, h.app_icon_url, h.preview_images_json,
   h.skip_button_text, h.skip_button_color, h.update_button_text, h.update_button_color,
-  h.backup_button_text, h.backup_button_color, h.created_at,
+  h.backup_button_text, h.backup_button_color, h.created_at, h.min_supported_version,
   f.id AS file_id, f.usage_type, f.owner_type, f.owner_user_id, f.owner_snapshot_json,
   f.platform AS file_platform, f.version AS file_version,
   f.asset_type, f.provider, f.bucket, f.object_key, f.hash, f.file_name, f.mime_type,
@@ -107,6 +108,8 @@ function mapJoinedRow(row: UpdateHistoryJoinedRow): UpdateHistoryQueryItem {
     version: row.version,
     updateTime: row.update_time,
     forceUpdate: Boolean(row.force_update),
+    ...(supportsMinimumReleaseVersion(platform) && row.min_supported_version != null
+      ? { minSupportedVersion: row.min_supported_version } : {}),
     downloadUrl: row.download_url,
     officialUrl: row.official_url,
     updateContent: row.update_content,

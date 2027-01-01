@@ -9,6 +9,8 @@
 - **需要鉴权**：可选 `Authorization: Bearer <UserToken>`（仅刷新已有系统账号登录态，未传或过期不阻断启动）
 - **加密模式**：端到端加密 V2（旧路径 V1 仅返回更新骨架）
 
+`update.forceUpdate` 按 `device.appVersion` 与 Windows 最低可用版本比较。低于门槛必须更新，已达门槛可以跳过。独立检查入口见[发布详情](getReleaseDetail.md)。
+
 ---
 
 ## 请求参数

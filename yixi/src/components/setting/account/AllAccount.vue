@@ -123,7 +123,7 @@ import ThirdPartyAccountCard from "./ThirdPartyAccountCard.vue";
 import WebMusicAccountCards from "./WebMusicAccountCards.vue";
 import ThirdPartyLoginModal from "./ThirdPartyLoginModal.vue";
 import KlImportModal from "@/views/conceptVip/KlImportModal.vue";
-import { MUSIC_SOURCE_TAG_META } from "@/musicQuality/musicSourceRuntime";
+import { MUSIC_SOURCE_TAG_META, getSourceDisplayName } from "@/musicQuality/musicSourceRuntime";
 import electronAPI from "@/utils/electron";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
@@ -185,7 +185,7 @@ const {
 const accounts = reactive<AccountCard[]>([
   {
     source: "kg",
-    shortCode: "KG",
+    shortCode: getSourceDisplayName("kg"),
     color: MUSIC_SOURCE_TAG_META.kg.color,
     emptyHint: "歌单 · 个人云盘 · 评论",
     loginTooltip: "扫码或手机号登录",
@@ -200,7 +200,7 @@ const accounts = reactive<AccountCard[]>([
   },
   {
     source: "wy",
-    shortCode: "WY",
+    shortCode: getSourceDisplayName("wy"),
     color: MUSIC_SOURCE_TAG_META.wy.color,
     emptyHint: "歌单 · 个人云盘 · 每日推荐",
     loginTooltip: "扫码、手机号或网页兜底登录",
@@ -215,9 +215,9 @@ const accounts = reactive<AccountCard[]>([
   },
   {
     source: "kg-lite",
-    shortCode: "KL",
+    shortCode: getSourceDisplayName("kg-lite"),
     color: MUSIC_SOURCE_TAG_META["kg-lite"].color,
-    emptyHint: "概念版听歌 · 评论（支持从 KLAUTO 导入）",
+    emptyHint: "听歌 · 评论（支持从 KLAUTO 导入）",
     loginTooltip: "扫码、手机号或从 KLAUTO 导入",
     loginModeHint: "单槽位",
     nickname: "",
@@ -230,7 +230,7 @@ const accounts = reactive<AccountCard[]>([
   },
   {
     source: "qq",
-    shortCode: "QQ",
+    shortCode: getSourceDisplayName("qq"),
     color: MUSIC_SOURCE_TAG_META.qq.color,
     emptyHint: "个人歌单 · 评论",
     loginTooltip: "QQ 扫码、手机号或网页兜底登录",

@@ -94,6 +94,7 @@ pm-electron/data/
 .claude/
 .tmp-shots/
 .workbuddy/
+.leader/
 
 gitpush.*
 *-plan.md

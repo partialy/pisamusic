@@ -2,6 +2,7 @@ package cn.partialy.pm.localmedia
 
 import android.database.sqlite.SQLiteDatabase
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,6 +50,28 @@ class LocalMediaMaintenance @Inject constructor(
 
     private fun refs(d: SQLiteDatabase) = keys(d,
         "SELECT cover_value FROM cover_index WHERE cover_value LIKE 'covers/%'")
+
+    internal fun removeSongResources(references: Set<String>): Boolean = files.withPublicationLock {
+        val songKeys = references.mapTo(hashSetOf()) { LocalMediaIndexDbStore.mediaKey(SongType.LOCAL, it) }
+        val coverPaths = tx { d ->
+            buildSet {
+                songKeys.forEach { key ->
+                    val args = arrayOf(key)
+                    d.rawQuery("SELECT cover_value FROM cover_index WHERE song_key = ?", args).use { cursor ->
+                        if (cursor.moveToFirst()) add(cursor.getString(0))
+                    }
+                    for (table in listOf("cover_index", "local_lyric_match", "lyric_index", "word_lyric_index", "local_media_match")) {
+                        d.delete(table, "song_key = ?", args)
+                    }
+                }
+            }
+        }
+        lyrics.invalidateKeys(songKeys)
+        covers.invalidateReferences(references)
+        tasks.notifyMaintenanceChanged()
+        val referenced = refs(db)
+        coverPaths.filterNot(referenced::contains).map(files::deleteOwnedCover).all { it }
+    }
 
     suspend fun stats(): LocalMediaStorageStats = withContext(Dispatchers.IO) {
         files.withPublicationLock {

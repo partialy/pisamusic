@@ -25,6 +25,7 @@
 | `latestVersion` | `string` | 是 | 版本号 |
 | `updateTime` | `string` | 是 | 发布时间 |
 | `forceUpdate` | `boolean` | 否 | 是否强制更新 |
+| `minSupportedVersion` | `string \| null` | 否 | Android 或 Windows 最低可用版本。省略时保留该记录的门槛，兼容旧式强更开关。显式 `null` 表示不限制 |
 | `downloadUrl` | `string` | 是 | 下载链接 |
 | `officialUrl` | `string` | 是 | 官网链接 |
 | `updateContent` | `string` | 是 | 更新日志 |

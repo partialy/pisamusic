@@ -650,6 +650,47 @@ class PlaylistCollectionManager @Inject constructor(
 
     fun allLocalCoverReferences(): List<String> = synchronized(lock) { localDb.allCoverReferences() }
 
+    /** 后台异步联动更新自建歌单内的本地曲目元数据，不阻塞主线程。 */
+    fun updateLocalSongMetadata(songIds: Set<String>, title: String, artist: String, album: String?): Int {
+        val ids = songIds.filter(String::isNotBlank).toSet()
+        if (ids.isEmpty()) return 0
+        ensureIndexLoaded()
+        return synchronized(lock) {
+            val affected = localDb.updateLocalSongMetadata(ids, title, artist, album)
+            var memChanged = false
+            for (playlistId in affected) {
+                if (localSongsLoaded.contains(playlistId)) {
+                    localSongsByPlaylistId[playlistId] = localDb.getSongs(playlistId).toMutableList()
+                }
+                val key = storageKey(CollectedPlaylistType.LOCAL, playlistId)
+                playlistsByKey[key]?.let {
+                    playlistsByKey[key] = it.copy(localRevision = it.localRevision + 1)
+                }
+                memChanged = true
+            }
+            // 兼容内存中已加载但以本机引用而非 syncId 命中的条目
+            for ((playlistId, list) in localSongsByPlaylistId) {
+                var hit = false
+                for (i in list.indices) {
+                    val s = list[i]
+                    if (s.type == SongType.LOCAL && (s.id in ids || s.localSyncId in ids)) {
+                        list[i] = s.copy(name = title, artist = artist, album = album)
+                        hit = true
+                    }
+                }
+                if (hit && playlistId !in affected) {
+                    val key = storageKey(CollectedPlaylistType.LOCAL, playlistId)
+                    playlistsByKey[key]?.let {
+                        playlistsByKey[key] = it.copy(localRevision = it.localRevision + 1)
+                    }
+                    memChanged = true
+                }
+            }
+            if (memChanged) refreshPlaylistsFlowLocked()
+            affected.size
+        }
+    }
+
     /** 提交后用全账号/未关联及 fallback 引用差集回收旧私有图，不能只看已变成 HTTPS 的公开 cover。 */
     private fun cleanupReleasedCovers(previous: Collection<String>) {
         if (previous.isEmpty()) return

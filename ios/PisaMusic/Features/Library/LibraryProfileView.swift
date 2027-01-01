@@ -3,6 +3,8 @@ import SwiftUI
 struct LibraryProfileView: View {
     let profile: LibraryProfile
 
+    @Environment(\.dockScrollMargin) private var dockScrollMargin
+
     var body: some View {
         Form {
             Section("个人资料") {
@@ -13,7 +15,7 @@ struct LibraryProfileView: View {
                 LabeledContent("听歌时长", value: "\(profile.listeningMinutes) 分钟")
             }
         }
-        .contentMargins(.bottom, 76, for: .scrollContent)
+        .contentMargins(.bottom, dockScrollMargin, for: .scrollContent)
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .navigationTitle("我的资料")
         .navigationBarTitleDisplayMode(.inline)

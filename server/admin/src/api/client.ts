@@ -579,7 +579,11 @@ export async function fetchDesktopUpdateAssets(version: string): Promise<Desktop
   return body.data.assets;
 }
 
-export async function activateDesktopUpdate(version: string, assetIds?: string[]): Promise<DesktopUpdateAssetInfo[]> {
+export async function activateDesktopUpdate(
+  version: string,
+  assetIds?: string[],
+  updatePolicy?: Pick<AppUpdatePayload, "forceUpdate" | "minSupportedVersion">,
+): Promise<DesktopUpdateAssetInfo[]> {
   const res = await fetchWithAuth("/api/admin/desktop-updates/activate", {
     method: "POST",
     body: JSON.stringify({
@@ -587,6 +591,7 @@ export async function activateDesktopUpdate(version: string, assetIds?: string[]
       platform: "win32",
       arch: "x64",
       ...(assetIds && assetIds.length > 0 ? { assetIds } : {}),
+      updatePolicy,
     }),
   });
   const body = await parseJson<{ assets: DesktopUpdateAssetInfo[] }>(res);

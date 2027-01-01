@@ -10,22 +10,26 @@ enum PlayerPresentationHostCoordinateSpace {
 struct PlayerPresentationHost<Content: View>: View {
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         ZStack {
             content()
+                .padding(.top, isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea.top : 0)
+                .safeAreaPadding(.bottom, isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea.bottom : 0)
                 .allowsHitTesting(!presentation.isActive)
                 .accessibilityHidden(presentation.isActive)
 
             GeometryReader { proxy in
-                let safe = proxy.safeAreaInsets
-                let destination = CGRect(
-                    x: 0,
-                    y: 0,
-                    width: proxy.size.width + safe.leading + safe.trailing,
-                    height: proxy.size.height + safe.top + safe.bottom
-                )
+                let safe = isPhoneLayoutPreview ? PhoneLayoutPreview.safeArea : proxy.safeAreaInsets
+                let destinationSize = isPhoneLayoutPreview
+                    ? PhoneLayoutPreview.size
+                    : CGSize(
+                        width: proxy.size.width + safe.leading + safe.trailing,
+                        height: proxy.size.height + safe.top + safe.bottom
+                    )
+                let destination = CGRect(origin: .zero, size: destinationSize)
                 let compact = UIDevice.current.userInterfaceIdiom == .phone || horizontalSizeClass == .compact
                 let source = presentation.anchorGeometry
                     ?? PlayerAnchorGeometry.fallback(in: destination.size, safeArea: safe, compact: compact)

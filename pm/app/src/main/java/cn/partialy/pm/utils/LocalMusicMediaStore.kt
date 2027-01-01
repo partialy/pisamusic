@@ -22,6 +22,7 @@ data class LocalMusicMediaRow(
     val hasLyrics: Int = -1,
     val sourceTag: LocalSourceTag = LocalSourceTag(),
     val specs: LocalAudioSpecs = LocalAudioSpecs(),
+    val metadataEdited: Boolean = false,
 )
 
 object LocalMusicMediaStore {

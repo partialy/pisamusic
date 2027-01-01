@@ -54,6 +54,8 @@ import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.localSongRemoveAction
+import cn.partialy.pm.ui.local.showLocalFolderCover
 import cn.partialy.pm.ui.local.adapters.LocalGroupRow
 import cn.partialy.pm.ui.local.adapters.LocalMusicAdapter
 import cn.partialy.pm.ui.local.adapters.LocalMusicGroupAdapter
@@ -75,6 +77,7 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
+import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.LocalMusicTreeAccess
 import cn.partialy.pm.utils.LocalSongStore
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -155,6 +158,10 @@ class LocalLibraryFragment : Fragment() {
                 renderPage()
             }
         }
+    }
+
+    private val songFileDeleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        model.onFileDeleteConfirmed(it.resultCode == Activity.RESULT_OK)
     }
 
     private val editLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -651,9 +658,7 @@ class LocalLibraryFragment : Fragment() {
         detailGroupRefresh.alpha = if (running) 0.42f else 1f
         groupCoverJob?.cancel()
         if (model.localTab == LocalMusicTab.FOLDERS) {
-            detailGroupCover.setBackgroundResource(R.drawable.bg_pm_local_music_gradient_pill)
-            detailGroupCover.scaleType = android.widget.ImageView.ScaleType.CENTER
-            detailGroupCover.setImageResource(R.drawable.ic_local_music_folder)
+            detailGroupCover.showLocalFolderCover()
         } else {
             detailGroupCover.background = null
             detailGroupCover.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
@@ -770,7 +775,7 @@ class LocalLibraryFragment : Fragment() {
     }
 
     private fun showPageMenu() {
-        val items = listOf(
+        val items = listOfNotNull(
             PmAnchoredMenuItem(getString(R.string.local_music_folder_import), iconRes = R.drawable.ic_local_music_folder) {
                 chooseFolder()
             },
@@ -780,6 +785,13 @@ class LocalLibraryFragment : Fragment() {
             PmAnchoredMenuItem(getString(R.string.local_music_edit_list), iconRes = R.drawable.ic_edit_24) {
                 openEditLocalMusic()
             },
+            if (cn.partialy.pm.ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) {
+                PmAnchoredMenuItem(getString(R.string.local_media_match_title), iconRes = R.drawable.ic_history_recent_24) {
+                    sorting.dismiss()
+                    hideKeyboard()
+                    host.openLocalMediaMatchTasks(null)
+                }
+            } else null,
             PmAnchoredMenuItem(getString(R.string.settings), iconRes = R.drawable.ic_settings_24) {
                 sorting.dismiss()
                 hideKeyboard()
@@ -887,12 +899,13 @@ class LocalLibraryFragment : Fragment() {
         )
     }
 
-    private fun showSongMenu(anchor: View, song: SongInfo, isStillBound: () -> Boolean) {
+    private fun showSongMenu(anchor: View, track: LocalLibraryTrack, isStillBound: () -> Boolean) {
         if (!isStillBound()) return
+        popup?.dismissImmediate()
         popup = SongMoreMenu.showAnchored(
             anchor = anchor,
             activity = requireActivity(),
-            song = song,
+            song = track.song,
             deps = SongMoreMenuDependencies(
                 musicController = musicController,
                 loveManager = loveManager,
@@ -900,6 +913,7 @@ class LocalLibraryFragment : Fragment() {
                 onDownloadClick = {},
                 showDownload = false,
                 showShare = false,
+                extraItems = listOf(localSongRemoveAction(track, model, songFileDeleteLauncher)),
             ),
         )
     }

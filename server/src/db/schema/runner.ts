@@ -49,6 +49,8 @@ import { notificationTables } from "./notificationSchema";
 import { upgradeSqliteMusicLinkLogsV50 } from "./musicLinkLogsV50Migration";
 import { upgradeSqliteUpdateHistoryV54 } from "./updateHistoryV54Migration";
 import { upgradeSqliteUpdateHistoryV55 } from "./updateHistoryV55Migration";
+import { upgradeSqliteAndroidUpdatePolicyV58 } from "./androidUpdatePolicyV58Migration";
+import { upgradeSqliteUserPermissionV59 } from "./userPermissionV59Migration";
 import { upgradeSqliteWebsiteDownloadPlatforms } from "./websiteDownloadPlatformV56";
 import { upgradeSqliteFaqV2 } from './faqV2Migration';
 import { listeningCoverTables, upgradeSqliteListeningCovers } from './listeningCoverMigration';
@@ -162,6 +164,8 @@ export async function initializeSqliteSchemaMetadata(client: DbClient): Promise<
     await upgradeSqliteMusicLinkLogsV50(tx);
     await upgradeSqliteUpdateHistoryV54(tx);
     await upgradeSqliteUpdateHistoryV55(tx);
+    await upgradeSqliteAndroidUpdatePolicyV58(tx);
+    await upgradeSqliteUserPermissionV59(tx);
     await upgradeSqliteWebsiteDownloadPlatforms(tx);
     if (!latest || Number(latest.version) < 41) await upgradeSqliteFaqV2(tx);
     if ((!latest || Number(latest.version) < 37) && await tx.queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name='music_contributor_growth'") && await tx.queryOne("SELECT user_id FROM music_contributors LIMIT 1")) await migrateContributorGrowth(tx);
@@ -319,6 +323,7 @@ async function prepareSqliteTransferSchema(client: DbClient, transferTaskId: str
   await upgradeSqliteQuotaVipV10(client);
   await upgradeSqliteMusicCredentialsV24(client);
   legacyInit();
+  await upgradeSqliteAndroidUpdatePolicyV58(client);
   await seedDefaultVipTier(client);
   await initializeSqliteSchemaMetadata(client);
   assertReportPassed(await verifySqliteCatalog(client));

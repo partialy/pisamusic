@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemLocalMusicGroupBinding
 import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.showLocalFolderCover
 import cn.partialy.pm.ui.local.viewModels.LocalMusicGroup
 import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredPressHelper
 import kotlinx.coroutines.Job
@@ -58,9 +59,7 @@ internal class LocalMusicGroupAdapter(
             cover?.cancel()
             cover = null
             if (row.folder) {
-                groupImage.setBackgroundResource(R.drawable.bg_pm_local_music_gradient_pill)
-                groupImage.scaleType = android.widget.ImageView.ScaleType.CENTER
-                groupImage.setImageResource(R.drawable.ic_local_music_folder)
+                groupImage.showLocalFolderCover()
             } else {
                 groupImage.background = null
                 groupImage.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP

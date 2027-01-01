@@ -1,12 +1,15 @@
 package cn.partialy.pm.ui.local
 
 import android.content.Context
+import android.graphics.Color
 import android.widget.ImageView
+import androidx.appcompat.content.res.AppCompatResources
 import cn.partialy.pm.R
 import cn.partialy.pm.localmedia.LocalMediaCoverRepository
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.imagecache.PmImageCache
 import cn.partialy.pm.utils.imagecache.PmLocalCoverFetcher
+import coil.dispose
 import coil.load
 import coil.request.ImageRequest
 import coil.size.Scale
@@ -18,6 +21,15 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+
+internal fun ImageView.showLocalFolderCover() {
+    dispose()
+    setBackgroundResource(R.drawable.bg_pm_local_music_gradient_pill)
+    scaleType = ImageView.ScaleType.CENTER
+    val icon = AppCompatResources.getDrawable(context, R.drawable.ic_local_music_folder)?.mutate()
+    icon?.setTint(Color.WHITE)
+    setImageDrawable(icon)
+}
 
 internal class LocalCoverLoader(context: Context, private val scope: CoroutineScope) {
     private val repository = LocalMediaCoverRepository.from(context)
