@@ -11,6 +11,11 @@ final class NativePlaybackService: PlaybackService {
     private enum Phase { case idle, resolving, preparing, ready, failed }
     private var queueState: PlaybackQueueState
     private let resolver: any PlaybackLinkResolving
+    private let lyrics: (any LyricLoading)?
+    private var lyricTask: Task<Void, Never>?
+    private var lyricState: PlaybackLyricState = .idle
+    private var playbackSessionID: UUID?
+    private var clockSampleUptime: TimeInterval?
     private let audio = AVPlayerAudioEngine()
     private let environment: APIEnvironment
     private var observer: ((PlaybackSnapshot) -> Void)?
@@ -36,12 +41,20 @@ final class NativePlaybackService: PlaybackService {
     private var mediaArtworkTask: Task<Void, Never>?
     #endif
 
-    var snapshot: PlaybackSnapshot { queueState.snapshot }
+    var snapshot: PlaybackSnapshot {
+        var result = queueState.snapshot
+        result.playbackSessionID = playbackSessionID
+        result.clockSampleUptime = clockSampleUptime
+        result.clockRevision = seekRevision
+        result.lyricState = lyricState
+        return result
+    }
     var isNative: Bool { true }
 
-    init(resolver: any PlaybackLinkResolving, environment: APIEnvironment) {
+    init(resolver: any PlaybackLinkResolving, environment: APIEnvironment, lyrics: (any LyricLoading)? = nil) {
         self.environment = environment
         self.resolver = resolver
+        self.lyrics = lyrics
         queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(defaults: .standard, key: "pisa.queueHistory.\(environment.rawValue).guest"), includeExamples: false)
         queueState.selectQuality(.high)
         audio.setVolume(snapshot.volume)
@@ -58,7 +71,7 @@ final class NativePlaybackService: PlaybackService {
             synchronizePosition()
             queueState.archiveCurrentQueue()
             let quality = snapshot.selectedQuality, tuning = snapshot.tuning, volume = snapshot.volume
-            cancelMedia(); requested = false; phase = .idle; failure = nil; qualityKey = nil
+            cancelLyrics(); cancelMedia(); requested = false; phase = .idle; failure = nil; qualityKey = nil
             audio.deactivateSession()
             queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(defaults: .standard,
                 key: "pisa.queueHistory.\(environment.rawValue).\(next.userID ?? "guest")"), includeExamples: false)
@@ -87,7 +100,7 @@ final class NativePlaybackService: PlaybackService {
         requested = play
         if play {
             switch phase {
-            case .idle, .failed: begin(position: snapshot.elapsed, play: true)
+            case .idle, .failed: begin(position: snapshot.elapsed, play: true, newSession: playbackSessionID == nil)
             case .ready where !seeking: startAudio()
             default: publish()
             }
@@ -106,10 +119,13 @@ final class NativePlaybackService: PlaybackService {
         let target = duration > 0 ? min(max(0, position), duration) : max(0, position)
         pendingSeek = target
         if phase == .ready { performSeek(target) }
-        else { publish(position: target) }
+        else { seekRevision += 1; publish(position: target) }
     }
     func enqueueNext(_ track: TrackSummary) {
-        queueState.enqueueNext(track); publish()
+        let hadTrack = snapshot.currentTrack != nil
+        queueState.enqueueNext(track)
+        if !hadTrack, let track = snapshot.currentTrack { startLyricsSession(track) }
+        publish()
     }
     func moveQueueTracks(from offsets: IndexSet, to destination: Int) {
         queueState.moveQueueTracks(from: offsets, to: destination); publish()
@@ -124,7 +140,7 @@ final class NativePlaybackService: PlaybackService {
     func selectQuality(_ option: AudioQualityOption) {
         guard snapshot.selectedQuality != option else { return }
         synchronizePosition(); queueState.selectQuality(option)
-        if snapshot.currentTrack != nil, phase != .idle { begin(position: snapshot.elapsed, play: requested) }
+        if snapshot.currentTrack != nil, phase != .idle { begin(position: snapshot.elapsed, play: requested, newSession: false) }
         else { publish() }
     }
     func updateTuning(_ tuning: PlaybackTuning) {
@@ -145,8 +161,48 @@ final class NativePlaybackService: PlaybackService {
     func setVolume(_ volume: Double) { queueState.setVolume(volume); audio.setVolume(snapshot.volume); publish() }
     func updateFlowBackgroundConfig(_ config: FlowBackgroundConfig) { queueState.updateFlowBackgroundConfig(config); publish() }
 
-    private func begin(position: TimeInterval, play: Bool) {
+    private func cancelLyrics() {
+        lyricTask?.cancel(); lyricTask = nil
+        playbackSessionID = nil
+        lyricState = .idle
+        clockSampleUptime = nil
+    }
+
+    private func startLyricsSession(_ track: TrackSummary) {
+        cancelLyrics()
+        let session = UUID()
+        playbackSessionID = session
+        loadLyrics(track, session: session)
+    }
+
+    func retryLyrics() {
+        guard let track = snapshot.currentTrack, let session = playbackSessionID, lyricState == .failed else { return }
+        loadLyrics(track, session: session)
+        observer?(snapshot)
+    }
+
+    private func loadLyrics(_ track: TrackSummary, session: UUID) {
+        guard let lyrics, track.syncID != nil else { lyricState = .unavailable; return }
+        lyricTask?.cancel()
+        lyricState = .loading
+        lyricTask = Task { [weak self] in
+            do {
+                let document = try await lyrics.lyrics(for: track)
+                try Task.checkCancellation()
+                guard let self, self.playbackSessionID == session else { return }
+                self.lyricState = document.map(PlaybackLyricState.available) ?? .unavailable
+                self.observer?(self.snapshot)
+            } catch is CancellationError {} catch {
+                guard let self, self.playbackSessionID == session, !Task.isCancelled else { return }
+                self.lyricState = .failed
+                self.observer?(self.snapshot)
+            }
+        }
+    }
+
+    private func begin(position: TimeInterval, play: Bool, newSession: Bool = true) {
         guard let track = snapshot.currentTrack else { return }
+        if newSession || playbackSessionID == nil { startLyricsSession(track) }
         cancelMedia(); requested = play; phase = .resolving; pendingSeek = max(0, position); failure = nil; qualityKey = nil
         let expected = generation, choice = snapshot.selectedQuality, scope = identityProvider()
         publish(position: pendingSeek)
@@ -241,11 +297,12 @@ final class NativePlaybackService: PlaybackService {
     private func publish(position: TimeInterval? = nil, notify: Bool = true) {
         let state = audio.state
         let isReady = phase == .ready
-        let elapsed = position ?? (isReady ? state.position : snapshot.elapsed)
+        let elapsed = position ?? pendingSeek ?? (isReady ? state.position : snapshot.elapsed)
         let buffering = requested && (phase == .resolving || phase == .preparing || (isReady && !state.playing))
         queueState.synchronize(position: elapsed, duration: isReady ? state.duration : nil,
-            playing: isReady && requested && state.playing, requested: requested, buffering: buffering,
+            playing: isReady && requested && state.playing && !seeking, requested: requested, buffering: buffering,
             failure: failure, qualityKey: qualityKey)
+        clockSampleUptime = ProcessInfo.processInfo.systemUptime
         if notify { observer?(snapshot); updateSystemNowPlaying() }
     }
 

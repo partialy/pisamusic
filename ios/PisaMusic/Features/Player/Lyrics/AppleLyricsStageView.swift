@@ -3,6 +3,7 @@ import UIKit
 
 /// 竖屏歌词态舞台：顶部紧凑小封面 + 歌名歌手 + 更多（支持共享飞行过渡与形变锚点上报）。
 struct AppleLyricsStageView: View {
+    @Environment(PlaybackStore.self) private var playback
     let track: TrackSummary?
     @Binding var showTranslation: Bool
     @Binding var showRomanization: Bool
@@ -46,7 +47,7 @@ struct AppleLyricsStageView: View {
                     onScrollStateChanged: onScrollStateChanged,
                     onSeek: onSeek
                 )
-                .id(track?.id)
+                .id(playback.playbackSessionID?.uuidString ?? track?.id)
                 .opacity(lyricsBodyAlpha)
             }
         }

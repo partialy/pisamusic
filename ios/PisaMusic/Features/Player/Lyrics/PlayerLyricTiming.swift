@@ -21,7 +21,7 @@ enum PlayerLyricTiming {
         return lower > 0 ? lower - 1 : nil
     }
 
-    static func segments(for line: LyricLine, until end: TimeInterval, animatesUntimedLine: Bool) -> [LyricWordTiming] {
+    static func segments(for line: LyricLine, until end: TimeInterval, animatesUntimedLine: Bool, revealDuration: TimeInterval = 2.2) -> [LyricWordTiming] {
         if let words = line.words, !words.isEmpty, words.map(\.text).joined() == line.text,
            words.allSatisfy({ $0.start.isFinite && $0.duration.isFinite && $0.duration > 0 }) {
             return words
@@ -29,7 +29,7 @@ enum PlayerLyricTiming {
         guard animatesUntimedLine, !line.text.isEmpty, end > line.time else { return [] }
 
         // 只有行时间戳时，特效使用短暂入场节奏，跳播始终使用原行时间。
-        let duration = min(2.2, end - line.time) / Double(line.text.count)
+        let duration = min(revealDuration, end - line.time) / Double(line.text.count)
         return line.text.enumerated().map { index, character in
             LyricWordTiming(text: String(character), start: line.time + Double(index) * duration, duration: duration)
         }
@@ -46,7 +46,7 @@ enum PlayerLyricTiming {
             if let sungUntil, line.time - sungUntil > 5 {
                 gaps.append(PlayerLyricInterlude(start: sungUntil, end: line.time, nextLineIndex: index))
             }
-            if let end = line.words?.filter({ !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+            if let end = line.endTime ?? line.words?.filter({ !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
                 .map({ $0.start + $0.duration }).filter(\.isFinite).max(), end > line.time {
                 sungUntil = max(sungUntil ?? line.time, end)
             } else {

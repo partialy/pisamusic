@@ -1,6 +1,6 @@
 import Foundation
 
-struct PlaybackSnapshot {
+struct PlaybackSnapshot: Equatable {
     var queue: [TrackSummary] = []
     var queueID = UUID()
     var queueTitle = "临时播放队列"
@@ -14,6 +14,10 @@ struct PlaybackSnapshot {
     var effectiveQualityKey: String?
     var elapsed: TimeInterval = 0
     var updatedAt = Date()
+    var playbackSessionID: UUID?
+    var clockSampleUptime: TimeInterval?
+    var clockRevision = 0
+    var lyricState: PlaybackLyricState = .idle
     var playMode: PlayMode = .order
     var favoriteTrackIDs: Set<String> = ["mock-03", "mock-04", "mock-06"]
     var selectedQuality: AudioQualityOption = .lossless
@@ -29,9 +33,21 @@ struct PlaybackSnapshot {
         return queue[index]
     }
 
+    /// 高频时钟采样不应触发整棵页面树刷新。
+    func presentationEquals(_ other: Self) -> Bool {
+        var lhs = self, rhs = other
+        lhs.elapsed = 0; rhs.elapsed = 0
+        lhs.updatedAt = .distantPast; rhs.updatedAt = .distantPast
+        lhs.clockSampleUptime = nil; rhs.clockSampleUptime = nil
+        return lhs == rhs
+    }
+
     func position(at date: Date = Date()) -> TimeInterval {
-        let delta = isPlaying ? max(0, date.timeIntervalSince(updatedAt)) * tuning.speed : 0
-        return min(currentTrack?.duration ?? 0, elapsed + delta)
+        let sampleDelta = clockSampleUptime.map { min(0.32, max(0, ProcessInfo.processInfo.systemUptime - $0)) }
+            ?? max(0, date.timeIntervalSince(updatedAt))
+        let position = max(0, elapsed + (isPlaying ? sampleDelta * tuning.speed : 0))
+        let duration = currentTrack?.duration ?? 0
+        return duration > 0 ? min(duration, position) : position
     }
 }
 
@@ -48,6 +64,7 @@ protocol PlaybackService {
     var isNative: Bool { get }
     mutating func play(_ track: TrackSummary, queue: [TrackSummary], queueTitle: String?)
     mutating func selectTrack(at index: Int)
+    mutating func retryLyrics()
     mutating func togglePlayback()
     mutating func skip(by offset: Int)
     mutating func seek(to position: TimeInterval)
@@ -68,4 +85,5 @@ extension PlaybackService {
     mutating func observe(_ observer: ((PlaybackSnapshot) -> Void)?) {}
     mutating func configureIdentity(_ provider: @escaping () -> PlaybackIdentity) {}
     var isNative: Bool { false }
+    mutating func retryLyrics() {}
 }

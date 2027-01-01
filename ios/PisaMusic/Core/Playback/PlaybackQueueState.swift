@@ -154,7 +154,7 @@ struct PlaybackQueueState: PlaybackService {
 
     mutating func synchronize(position: TimeInterval, duration: TimeInterval? = nil, playing: Bool, requested: Bool, buffering: Bool, failure: PlaybackFailure? = nil, qualityKey: String? = nil) {
         if let duration, duration.isFinite, duration > 0, let index = snapshot.index, snapshot.queue.indices.contains(index) {
-            snapshot.queue[index].duration = duration
+            if abs(snapshot.queue[index].duration - duration) > 0.01 { snapshot.queue[index].duration = duration }
         }
         let limit = snapshot.currentTrack?.duration ?? 0
         snapshot.elapsed = position.isFinite ? max(0, limit > 0 ? min(limit, position) : position) : 0

@@ -12,13 +12,15 @@ struct PlayerLyricEffectText: View {
     let position: (Date) -> TimeInterval
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var preferences = PlayerLyricPreferences()
 
     var body: some View {
-        let segments = PlayerLyricTiming.segments(for: line, until: end, animatesUntimedLine: style.animatesUntimedLine)
+        let parameters = preferences.parameters(for: style)
+        let segments = PlayerLyricTiming.segments(for: line, until: end, animatesUntimedLine: style.animatesUntimedLine, revealDuration: parameters.duration)
         if reduceMotion || segments.isEmpty {
             Text(line.text)
                 .font(font)
-                .foregroundStyle(.white)
+                .foregroundStyle(PlayerLyricStyleParameters.color(parameters.sung))
         } else {
             let text = segments.enumerated().reduce(Text(verbatim: "")) { result, segment in
                 let fragment = Text(verbatim: segment.element.text)
@@ -26,7 +28,7 @@ struct PlayerLyricEffectText: View {
                 return Text("\(result)\(fragment)")
             }
             .font(font)
-            .foregroundColor(.white)
+            .foregroundColor(PlayerLyricStyleParameters.color(parameters.sung))
 
             let interval = framesPerSecond > 0 ? 1 / Double(framesPerSecond) : nil
             TimelineView(.animation(minimumInterval: interval, paused: !animates)) { context in
@@ -35,6 +37,7 @@ struct PlayerLyricEffectText: View {
                     lineStart: line.time,
                     segments: segments,
                     style: style,
+                    parameters: parameters,
                     emphasizesLongWords: emphasizesLongWords
                 ))
             }
@@ -53,12 +56,13 @@ private struct TimedLyricRenderer: TextRenderer {
     let lineStart: TimeInterval
     let segments: [LyricWordTiming]
     let style: PlayerLyricStyle
+    let parameters: PlayerLyricStyleParameters
     let emphasizesLongWords: Bool
 
     var displayPadding: EdgeInsets { EdgeInsets(top: 12, leading: 8, bottom: 8, trailing: 8) }
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        let lineReveal = PlayerLyricTiming.progress(at: time, start: lineStart, duration: 0.7)
+        let lineReveal = PlayerLyricTiming.progress(at: time, start: lineStart, duration: parameters.duration)
         let head = segments.lastIndex(where: { $0.start <= time })
         let current = head.map { segments[$0] }
         let headProgress = current.map { PlayerLyricTiming.progress(at: time, start: $0.start, duration: $0.duration) } ?? 0
@@ -82,7 +86,7 @@ private struct TimedLyricRenderer: TextRenderer {
 
                 switch style {
                 case .standard, .accompanist:
-                    lift = CGFloat(sin(lineReveal * .pi)) * (style == .accompanist ? 3.5 : 2.5)
+                    lift = CGFloat(sin(lineReveal * .pi)) * CGFloat(parameters.lift)
                     if emphasizesLongWords && isSinging && word.timing.duration >= 1 {
                         zoom += CGFloat(pulse) * 0.09
                         glow = .white.opacity(pulse * 0.6)
@@ -90,28 +94,28 @@ private struct TimedLyricRenderer: TextRenderer {
                 case .typewriter:
                     if progress == 0 && !isSinging { continue }
                     glyph.draw(run)
-                    if isSinging {
+                    if isSinging && parameters.cursor {
                         let caret = CGRect(x: bounds.maxX + 1, y: bounds.minY + 4, width: 1.5, height: max(6, bounds.height - 8))
-                        glyph.fill(Path(caret), with: .color(.white.opacity(0.5 + 0.35 * sin(time * 10))))
+                        glyph.fill(Path(caret), with: .color(PlayerLyricStyleParameters.color(parameters.accent).opacity(0.5 + 0.35 * sin(time * 10))))
                     }
                     continue
                 case .ink:
-                    lift = CGFloat(pulse) * 4
-                    if isSinging { glow = .cyan.opacity(pulse * 0.55) }
+                    lift = CGFloat(pulse * parameters.lift)
+                    if isSinging { glow = PlayerLyricStyleParameters.color(parameters.accent).opacity(pulse * 0.55) }
                 case .bounce:
-                    lift = CGFloat(pulse) * 7
-                    zoom += CGFloat(pulse) * 0.11
+                    lift = CGFloat(pulse * parameters.lift)
+                    zoom += CGFloat(pulse * (parameters.scale - 1))
                 case .spotlight:
                     if lineReveal < 1 {
-                        glyph.addFilter(.blur(radius: CGFloat(1 - lineReveal) * 3))
+                        glyph.addFilter(.blur(radius: CGFloat((1 - lineReveal) * parameters.blur)))
                     }
-                    if isSinging { glow = .cyan.opacity(0.6) }
+                    if isSinging { glow = PlayerLyricStyleParameters.color(parameters.glow); zoom += CGFloat(pulse * (parameters.scale - 1)) }
                 case .neon:
-                    if isSinging { glow = .pink.opacity(0.65) }
+                    if isSinging { glow = PlayerLyricStyleParameters.color(parameters.glow).opacity(0.65) }
                 case .ocean:
-                    if let head, headProgress < 1 {
+                    if parameters.sway, let head, headProgress < 1 {
                         let distance = min(2, abs(Double(word.index - head) - headProgress))
-                        lift = CGFloat((1 + cos(distance * .pi / 2)) * 3.5) * CGFloat(sin(headProgress * .pi))
+                        lift = CGFloat((1 + cos(distance * .pi / 2)) * parameters.lift / 2) * CGFloat(sin(headProgress * .pi))
                     }
                     if isSinging {
                         let portion = CGFloat(run.layoutDirection == .rightToLeft ? 1 - progress : progress)
@@ -119,6 +123,10 @@ private struct TimedLyricRenderer: TextRenderer {
                     }
                 }
 
+                if style == .accompanist {
+                    if parameters.additive { glyph.blendMode = .plusLighter }
+                    if parameters.blur > 0 && isSinging { glyph.addFilter(.blur(radius: parameters.blur)) }
+                }
                 glyph.translateBy(x: bounds.midX, y: bounds.midY - lift)
                 glyph.scaleBy(x: zoom, y: zoom)
                 glyph.translateBy(x: -bounds.midX, y: -bounds.midY)
@@ -127,7 +135,7 @@ private struct TimedLyricRenderer: TextRenderer {
                 }
                 drawSweep(run, in: glyph, bounds: bounds, progress: progress, isSinging: isSinging)
             }
-            if let waveCenter {
+            if parameters.waveLine, let waveCenter {
                 drawOceanWave(in: context, bounds: line.typographicBounds.rect, center: waveCenter, strength: sin(headProgress * .pi))
             }
         }
@@ -146,7 +154,7 @@ private struct TimedLyricRenderer: TextRenderer {
                 if step == 0 { path.move(to: point) } else { path.addLine(to: point) }
             }
         }
-        context.stroke(wave, with: .color(.cyan.opacity(strength * 0.65)), lineWidth: 1)
+        context.stroke(wave, with: .color(PlayerLyricStyleParameters.color(parameters.accent).opacity(strength * 0.65)), lineWidth: 1)
     }
 
     private func drawSweep(
@@ -161,16 +169,14 @@ private struct TimedLyricRenderer: TextRenderer {
             return
         }
         if progress <= 0 {
-            var pending = context
-            pending.opacity *= style == .accompanist ? 0.56 : 0.44
-            pending.draw(run)
+            paint(run, in: context, bounds: bounds, color: PlayerLyricStyleParameters.color(parameters.unlit))
             return
         }
 
         let direction: CGFloat = run.layoutDirection == .rightToLeft ? -1 : 1
         let leading = direction == 1 ? bounds.minX : bounds.maxX
         let front = leading + direction * bounds.width * CGFloat(progress)
-        let feather = min(style == .ink ? 12 : 6, bounds.width * 0.6)
+        let feather = min(CGFloat(parameters.feather), bounds.width * 0.6)
         let gradient = Gradient(colors: sweepColors(isSinging: isSinging))
         let shading = GraphicsContext.Shading.linearGradient(
             gradient,
@@ -184,16 +190,24 @@ private struct TimedLyricRenderer: TextRenderer {
         }
     }
 
+    private func paint(_ run: Text.Layout.Run, in context: GraphicsContext, bounds: CGRect, color: Color) {
+        context.drawLayer { layer in
+            layer.draw(run)
+            layer.blendMode = .sourceIn
+            layer.fill(Path(bounds.insetBy(dx: -4, dy: -4)), with: .color(color))
+        }
+    }
+
     private func sweepColors(isSinging: Bool) -> [Color] {
-        let pending = Color(white: style == .accompanist ? 0.56 : 0.44)
+        let pending = PlayerLyricStyleParameters.color(parameters.unlit)
+        let sung = PlayerLyricStyleParameters.color(parameters.sung)
+        let accent = PlayerLyricStyleParameters.color(parameters.accent)
         switch style {
-        case .ink: return [.white, Color(red: 0.67, green: 0.87, blue: 0.93), pending]
-        case .spotlight: return [.white, isSinging ? .cyan : .white, pending]
+        case .ink, .bounce, .spotlight, .ocean: return [sung, accent, pending]
         case .neon:
-            let hue = (time * 0.3).truncatingRemainder(dividingBy: 1)
-            return [.white, Color(hue: hue, saturation: 0.58, brightness: 1), .white, pending]
-        case .ocean: return [.white, Color(red: 0.60, green: 0.86, blue: 1), pending]
-        default: return [.white, pending]
+            let phase = (sin(time * parameters.flowSpeed * 3) + 1) / 2
+            return [sung, accent.opacity(0.5 + 0.5 * phase), PlayerLyricStyleParameters.color(parameters.glow), pending]
+        default: return [sung, pending]
         }
     }
 }

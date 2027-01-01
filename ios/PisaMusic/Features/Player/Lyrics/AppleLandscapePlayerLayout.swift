@@ -106,7 +106,7 @@ struct AppleLandscapePlayerLayout: View {
                             onScrollStateChanged: onScrollStateChanged,
                             onSeek: onSeek
                         )
-                        .id(playback.currentTrack?.id)
+                        .id(playback.playbackSessionID?.uuidString ?? playback.currentTrack?.id)
                         .frame(width: layout.lyricsWidth, height: layout.usableHeight)
                         .opacity(morphFrame?.lyricsBodyAlpha ?? 1.0)
                         .transition(.opacity.combined(with: .move(edge: .trailing)))

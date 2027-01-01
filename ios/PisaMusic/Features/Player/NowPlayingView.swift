@@ -131,7 +131,11 @@ struct NowPlayingView: View {
         .onChange(of: isMorphing) { _, _ in schedulePureLyricsTimer() }
         .onChange(of: scenePhase) { _, _ in schedulePureLyricsTimer() }
         .onChange(of: activeTrack?.id) { _, _ in
-            if activeTrack?.lyrics.isEmpty != false { isPureLyricsMode = false }
+            if playback.currentLyrics.isEmpty { isPureLyricsMode = false }
+            schedulePureLyricsTimer()
+        }
+        .onChange(of: playback.lyricState) { _, _ in
+            if playback.currentLyrics.isEmpty { restoreControls() }
             schedulePureLyricsTimer()
         }
         .onChange(of: lyricsExpanded) { _, expanded in
@@ -515,7 +519,7 @@ struct NowPlayingView: View {
 
     private var canEnterPureLyrics: Bool {
         scenePhase == .active && presentation.isActive && !usesWideLayout && lyricsExpanded && !queueExpanded
-            && !isPureLyricsMode && !isMorphing && activeTrack?.lyrics.isEmpty == false
+            && !isPureLyricsMode && !isMorphing && !playback.currentLyrics.isEmpty
             && !presentation.isSliderInteracting && !presentation.isLyricsScrolling
             && activeSheet == nil
     }

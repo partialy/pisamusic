@@ -12,7 +12,8 @@
 | `App/` | 原生四入口 Tab 导航、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
 | `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、本地模拟目录和模拟素材数据 |
-| `Core/Playback/` | 播放服务接口、AVPlayer 原生引擎、统一取链、共享可观察播放状态、队列顺序与本地历史快照 |
+| `Core/Playback/` | 播放服务接口、AVPlayer 原生引擎、统一取链、播放 Session、媒体时钟、共享可观察播放状态、队列顺序与本地历史快照 |
+| `Core/Lyrics/` | 统一歌词仓库、音源协议适配、逐字/逐行解析和翻译音译对齐 |
 | `Features/` | 按首页、FM、发现、我的音乐、搜索、音乐集合详情、播放器、设置拆分业务页面及其状态 |
 | `Features/Player/Background/` | 封面主色提取缓存与原生 `MeshGradient` 流光封面动态底盘 |
 | `Features/Player/Components/` | 弹性按压反馈、禁用点击跳转的胶囊滑条、封面倒影/卡片、标题横滑切歌与滚筒动效、播放暂停矢量形变与 5 键播控面板 |
@@ -47,7 +48,7 @@
 - 原生玻璃统一使用 `Shared/NativeGlassSurface.swift` 封装 SwiftUI `glassEffect`（支持可选 `interactive` 与 `tint`），模拟器无 Metal 设备时使用系统超薄磨砂降级。紧凑窗口的迷你播放器由系统附件提供玻璃背景与底部安全区，无 Metal 时迷你条使用局部磨砂；宽窗口迷你播放器以 `.overlay(alignment: .bottom)` 放置，滚动页面通过 `dockScrollMargin` 环境值统一处理宽窗口底部留白，使用 `.scrollEdgeEffectStyle(.soft, for: .bottom)`，保证内容穿至底栏下方产生玻璃折射。内容卡片优先使用普通色面和背景色。
 - 桌面应用图标使用 `Assets.xcassets/AppIcon.appiconset/AppIcon.png`，1024×1024 不透明 PNG，统一复用现有品牌高清图案和 PM 自适应图标背景，明确配置普通、深色和灰度着色三种外观，圆角由系统裁剪。
 - 自定义图标按 Android 同位置的布局和 drawable 对照，从 PisaMusic 24×24 圆头图标工作台按需提取 SVG（默认线宽 1.8、保留矢量数据、Template 着色）。工作台未收录的现行专用图标（`ic_nav_*`、`ic_apple_*`、`ic_notifications_24`、`ic_detail_24`）从 `pm/app/src/main/res/drawable/` 的 VectorDrawable 保留路径、填充与线宽转换；`ic_more_actions_24` 对应 Android `ic_more_24`，`ic_play_circle_24` 对应 Android `ic_play_24`，以区分工作台的同名造型。图标放在 `Assets.xcassets/PisaIcons/`，业务通过 `Shared/PisaIcon.swift` 统一调用（原生 Tab、菜单使用 `PisaIcon.image(for:)`）。未能匹配的系统语义可使用 SF Symbols。
-- 播放界面仅保留「类 Apple Music 主题」，对照 PM 工作树实现流光背景（`MeshGradient`）、封面播停缩放与 7pt 镜像倒影、双击展开歌词 / 长按进入 3D 内凹弧面画廊切歌、标题区左右橡皮筋切歌与垂直滚筒交接、禁用点击跳转的胶囊进度/音量条、5 键播控、时间戳模拟歌词（含音/译药丸与 5 秒自动纯歌词模式）、原生锚点更多菜单、倍速调音/音质/定时/流光背景调参及横屏/iPad 分栏。
+- 播放界面仅保留「类 Apple Music 主题」，对照 PM 工作树实现流光背景（`MeshGradient`）、封面播停缩放与 7pt 镜像倒影、双击展开歌词 / 长按进入 3D 内凹弧面画廊切歌、标题区左右橡皮筋切歌与垂直滚筒交接、禁用点击跳转的胶囊进度/音量条、5 键播控、时间戳歌词（含音/译药丸与 5 秒自动纯歌词模式）、原生锚点更多菜单、倍速调音/音质/定时/流光背景调参及横屏/iPad 分栏。
 - 歌名右侧更多操作统一使用 `PlayerMoreMenu` 原生 Menu，ControlGroup 横向快捷入口和分组菜单驱动既有操作；倍速、音质、定时与流光调参继续由播放页集中展示。播放队列与歌词互斥显示，宽窗口共用右栏，紧凑窗口共用小封面舞台，均使用原生「队列 / 历史」分段器，列表切换采用轻量横向滑移与淡入淡出，遵循减少动态效果设置。队列支持始终可见的重排把手、当前曲目定位及点击播放；全屏和迷你条弹层共用 `PlaybackQueueTrackList` 与 `QueueReorderSession`，拖动时显示贴合上下文的圆角浮层，边缘自动滚动，松手仅提交一次重排，队列变化或手势取消时恢复。队列区域的手势与收起播放器隔离。
 - `Core/Playback/PlaybackQueueHistoryEntry.swift` 保存播放队列快照。换队列前归档完整曲目顺序、来源标题、当前索引、播放进度及模式；恢复时先归档当前队列，再切换至历史队列并恢复播放。真实播放按账号及构建环境保留最近 30 个历史队列；预览保留模拟历史，不写入真实记录。
 - 迷你播放器跨 Tab 始终占位，滚动时不收起。`PlayerPresentationHost`、`PlayerPresentationCoordinator`、`PlayerJellySpringMath` 与 `PlayerMorphInertia`（60/120Hz `CADisplayLink`）驱动 iPhone 及 iPhone 比例预览的果冻弹簧连续形变及可中断下拉收回。展开和收起期间由覆盖层绘制共享封面与主歌名，首次展开先按当前布局估算，再使用实测位置。iPad 原生布局（含分屏）使用 `TabletPlayerSlideOverlay`：播放页等尺寸从窗口底部滑入、整块跟手下拉至窗口底部，迷你条留在原页面；独立滑动层使用固定视口和安全区度量，窗口尺寸变化时重新适配。松手根据位移和速度决定收起或回弹。播放队列、上一首、播放/暂停、下一首、进度、模式、收藏、音质与倍速统一调用 `PlaybackStore`。
@@ -56,7 +57,7 @@
 - 播放器横滑切歌按播放状态的切歌版本接收新标题，竖屏画廊退出时先收回侧封，再切换中央封面或歌词页。
 - 竖屏歌词、音译／译文开关和播控使用独立布局区。歌词视口在播控上方结束，顶部与底部分别按 24pt 和 28pt 羽化，短视口按比例缩小羽化。歌词纵向浏览、顶部下拉收起和播控各自处理触控。无操作五秒后播控滑出并释放视口空间，点歌词区恢复播控。纯歌词时保留滚动，点按只恢复播控。横屏分栏保留播控。
 - 歌词按当前曲目隔离滚动状态，自动跟随视口中线。点歌词行可跳播，结束滚动三秒后回到播放位置。音译与译文按钮各占 44pt 热区，切换副行后保持正在跟随或浏览的行。进度和音量条按下只做视觉反馈，水平方向拖动才调整数值，取消进度拖动丢弃预览值。
-- `PlayerLyricEffectText` 走原生 `TextRenderer`，按 `LyricLine.words` 提供的时间段渲染逐字高亮，并按已知人声结束时间显示长间奏。模拟首曲带逐字时间，普通行歌词按原始行时间定位。「更多 → 歌词设置」提供八种样式和独立的无声预览，可调整字号、对齐、非当前行透明度、模糊、长词强调和渲染帧率上限，遵循系统减少动态效果设置。
+- `PlayerLyricEffectText` 走原生 `TextRenderer`，按 `LyricLine.words` 提供的时间段渲染逐字高亮，并按已知人声结束时间显示长间奏。在线及预览歌词共用同一时间轴，普通行歌词按原始行时间定位。「更多 → 歌词设置」提供八种样式和独立的无声预览，可调整字号、对齐、非当前行透明度、模糊、长词强调和渲染帧率上限，遵循系统减少动态效果设置。
 - `Features/Player/Components/PlayerTransportIcons.swift` 统一迷你播放器、全屏播控、横屏布局和果冻转场的播放暂停图标，按 PM 矢量顶点连续弹簧插值，跟随播放状态可反向接续；上一首 / 下一首使用 Android 播放主题专用 `ic_apple_prev_24` / `ic_apple_next_24` 实心双三角 SVG。复用原有按压缩放、禁用态及长按倍速入口。
 - 正常启动使用原生播放引擎，账号收藏及自建歌单的真实曲目可取链播放；首页和搜索仍使用 `MockMusicCatalog` 模拟目录，预览使用共享队列状态机提供模拟播放。搜索页由 `SearchViewModel` 管理查询和分类，`SearchHistoryStore` 管理窗口级历史，支持热搜、联想、固定单行搜索头、单曲 / 歌单 / 歌手分类、模拟音源切换及结果歌曲收藏。`Core/Models/MusicSearchSource.swift` 定义音源与歌手分类能力，目录协议接收音源参数，当前所有选项共享本地模拟曲库，仅用于展示与交互。我的页面展示真实登录账号资料与模拟曲库快照。播放器由原生音频引擎发布实际状态及进度。
 - `Shared/TrackPlaybackArtwork.swift` 统一普通、紧凑歌曲行及播放队列的当前曲目封面蒙层、三线频谱和歌名／歌手高亮，播放时仅当前曲目驱动 700ms 错相动画，暂停或减少动态效果时静止。通过 `MusicCatalogRepository` 与 `PlaybackService` 约束数据读取和播放命令，业务组件不直接依赖模拟数据实现。后续按需替换成真实服务，将 URLSession 请求、DTO、鉴权、缓存和持久化归入 Core 或业务数据层。Server 接口以[接口文档](../server/apidoc/index.md)为准；账号、播放、下载等跨端业务阅读[跨模块契约](../agents/CROSS_MODULE.md)对应章节。
@@ -72,7 +73,10 @@
 - 用户头像使用 `Core/Images/UserImageCompression.swift` 的统一图片策略，先校验源文件 ≤32MiB、单边 ≤16384px、像素 ≤3200 万，按方向等比缩小至 ≤1024px/300KiB，优先 WebP，支持 JPEG 回退，重编码清除元数据。压缩完成后才申请头像 V2 上传凭证，`UserImageUploader` 支持七牛 POST / R2 PUT，通过 `avatarSessionId` 确认归属；账号切换、失败、取消时停用旧上传。后续用户图片上传在同一模块注册策略。
 
 - `Core/Playback/PlaybackLinkResolver.swift` 是统一播放取链入口，读取加密启动配置的音源能力及音质目录，使用 `SystemAPIClient.requestRaw` 调用 Server V2 播放代理并解析音源原始响应、实际音质头及错误。仅向系统 API 发送 JWT 和设备凭证；媒体 URL 只在当前播放任务内使用，不持久化或作为公共缓存。游客配额、权限错误由 Server 统一裁决；概念版单次降档由 Server 编排。
-- `NativePlaybackService` 联合 `PlaybackQueueState` 与 `AVPlayerAudioEngine`，处理取消旧取链、账号代际切换、播放/暂停、切歌、进度、队列恢复、实际时长、倍速、音量、睡眠定时、系统音频中断和后台控制。播放器 UI 读取统一 `PlaybackStore` 快照；实际播放历史按账号环境隔离。独立升降调、歌词在线获取、听歌统计上报及真实本地文件映射尚待接入。
+- `NativePlaybackService` 联合 `PlaybackQueueState` 与 `AVPlayerAudioEngine`，处理取消旧取链、账号代际切换、播放/暂停、切歌、进度、队列恢复、实际时长、倍速、音量、睡眠定时、系统音频中断和后台控制。播放器 UI 读取统一 `PlaybackStore` 快照；实际播放历史按账号环境隔离。独立升降调、听歌统计上报及真实本地文件映射尚待接入。
+- `Core/Lyrics/LyricRepository.swift` 复用加密启动配置及音乐网关签名，按音源能力获取 KG/KL 的 KRC/LRC、WY 的 YRC/LRC 及各自副歌词、QQ QRC/LRC 结构化响应、其他已启用微服务歌词、云盘受管歌词文本。解析在后台任务完成，`LyricParser` 统一秒级绝对时间、LRC 偏移/多时间戳、KRC 内嵌语言、QQ XML、50ms 精确及 800ms 近邻副行匹配；只缓存当前能力允许的公开歌词文档（16 条/30 分钟），云盘临时地址及歌词不写公共缓存、队列历史或账号数据。
+- 原生播放每次选择曲目或自然重复建立独立 UUID Session，暂停、跳播、倍速及音质重载保留 Session，账号切换立即取消旧取链及歌词任务。AVPlayer 每 200ms 校准实际播放位置，使用单调系统时钟限幅 320ms 外推，缓冲和暂停时停止外推。高频时钟样本独立于可观察 UI 快照，歌词视口仅在当前行或间奏变化时更新跟随，高帧率动画限于活跃行，副歌词和间奏独立限帧。锁屏、控制中心和后台通过原生 AVAudioSession / MPRemoteCommandCenter 共用播放状态；当前 Session UUID 可供后续听歌片段上报使用。
+- 八种歌词样式复用 `PlayerLyricEffectText`。Android 默认色板、逐字开关、字体、透明度、对齐、模糊和帧率设置统一保存于 `PlayerLyricPreferences`，各样式独立配色、扫光、弹跳、辉光、波浪和 Accompanist 跟随位置/圆点参数由 `PlayerLyricStyleParameters` 管理，设置中心及播放器弹层共用预览。无时间轴纯文本只支持手动阅读，歌词加载失败可重试。
 - `Core/Models/ArtworkReference.swift` 统一解析同步封面的原始地址、尺寸模板、coverSize、相对地址和 CDN 尺寸，`Core/Images/ArtworkLoader.swift` 共享封面加载、候选回退、降采样与内存缓存；`ArtworkImage` / `MusicArtworkView` 在列表、详情、迷你条及全屏播放器共用。`MusicSource` 统一完整/短标签，遵循 [客户端音源标签](../agents/CROSS_MODULE.md#客户端音源标签)，同步数据保留原协议键、播放标识和白名单扩展字段。
 
 ## 构建与验收

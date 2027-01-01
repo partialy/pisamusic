@@ -27,7 +27,7 @@ final class AVPlayerAudioEngine {
         controlObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
             Task { @MainActor in self?.onEvent?(.changed) }
         }
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.35, preferredTimescale: 600), queue: .main) { [weak self] _ in
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.20, preferredTimescale: 600), queue: .main) { [weak self] _ in
             Task { @MainActor in self?.onEvent?(.changed) }
         }
     }

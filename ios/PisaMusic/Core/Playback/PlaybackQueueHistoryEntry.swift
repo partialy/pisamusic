@@ -1,7 +1,7 @@
 import Foundation
 
 /// 换队列前保存的完整播放快照，恢复时保留顺序、当前位置和播放模式。
-struct PlaybackQueueHistoryEntry: Identifiable, Codable {
+struct PlaybackQueueHistoryEntry: Identifiable, Codable, Equatable {
     let id: UUID
     let title: String
     let tracks: [TrackSummary]

@@ -53,9 +53,14 @@ struct PlayerLyricSettingsContent: View {
                     Text("90 帧/秒").tag(90)
                     Text("120 帧/秒").tag(120)
                 }
+                Toggle("逐字歌词", isOn: preferences.$wordTiming)
                 Toggle("长词强调", isOn: preferences.$longWordEmphasis)
                 Toggle("非当前行模糊", isOn: preferences.$inactiveBlur)
             }
+            PlayerLyricStyleParameterSection(style: preferences.style, parameters: Binding(
+                get: { preferences.parameters(for: preferences.style) },
+                set: { preferences.save($0, for: preferences.style) }
+            ))
             Section("排版") {
                 Picker("对齐方式", selection: preferences.$alignment) {
                     ForEach(PlayerLyricAlignment.allCases) { alignment in
@@ -76,17 +81,21 @@ struct PlayerLyricSettingsContent: View {
     }
 
     private var preview: some View {
+        let parameters = preferences.parameters(for: preferences.style)
+        let isAccompanist = preferences.style == .accompanist
+        let size = isAccompanist ? parameters.accompanistFontSize : preferences.fontSize
+        let alignment = isAccompanist ? parameters.accompanistAlignment : preferences.alignment
         let words = [
             LyricWordTiming(text: "带着", start: 0, duration: 0.7),
             LyricWordTiming(text: "微光 ", start: 0.7, duration: 1.1),
             LyricWordTiming(text: "奔向远方", start: 1.8, duration: 1.3)
         ]
-        let line = LyricLine(id: "settings-preview", time: 0, text: words.map(\.text).joined(), words: words)
-        return VStack(alignment: preferences.alignment.viewAlignment.horizontal, spacing: 10) {
+        let line = LyricLine(id: "settings-preview", time: 0, text: words.map(\.text).joined(), words: preferences.wordTiming ? words : nil)
+        return VStack(alignment: alignment.viewAlignment.horizontal, spacing: 10) {
             PlayerLyricEffectText(
                 line: line,
                 end: 4,
-                font: .system(size: preferences.fontSize + 4, weight: .bold),
+                font: .system(size: size + 4, weight: isAccompanist && !parameters.bold ? .regular : .bold),
                 style: preferences.style,
                 emphasizesLongWords: preferences.longWordEmphasis,
                 framesPerSecond: preferences.framesPerSecond,
@@ -95,12 +104,12 @@ struct PlayerLyricSettingsContent: View {
             )
 
             Text("风吹过安静的街道")
-                .font(.system(size: preferences.fontSize, weight: .bold))
+                .font(.system(size: size, weight: isAccompanist && !parameters.bold ? .regular : .bold))
                 .foregroundStyle(.white.opacity(preferences.inactiveOpacity))
                 .blur(radius: preferences.inactiveBlur ? 1.5 : 0)
         }
-        .multilineTextAlignment(preferences.alignment.textAlignment)
-        .frame(maxWidth: .infinity, alignment: preferences.alignment.viewAlignment)
+        .multilineTextAlignment(alignment.textAlignment)
+        .frame(maxWidth: .infinity, alignment: alignment.viewAlignment)
         .padding(.vertical, 8)
     }
 }

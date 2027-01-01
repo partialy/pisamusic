@@ -5,23 +5,40 @@ import Observation
 @Observable
 final class PlaybackStore {
     @ObservationIgnored private var service: any PlaybackService
-    private(set) var snapshot: PlaybackSnapshot
+    private var presentationSnapshot: PlaybackSnapshot
+    @ObservationIgnored private var clockSnapshot: PlaybackSnapshot
+    var snapshot: PlaybackSnapshot {
+        _ = presentationSnapshot.clockRevision
+        return clockSnapshot
+    }
     private var accountLibrary: AccountLibraryStore?
     @ObservationIgnored private var favoriteFeedback: ((String, Bool) -> Void)?
     @ObservationIgnored private var playbackFeedback: ((String) -> Void)?
 
     init(service: any PlaybackService) {
         self.service = service
-        snapshot = service.snapshot
+        let initial = service.snapshot
+        presentationSnapshot = initial
+        clockSnapshot = initial
         self.service.observe { [weak self] snapshot in
             guard let self else { return }
             let newFailure = snapshot.failure.flatMap { $0.id != self.snapshot.failure?.id ? $0 : nil }
-            self.snapshot = snapshot
+            self.accept(snapshot)
             if let newFailure { self.playbackFeedback?(newFailure.message) }
         }
     }
 
+    private func accept(_ next: PlaybackSnapshot) {
+        clockSnapshot = next
+        if !service.isNative || !presentationSnapshot.presentationEquals(next) { presentationSnapshot = next }
+    }
+
     var currentTrack: TrackSummary? { snapshot.currentTrack }
+    var lyricState: PlaybackLyricState { snapshot.lyricState }
+    var playbackSessionID: UUID? { snapshot.playbackSessionID }
+    var currentLyrics: [LyricLine] {
+        isNative ? (lyricState.document?.lines ?? []) : (currentTrack?.lyrics ?? [])
+    }
     var currentIndex: Int { snapshot.index ?? 0 }
     var queue: [TrackSummary] { snapshot.queue }
     var queueID: UUID { snapshot.queueID }
@@ -52,7 +69,7 @@ final class PlaybackStore {
         favoriteFeedback = feedback
         self.playbackFeedback = playbackFeedback
         service.configureIdentity { [weak library] in library?.playbackIdentity ?? .init() }
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func usesAccountFavorites(for track: TrackSummary?) -> Bool { accountLibrary?.isActive == true && track?.syncID != nil }
@@ -64,42 +81,48 @@ final class PlaybackStore {
     }
 
     func position(at date: Date = Date()) -> TimeInterval {
-        snapshot.position(at: date)
+        _ = snapshot.clockRevision
+        return clockSnapshot.position(at: date)
     }
 
     func play(_ track: TrackSummary, queue: [TrackSummary], queueTitle: String? = nil) {
         service.play(track, queue: queue, queueTitle: queueTitle)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func selectTrack(at index: Int) {
         service.selectTrack(at: index)
-        snapshot = service.snapshot
+        accept(service.snapshot)
+    }
+
+    func retryLyrics() {
+        service.retryLyrics()
+        accept(service.snapshot)
     }
 
     func togglePlayback() {
         service.togglePlayback()
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func playNext() {
         service.skip(by: 1)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func playPrevious() {
         service.skip(by: -1)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func seek(to position: TimeInterval) {
         service.seek(to: position)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func enqueueNext(_ track: TrackSummary) {
         service.enqueueNext(track)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     /// 按显示顺序批量插入下一曲，服务更新结束后一次发布队列快照。
@@ -111,22 +134,22 @@ final class PlaybackStore {
         } else {
             for track in tracks.reversed() { service.enqueueNext(track) }
         }
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func moveQueueTracks(from offsets: IndexSet, to destination: Int) {
         service.moveQueueTracks(from: offsets, to: destination)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func restoreQueueHistory(id: UUID) {
         service.restoreQueueHistory(id: id)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func togglePlayMode() {
         service.togglePlayMode()
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func toggleFavoriteCurrent() {
@@ -141,7 +164,7 @@ final class PlaybackStore {
             return
         }
         service.toggleFavorite(track.id)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func favoriteAll(_ tracks: [TrackSummary]) {
@@ -153,7 +176,7 @@ final class PlaybackStore {
         for track in tracks where !usesAccountFavorites(for: track) && seen.insert(track.id).inserted {
             service.toggleFavorite(track.id)
         }
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     private func syncFavorites(_ tracks: [TrackSummary], enabled: Bool, library: AccountLibraryStore) {
@@ -171,27 +194,27 @@ final class PlaybackStore {
 
     func selectQuality(_ option: AudioQualityOption) {
         service.selectQuality(option)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func updateTuning(_ tuning: PlaybackTuning) {
         service.updateTuning(tuning)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func setSleepTimer(_ minutes: Int?) {
         service.setSleepTimer(minutes)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func setVolume(_ volume: Double) {
         service.setVolume(volume)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     func updateFlowBackgroundConfig(_ config: FlowBackgroundConfig) {
         service.updateFlowBackgroundConfig(config)
-        snapshot = service.snapshot
+        accept(service.snapshot)
     }
 
     static func mock(tracks: [TrackSummary] = MockMusicCatalogData.tracks, startsPlaying: Bool = true, persistsQueueHistory: Bool = false) -> PlaybackStore {

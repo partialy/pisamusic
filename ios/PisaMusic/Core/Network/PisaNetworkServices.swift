@@ -15,6 +15,7 @@ final class PisaNetworkServices {
     let profile: AccountProfileAPI
     let library: AccountLibraryAPI
     let playback: SystemPlaybackLinkResolver
+    let lyrics: LyricRepository
 
     init(environment: APIEnvironment, metadata: DeviceMetadata, signingMaterial: SystemSigningMaterial? = nil) {
         self.environment = environment
@@ -29,6 +30,7 @@ final class PisaNetworkServices {
         account = AccountAPI(system: system, device: device)
         profile = AccountProfileAPI(system: system, device: device)
         library = AccountLibraryAPI(system: system, device: device)
+        lyrics = LyricRepository(system: system, gateway: gateway)
         playback = SystemPlaybackLinkResolver(system: system, device: device, gateway: gateway)
     }
 }

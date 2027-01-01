@@ -21,7 +21,7 @@ enum PlayerLyricStyle: String, CaseIterable, Identifiable, Sendable {
     var animatesUntimedLine: Bool { self != .standard && self != .accompanist }
 }
 
-enum PlayerLyricAlignment: String, CaseIterable, Identifiable {
+enum PlayerLyricAlignment: String, Codable, CaseIterable, Identifiable {
     case leading, center, trailing
 
     var id: Self { self }
@@ -55,8 +55,21 @@ struct PlayerLyricPreferences: DynamicProperty {
     @AppStorage("pisa.player.lyrics.style") var style = PlayerLyricStyle.standard
     @AppStorage("pisa.player.lyrics.inactiveOpacity") var inactiveOpacity = 0.38
     @AppStorage("pisa.player.lyrics.inactiveBlur") var inactiveBlur = true
+    @AppStorage("pisa.player.lyrics.wordTiming") var wordTiming = true
     @AppStorage("pisa.player.lyrics.longWordEmphasis") var longWordEmphasis = true
     @AppStorage("pisa.player.lyrics.fontSize") var fontSize = 28.0
     @AppStorage("pisa.player.lyrics.alignment") var alignment = PlayerLyricAlignment.leading
     @AppStorage("pisa.player.lyrics.fps") var framesPerSecond = 0
+    @AppStorage("pisa.player.lyrics.parameters") private var parameterData = Data()
+
+    func parameters(for style: PlayerLyricStyle) -> PlayerLyricStyleParameters {
+        let saved = try? JSONDecoder().decode([String: PlayerLyricStyleParameters].self, from: parameterData)
+        return saved?[style.rawValue] ?? .defaults(style)
+    }
+
+    func save(_ parameters: PlayerLyricStyleParameters, for style: PlayerLyricStyle) {
+        var saved = (try? JSONDecoder().decode([String: PlayerLyricStyleParameters].self, from: parameterData)) ?? [:]
+        saved[style.rawValue] = parameters
+        if let data = try? JSONEncoder().encode(saved) { parameterData = data }
+    }
 }
