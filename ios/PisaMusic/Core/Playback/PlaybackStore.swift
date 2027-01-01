@@ -73,6 +73,18 @@ final class PlaybackStore {
         snapshot = service.snapshot
     }
 
+    /// 按显示顺序批量插入下一曲，服务更新结束后一次发布队列快照。
+    func enqueueNext(_ tracks: [TrackSummary]) {
+        guard let first = tracks.first else { return }
+        if currentTrack == nil {
+            service.enqueueNext(first)
+            for track in tracks.dropFirst().reversed() { service.enqueueNext(track) }
+        } else {
+            for track in tracks.reversed() { service.enqueueNext(track) }
+        }
+        snapshot = service.snapshot
+    }
+
     func moveQueueTracks(from offsets: IndexSet, to destination: Int) {
         service.moveQueueTracks(from: offsets, to: destination)
         snapshot = service.snapshot
@@ -95,6 +107,14 @@ final class PlaybackStore {
 
     func toggleFavorite(_ track: TrackSummary) {
         service.toggleFavorite(track.id)
+        snapshot = service.snapshot
+    }
+
+    func favoriteAll(_ tracks: [TrackSummary]) {
+        var seen = snapshot.favoriteTrackIDs
+        for track in tracks where seen.insert(track.id).inserted {
+            service.toggleFavorite(track.id)
+        }
         snapshot = service.snapshot
     }
 

@@ -9,6 +9,7 @@ struct LibraryShortcutCards: View {
 
     @Environment(AppRouter.self) private var router
     @Environment(PlaybackStore.self) private var playback
+    @Environment(LocalMusicStore.self) private var localMusic
     @Environment(ThirdPartyAccountStore.self) private var thirdPartyAccounts
     @Environment(\.openAccountFeature) private var openAccountFeature
 
@@ -165,7 +166,7 @@ struct LibraryShortcutCards: View {
             LibraryShortcutCard(title: "歌手收藏", subtitle: "0 位", symbol: "person", tone: .violet) {
                 router.open(.favoriteArtists)
             }
-            LibraryShortcutCard(title: "我的音乐", subtitle: "\(library.local.tracks.count) 首", symbol: "music.note", tone: .sky) {
+            LibraryShortcutCard(title: "我的音乐", subtitle: "\(localMusic.tracks.count) 首", symbol: "music.note", tone: .sky) {
                 router.open(.localMusic)
             }
             LibraryShortcutCard(title: "下载管理", subtitle: "\(library.downloads.tracks.count) 首", symbol: "arrow.down.circle", tone: .emerald) {

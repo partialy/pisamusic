@@ -19,6 +19,7 @@ enum AppRoute: Hashable {
     case playlists
     case favoriteArtists
     case localMusic
+    case localMusicGroup(LocalMusicGroupKey)
     case downloads
     case history
     case notifications
@@ -47,6 +48,7 @@ enum AppRoute: Hashable {
         case .playlists: "我的歌单"
         case .favoriteArtists: "歌手收藏"
         case .localMusic: "本地音乐"
+        case .localMusicGroup(let key): key.title
         case .downloads: "下载管理"
         case .history: "听歌足迹"
         case .notifications: "通知"
@@ -75,7 +77,7 @@ enum AppRoute: Hashable {
         case .favorites, .thirdPartyFavorites: "heart.fill"
         case .playlists: "music.note.list.star"
         case .favoriteArtists: "person"
-        case .localMusic: "music.note"
+        case .localMusic, .localMusicGroup: "music.note"
         case .downloads: "arrow.down.circle"
         case .history: "clock.arrow.circlepath"
         case .notifications: "bell"
@@ -91,8 +93,6 @@ enum AppRoute: Hashable {
         case .radarPlaylist: .radar
         case .favorites: .favorites
         case .thirdPartyFavorites(let provider): .thirdPartyFavorites(provider)
-        case .cloud: .cloud
-        case .localMusic: .local
         case .downloads: .downloads
         case .history: .history
         default: nil

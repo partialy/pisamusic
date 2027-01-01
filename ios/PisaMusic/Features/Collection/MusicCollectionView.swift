@@ -191,17 +191,11 @@ struct MusicCollectionView: View {
     }
 
     private func enqueue(_ tracks: [TrackSummary]) {
-        // 逐首插入下一曲时采用逆序，保证队列与当前显示顺序一致。
-        if playback.currentTrack == nil, let first = tracks.first {
-            playback.enqueueNext(first)
-            for track in tracks.dropFirst().reversed() { playback.enqueueNext(track) }
-        } else {
-            for track in tracks.reversed() { playback.enqueueNext(track) }
-        }
+        playback.enqueueNext(tracks)
     }
 
     private func favorite(_ tracks: [TrackSummary]) {
-        for track in tracks where !playback.isFavorite(track) { playback.toggleFavorite(track) }
+        playback.favoriteAll(tracks)
     }
 
     private func toggleCollection() {

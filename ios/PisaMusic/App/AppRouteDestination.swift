@@ -15,8 +15,12 @@ struct AppRouteDestination: View {
             SearchView(catalog: catalog, initialQuery: initialQuery)
         case .settings:
             SettingsView(library: catalog.library)
-        case .collection, .dailyRecommendation, .radarPlaylist, .favorites, .thirdPartyFavorites, .cloud, .localMusic, .downloads, .history:
+        case .collection, .dailyRecommendation, .radarPlaylist, .favorites, .thirdPartyFavorites, .downloads, .history:
             MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
+        case .localMusic, .cloud:
+            LocalMusicView(initialTab: route == .cloud ? .cloud : .local, importCandidates: catalog.home.tracks, onClose: onClose)
+        case .localMusicGroup(let key):
+            LocalMusicGroupView(key: key, onClose: onClose)
         case .playlistSquare, .musicSpace:
             PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists, onClose: onClose)
         case .playlists:

@@ -8,13 +8,15 @@ struct CollectionTrackActions: View {
     let favorite: ([TrackSummary]) -> Void
     let closeSearch: () -> Void
     @FocusState.Binding var searchFocused: Bool
+    var libraryStyle = false
+    var remove: (([TrackSummary]) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var selected: [TrackSummary] { state.selectedTracks(in: tracks) }
 
     var body: some View {
         VStack(spacing: 4) {
-            if state.isSearching {
+            if state.isSearching && !libraryStyle {
                 searchField
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -23,12 +25,18 @@ struct CollectionTrackActions: View {
             } else {
                 normalBar
             }
+            if state.isSearching && libraryStyle {
+                searchField
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
         .background(PisaTheme.canvas)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(PisaTheme.secondary.opacity(0.07)).frame(height: 0.5)
+            if !libraryStyle {
+                Rectangle().fill(PisaTheme.secondary.opacity(0.07)).frame(height: 0.5)
+            }
         }
     }
 
@@ -37,13 +45,13 @@ struct CollectionTrackActions: View {
             HStack(spacing: 8) {
                 PisaIcon("magnifyingglass", size: 20)
                     .foregroundStyle(PisaTheme.secondary)
-                TextField("搜索歌单内歌曲", text: $state.query)
+                TextField(libraryStyle ? "搜索歌曲、歌手或专辑" : "搜索歌单内歌曲", text: $state.query)
                     .focused($searchFocused)
                     .task { searchFocused = true }
                     .font(.subheadline)
                     .submitLabel(.search)
                     .onSubmit { searchFocused = false }
-                    .accessibilityIdentifier("collection.search")
+                    .accessibilityIdentifier(libraryStyle ? "local.search" : "collection.search")
                 if !state.query.isEmpty {
                     Button { state.query = "" } label: {
                         PisaIcon("xmark.circle.fill", size: 22)
@@ -65,25 +73,47 @@ struct CollectionTrackActions: View {
     private var normalBar: some View {
         HStack(spacing: 8) {
             Button { play(tracks) } label: {
-                PisaIcon("play.fill", size: 22)
-                    .foregroundStyle(PisaTheme.brand)
-                    .frame(width: 36, height: 36)
-                    .background {
-                        Circle().fill(LinearGradient(
-                            colors: [PisaTheme.adaptive(0xE0F0FF, 0x263C53), PisaTheme.adaptive(0xF9FCFF, 0x1F2A38)],
-                            startPoint: .top, endPoint: .bottom
-                        ))
+                HStack(spacing: 5) {
+                    PisaIcon("play.fill", size: 22)
+                        .foregroundStyle(PisaTheme.brand)
+                        .frame(width: 36, height: 36)
+                        .background {
+                            Circle().fill(LinearGradient(
+                                colors: [PisaTheme.adaptive(0xE0F0FF, 0x263C53), PisaTheme.adaptive(0xF9FCFF, 0x1F2A38)],
+                                startPoint: .top, endPoint: .bottom
+                            ))
+                        }
+                        .frame(width: 44, height: 44)
+                    if libraryStyle {
+                        Text("播放全部").font(.subheadline.weight(.semibold))
+                            .foregroundStyle(PisaTheme.text)
+                            .lineLimit(1)
                     }
-                    .frame(width: 44, height: 44)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(PressScaleButtonStyle())
             .accessibilityLabel("播放全部歌曲")
             .disabled(tracks.isEmpty)
-            Text("\(tracks.count) 首歌曲")
-                .font(.subheadline)
+            Text(libraryStyle ? "(\(tracks.count))" : "\(tracks.count) 首歌曲")
+                .font(libraryStyle ? .caption : .subheadline)
                 .foregroundStyle(PisaTheme.secondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
+            if libraryStyle {
+                Button {
+                    withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                        state.isSearching.toggle()
+                        if !state.isSearching { closeSearch() }
+                    }
+                } label: {
+                    PisaIcon("magnifyingglass", size: 24)
+                        .foregroundStyle(state.isSearching ? PisaTheme.brand : PisaTheme.secondary)
+                        .frame(width: 40, height: 44)
+                }
+                .buttonStyle(PressScaleButtonStyle())
+                .accessibilityLabel("搜索歌曲")
+            }
             Menu {
                 Picker("排序", selection: $state.order) {
                     ForEach(CollectionTrackOrder.allCases) { order in
@@ -133,6 +163,11 @@ struct CollectionTrackActions: View {
                 }
                 Button { perform(favorite) } label: {
                     Label { Text("收藏选中") } icon: { PisaIcon.image(for: "heart") }
+                }
+                if let remove {
+                    Button(role: .destructive) { remove(selected) } label: {
+                        Label { Text("移除选中") } icon: { PisaIcon.image(for: "trash") }
+                    }
                 }
             } label: {
                 PisaIcon("ellipsis", size: 24)

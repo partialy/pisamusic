@@ -69,6 +69,7 @@ struct TrackRowMenu: View {
     let queue: [TrackSummary]
     var symbol = "ellipsis"
     var queueTitle: String? = nil
+    var showsFavoriteAction = false
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
@@ -78,6 +79,15 @@ struct TrackRowMenu: View {
             }
             Button { playback.enqueueNext(track) } label: {
                 Label { Text("下一首播放") } icon: { PisaIcon.image(for: "text.line.first.and.arrowtriangle.forward") }
+            }
+            if showsFavoriteAction {
+                Button { playback.toggleFavorite(track) } label: {
+                    Label {
+                        Text(playback.isFavorite(track) ? "取消收藏" : "收藏")
+                    } icon: {
+                        PisaIcon.image(for: playback.isFavorite(track) ? "heart.fill" : "heart")
+                    }
+                }
             }
         } label: {
             PisaIcon(symbol, size: 24)

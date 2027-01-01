@@ -129,11 +129,11 @@ struct MockMusicCatalog: MusicCatalogRepository {
     }
 
     private var cloud: MusicCollectionDetail {
-        detail(.cloud, title: "云盘音乐", subtitle: "个人云端曲库", artwork: "HomeCloudFeature", tracks: select(["mock-01", "mock-05", "mock-07"]))
+        detail(.cloud, title: "云盘音乐", subtitle: "个人云端曲库", artwork: "HomeCloudFeature", tracks: select(["mock-01", "mock-05", "mock-07", "mock-11", "mock-17", "mock-20", "mock-23", "mock-27"]))
     }
 
     private var local: MusicCollectionDetail {
-        detail(.local, title: "本地音乐", subtitle: "设备内音乐", artwork: "DefaultPlaylistCover", tracks: select(["mock-02", "mock-04", "mock-08"]))
+        detail(.local, title: "本地音乐", subtitle: "设备内音乐", artwork: "DefaultPlaylistCover", tracks: select(["mock-02", "mock-04", "mock-08", "mock-09", "mock-12", "mock-13", "mock-15", "mock-16", "mock-19", "mock-21", "mock-24", "mock-25", "mock-26", "mock-29"]))
     }
 
     private var downloads: MusicCollectionDetail {

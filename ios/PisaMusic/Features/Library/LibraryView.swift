@@ -4,6 +4,7 @@ struct LibraryView: View {
     let library: LibraryCatalog
     @Environment(CollectionFavoritesStore.self) private var collectionFavorites
     @Environment(LibraryPlaylistStore.self) private var localPlaylists
+    @Environment(LocalMusicStore.self) private var localMusic
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -26,7 +27,7 @@ struct LibraryView: View {
     }
 
     private var localMusicCount: Int {
-        Set((library.local.tracks + library.downloads.tracks).map(\.id)).count
+        localMusic.tracks.count
     }
 
     var body: some View {

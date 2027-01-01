@@ -5,6 +5,7 @@ struct CompactTrackRow: View {
     let queue: [TrackSummary]
     var selection: Binding<Bool>? = nil
     var queueTitle: String? = nil
+    var librarySource: String? = nil
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
@@ -26,16 +27,28 @@ struct CompactTrackRow: View {
                             .contentTransition(.symbolEffect(.replace))
                     }
                     TrackPlaybackArtwork(asset: track.artwork, cornerRadius: 7, state: state)
-                        .frame(width: 40, height: 40)
+                        .frame(width: librarySource == nil ? 40 : 46, height: librarySource == nil ? 40 : 46)
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(track.title)
-                            .font(.subheadline.weight(.medium))
+                            .font(.subheadline.weight(librarySource == nil ? .medium : .semibold))
                             .foregroundStyle(state.color(normal: PisaTheme.text))
                             .lineLimit(1)
                         HStack(spacing: 5) {
-                            if let source = track.sourceTag {
+                            if let source = librarySource ?? track.sourceTag {
                                 TrackSourceBadge(text: source)
+                            }
+                            if librarySource != nil {
+                                Text(track.qualityLabel)
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(PisaTheme.secondary)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 2)
+                                    .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 3))
+                                    .lineLimit(1)
+                                if librarySource == "L", !track.lyrics.isEmpty {
+                                    TrackSourceBadge(text: "词")
+                                }
                             }
                             Text(track.artist)
                                 .font(.caption)
@@ -45,15 +58,18 @@ struct CompactTrackRow: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: librarySource == nil ? 56 : 60, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selection?.wrappedValue == true ? .isSelected : [])
 
             if selection == nil {
-                TrackFavoriteButton(track: track)
-                TrackRowMenu(track: track, queue: queue, symbol: "ellipsis.vertical", queueTitle: queueTitle)
+                if librarySource == nil {
+                    TrackFavoriteButton(track: track)
+                }
+                TrackRowMenu(track: track, queue: queue, symbol: "ellipsis.vertical", queueTitle: queueTitle,
+                             showsFavoriteAction: librarySource != nil)
             }
         }
     }

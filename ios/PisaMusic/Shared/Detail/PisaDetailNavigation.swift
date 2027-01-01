@@ -79,22 +79,24 @@ private struct PisaDetailNavigationModifier<Actions: ToolbarContent>: ViewModifi
             }
         }
 
-        ToolbarItem(placement: .topBarLeading) {
-            if let onTitleTap {
-                Button(action: onTitleTap) {
+        if !title.isEmpty {
+            ToolbarItem(placement: .topBarLeading) {
+                if let onTitleTap {
+                    Button(action: onTitleTap) {
+                        titleLabel(foreground: foreground)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(titleAccessibilityLabel)
+                    .accessibilityValue(title)
+                    .accessibilityHidden(chrome.titleOpacity < 0.5)
+                    .allowsHitTesting(chrome.titleOpacity >= 0.5)
+                } else {
                     titleLabel(foreground: foreground)
+                        .accessibilityAddTraits(.isHeader)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(titleAccessibilityLabel)
-                .accessibilityValue(title)
-                .accessibilityHidden(chrome.titleOpacity < 0.5)
-                .allowsHitTesting(chrome.titleOpacity >= 0.5)
-            } else {
-                titleLabel(foreground: foreground)
-                    .accessibilityAddTraits(.isHeader)
             }
+            .sharedBackgroundVisibility(.hidden)
         }
-        .sharedBackgroundVisibility(.hidden)
 
         actions()
     }

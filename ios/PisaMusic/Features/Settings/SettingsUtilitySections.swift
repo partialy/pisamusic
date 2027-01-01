@@ -7,6 +7,7 @@ struct SettingsUtilitySections: View {
 
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(LibraryPlaylistStore.self) private var localPlaylists
+    @Environment(LocalMusicStore.self) private var localMusic
 
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
@@ -68,7 +69,7 @@ struct SettingsUtilitySections: View {
             LabeledContent("收藏歌曲", value: "\(library.favorites.tracks.count) 首")
             LabeledContent("本地歌单", value: "\(localPlaylists.collections(in: library.playlists).count) 个")
             LabeledContent("收藏歌单", value: "\(favorites.favorites.count) 个")
-            LabeledContent("本地音乐", value: "\(library.local.tracks.count) 首")
+            LabeledContent("本地音乐", value: "\(localMusic.tracks.count) 首")
         }
         Section("同步与备份") {
             SettingsUnavailableRow(title: "收藏与歌单同步")

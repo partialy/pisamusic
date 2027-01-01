@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var searchHistory = SearchHistoryStore()
     @State private var collectionFavorites = CollectionFavoritesStore()
     @State private var libraryPlaylists = LibraryPlaylistStore()
+    @State private var localMusic: LocalMusicStore
     @State private var rootSidebar: RootSidebarStore
     @State private var accountSession: AccountSessionStore
     @State private var redemption = RedemptionStore()
@@ -34,6 +35,7 @@ struct ContentView: View {
         _rootSidebar = State(initialValue: RootSidebarStore())
         _accountSession = State(initialValue: AccountSessionStore(demoProfile: catalog.library.profile))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog))
+        _localMusic = State(initialValue: LocalMusicStore(library: catalog.library))
     }
 
     private var isPhonePreviewActive: Bool {
@@ -67,6 +69,7 @@ struct ContentView: View {
         .environment(searchHistory)
         .environment(collectionFavorites)
         .environment(libraryPlaylists)
+        .environment(localMusic)
         .environment(rootSidebar)
         .environment(accountSession)
         .environment(redemption)
@@ -100,6 +103,9 @@ struct ContentView: View {
             case .thirdPartyAccounts:
                 router.select(.library)
                 openAccountFeature(.thirdPartyAccounts)
+            case .localMusic, .cloud:
+                router.select(.library)
+                router.open(target == .cloud ? .cloud : .localMusic)
             case .playlist:
                 if let playlist = catalog.home.playlists.first { router.open(.collection(playlist)) }
             }
@@ -171,6 +177,7 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
+    .environment(LocalMusicStore(library: catalog.library))
     .environment(RootSidebarStore())
     .environment(AccountSessionStore(demoProfile: catalog.library.profile))
     .environment(RedemptionStore())
@@ -190,6 +197,7 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
+    .environment(LocalMusicStore(library: catalog.library))
     .environment(RootSidebarStore())
     .environment(AccountSessionStore(demoProfile: catalog.library.profile))
     .environment(RedemptionStore())
@@ -207,6 +215,7 @@ struct ContentView: View {
     .environment(SearchHistoryStore())
     .environment(CollectionFavoritesStore())
     .environment(LibraryPlaylistStore())
+    .environment(LocalMusicStore(library: catalog.library))
     .environment(RootSidebarStore())
     .environment(AccountSessionStore(demoProfile: catalog.library.profile))
     .environment(RedemptionStore())

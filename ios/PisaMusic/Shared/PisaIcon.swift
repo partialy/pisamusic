@@ -79,6 +79,7 @@ struct PisaIcon: View {
         "iphone": "ic_local_music_folder",
         "icloud": "ic_home_cloud_space_24",
         "icloud.fill": "ic_home_cloud_space_24",
+        "icloud.and.arrow.up": "ic_cloud_upload_24",
         "dot.radiowaves.left.and.right": "ic_home_radar_24",
         "square.grid.2x2": "ic_more_24",
         "slider.vertical.3": "ic_equalizer_24",

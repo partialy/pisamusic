@@ -2,7 +2,7 @@ extension AppRoute {
     var tone: FeatureTone {
         switch self {
         case .favorites, .thirdPartyFavorites, .dailyRecommendation, .listenTogether: .rose
-        case .search, .musicSpace, .cloud, .localMusic, .account, .login, .accountFeature, .notifications, .sidebarFeature: .sky
+        case .search, .musicSpace, .cloud, .localMusic, .localMusicGroup, .account, .login, .accountFeature, .notifications, .sidebarFeature: .sky
         case .collection, .radarPlaylist, .playlistSquare, .radio, .history, .favoriteArtists: .violet
         case .downloads, .roaming: .emerald
         case .playlists, .checkIn, .faq, .settings: .amber
@@ -30,7 +30,7 @@ extension AppRoute {
         case .thirdPartyFavorites(let provider): "\(provider.title)红心收藏"
         case .playlists: "自建与收藏"
         case .favoriteArtists: "收藏的歌手"
-        case .localMusic: "设备内音乐"
+        case .localMusic, .localMusicGroup: "设备内音乐"
         case .downloads: "离线播放"
         case .history: "回味听过的歌"
         case .notifications: "站内消息"
