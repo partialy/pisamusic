@@ -1431,6 +1431,18 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                     host.runOnlineSongAction(song, SongOnlineAction.COMMENTS, original)
                 })
             } else emptyList()
+            val matchMedia = if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH && !model.cloud) {
+                listOf(ActionMenuItem(R.drawable.ic_lyric_setting, getString(R.string.local_music_song_match_media)) {
+                    LocalMediaMatchOptionsSheet.open(
+                        activity = host,
+                        scheduler = mediaMatchScheduler,
+                        store = mediaMatchTasks,
+                        scopeType = "single",
+                        scopeLabel = song.name.ifBlank { getString(R.string.local_song_detail_match_scope) },
+                        tracks = listOf(track),
+                    )
+                })
+            } else emptyList()
             popup = SongMoreMenu.showAnchored(
                 anchor = anchor,
                 activity = host,
@@ -1443,7 +1455,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                     showDownload = original != null,
                     showShare = original != null,
                     onShareClick = { host.runOnlineSongAction(song, SongOnlineAction.SHARE, it) },
-                    extraItems = comments + localSongRemoveAction(track, model, songFileDeleteLauncher),
+                    extraItems = comments + matchMedia + localSongRemoveAction(track, model, songFileDeleteLauncher),
                     onlineSong = original,
                 ),
             )
