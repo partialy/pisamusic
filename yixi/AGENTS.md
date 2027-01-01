@@ -8,6 +8,7 @@
 - 系统 V2 与网关加签由 `pm_crypto_desktop.node` 执行。Bootstrap 网关签名配置由 main 使用系统安全存储保护后写入缓存，向 renderer 返回配置时剥离该字段。
 - **IPC 跨 `contextBridge` 去代理（强制）**：Electron `contextBridge` 会在进入 `preload` 之前执行 HTML Structured Clone，`preload` 侧 `cloneIpcPayload` 以及浅层 `toRaw()` / 浅拷贝 `{ ...obj }` 均无法防止嵌套 Vue 3 响应式 `Proxy` 触发 `DataCloneError`。renderer 业务代码调用 IPC 统一使用 `@/utils/electron` 导出的 `electronAPI`（已自动深度去代理并保留二进制与顶层回调），禁止随意新增裸 `window.electronAPI.*` 调用；若确需直调 `window.electronAPI` 或其他 `contextBridge` 桥，传入对象/数组前必须通过 `cloneForIpc()` 深度去代理或构造显式纯 DTO，严禁直接传入 `ref` / `reactive` / Pinia 状态或浅层 `toRaw()`。
 - 使用现有账号、启动、媒体和下载服务。启动支持本地模式，受保护资源先校验权限，异步结果按身份和代次消费。
+- KLAUTO 实时鉴权与普通权限刷新共享请求。仅当前账号代次的实时拒绝可清理自动领取凭据。
 - 「本地歌曲」统一承载导入歌曲与已完成下载，在线曲目优先播放经过主进程校验的本机文件，本地歌曲按有效 `pm-info` 或可信完成记录接入原曲评论、下载与分享。见[本地曲库](agents/LIBRARY.md#本地曲库与下载页规则补充)及[播放规则](agents/PLAYBACK.md#在线歌曲优先使用本机文件)。
 - 普通模式取链失败按实际失败曲目自动跳过，内存计数允许连续 3 次跳过、第 4 次失败暂停，取链成功清零；特殊播放场景与队列边界见[播放规则](agents/PLAYBACK.md)。
 - 听歌识曲复用[双源识曲调度](../server/apidoc/audio/match.md#调度与上游细节)。`src/components/recognition/SongRecognitionModal.vue` 管理会话和独立音源重试，`src/utils/audioMatchRecorder.ts` 最多缓存 15 秒音频，`electron/ipc/audioMatchIpc.ts` 服从客户端请求时限。

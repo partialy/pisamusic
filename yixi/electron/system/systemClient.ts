@@ -49,6 +49,7 @@ import { signGatewayUrl } from "./gatewaySigner";
 import { mergeRequestHeaders } from "./requestHeaders";
 import { getServiceDiscoverySnapshot, refreshServiceDiscovery } from "./serviceDiscovery";
 import { createStartupRefreshCoordinator } from "./startupRefreshCoordinator";
+import { createUserPermissionsRefresh, isSamePermissionIdentity } from "./userPermissionsRefresh";
 import type {
   Announcement,
   AnnouncementReadResult,
@@ -133,8 +134,6 @@ let startupServiceState: StartupServiceState = {
 };
 let skipNextIdentityPermissionRevision = -1;
 type RendererBootstrapConfig = Omit<BootstrapConfig, "gatewaySign">;
-let userPermissionsInFlight: Promise<RendererBootstrapConfig | null> | null = null;
-let userPermissionsInFlightRevision = -1;
 const coordinateStartupRefresh = createStartupRefreshCoordinator();
 let announcementsInFlight: Promise<Announcement[]> | null = null;
 let cachedAboutInfo: { data: AboutInfo; fetchedAt: number } | null = null;
@@ -219,56 +218,61 @@ export function isModulePermissionEnabled(key: PermissionModuleKey): boolean {
   return modules[key] === true;
 }
 
-export async function verifyKlAutoLivePermission(): Promise<"allowed" | "unauthenticated" | "denied" | "unknown"> {
+function readPermissionIdentity() {
   const session = getAccountSession();
-  if (!session.loggedIn || !session.token) {
-    return "unauthenticated";
-  }
-  if (startupServiceState.localMode) {
-    return "unknown";
-  }
-  try {
-    const response = await requestSystem<UserPermissionsRefreshData>("/api/config/user-permissions", {
-      method: "GET",
-      token: session.token,
-      recordFailure: false,
-    });
-    const data = unwrapResponse(response);
+  return {
+    revision: identityRevision(),
+    attempt: currentAuthAttempt(),
+    token: session.loggedIn && session.token ? session.token : null,
+  };
+}
+
+const requestCurrentUserPermissions = createUserPermissionsRefresh<UserPermissionsRefreshData>({
+  readIdentity: readPermissionIdentity,
+  isOnline: () => !startupServiceState.localMode,
+  request: async (token) => unwrapResponse(await requestSystem<UserPermissionsRefreshData>(
+    "/api/config/user-permissions", { method: "GET", token, recordFailure: false },
+  )),
+  publish: (data, authenticated) => {
+    maybePurgeKlAutoIfDenied(authenticated, data.modules);
     const current = readBootstrapCacheFromDb();
-    if (current) {
-      const next: BootstrapConfig = {
-        ...current,
-        userPermissions: {
-          policyRevision: data.policyRevision,
-          playEnabled: data.playEnabled !== false,
-          downloadEnabled: data.downloadEnabled !== false,
-          ...(data.modules ? { modules: data.modules } : {}),
-          ...(data.vipPrivileges ? { vipPrivileges: data.vipPrivileges } : {}),
-        },
-        ...(data.musicSources
-          ? {
-              musicSources: {
-                ...data.musicSources,
-                apiRouteMode: current.musicSources?.apiRouteMode,
-                apiRouteRevision: current.musicSources?.apiRouteRevision,
-              },
-            }
-          : {}),
-        ...(data.playbackQuality ? { playbackQuality: data.playbackQuality } : {}),
-        ...(data.playbackSourceFallback ? { playbackSourceFallback: data.playbackSourceFallback } : {}),
-      };
-      persistBootstrapCache(next);
-      if (startupSnapshot) startupSnapshot.bootstrap = next;
-      notifyRuntimeConfigChanged();
+    if (!current) return;
+    const next: BootstrapConfig = {
+      ...current,
+      userPermissions: {
+        policyRevision: data.policyRevision,
+        playEnabled: data.playEnabled !== false,
+        downloadEnabled: data.downloadEnabled !== false,
+        ...(data.modules ? { modules: data.modules } : {}),
+        ...(data.vipPrivileges ? { vipPrivileges: data.vipPrivileges } : {}),
+      },
+      ...(data.musicSources ? { musicSources: {
+        ...data.musicSources,
+        apiRouteMode: current.musicSources?.apiRouteMode,
+        apiRouteRevision: current.musicSources?.apiRouteRevision,
+      } } : {}),
+      ...(data.playbackQuality ? { playbackQuality: data.playbackQuality } : {}),
+      ...(data.playbackSourceFallback ? { playbackSourceFallback: data.playbackSourceFallback } : {}),
+    };
+    persistBootstrapCache(next);
+    if (startupSnapshot) startupSnapshot.bootstrap = next;
+    notifyRuntimeConfigChanged();
+  },
+  onError: (error) => {
+    if (error instanceof SystemServiceBlockedError) {
+      onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
     }
-    if (data.modules && data.modules.kl_auto === false) {
-      maybePurgeKlAutoIfDenied(true, data.modules);
-      return "denied";
-    }
-    return "allowed";
-  } catch {
+  },
+});
+
+export async function verifyKlAutoLivePermission(): Promise<"allowed" | "unauthenticated" | "denied" | "unknown"> {
+  const identity = readPermissionIdentity();
+  if (!identity.token) return "unauthenticated";
+  const data = await requestCurrentUserPermissions(identity);
+  if (!data || startupServiceState.localMode || !isSamePermissionIdentity(identity, readPermissionIdentity())) {
     return "unknown";
   }
+  return data.modules?.kl_auto === false ? "denied" : "allowed";
 }
 
 export async function assertKlAutoLivePermission(): Promise<void> {
@@ -285,70 +289,9 @@ export async function assertKlAutoLivePermission(): Promise<void> {
 }
 
 export async function refreshUserPermissions(): Promise<RendererBootstrapConfig | null> {
-  if (startupServiceState.localMode) {
-    const cached = readBootstrapCacheFromDb();
-    return cached ? sanitizeBootstrapForRenderer(cached) : null;
-  }
-  const requestedRevision = identityRevision();
-  if (userPermissionsInFlight && userPermissionsInFlightRevision === requestedRevision) {
-    return userPermissionsInFlight;
-  }
-  const session = getAccountSession();
-  let task!: Promise<RendererBootstrapConfig | null>;
-  task = (async () => {
-    try {
-      const response = await requestSystem<UserPermissionsRefreshData>("/api/config/user-permissions", {
-        method: "GET",
-        token: session.loggedIn && session.token ? session.token : null,
-        recordFailure: false,
-      });
-      const data = unwrapResponse(response);
-      if (requestedRevision !== identityRevision()) {
-        const cached = readBootstrapCacheFromDb();
-        return cached ? sanitizeBootstrapForRenderer(cached) : null;
-      }
-      const current = readBootstrapCacheFromDb();
-      if (!current) return null;
-      const next: BootstrapConfig = {
-        ...current,
-        userPermissions: {
-          policyRevision: data.policyRevision,
-          playEnabled: data.playEnabled !== false,
-          downloadEnabled: data.downloadEnabled !== false,
-          ...(data.modules ? { modules: data.modules } : {}),
-          ...(data.vipPrivileges ? { vipPrivileges: data.vipPrivileges } : {}),
-        },
-        ...(data.musicSources ? { musicSources: {
-          ...data.musicSources,
-          apiRouteMode: current.musicSources?.apiRouteMode,
-          apiRouteRevision: current.musicSources?.apiRouteRevision,
-        } } : {}),
-        ...(data.playbackQuality ? { playbackQuality: data.playbackQuality } : {}),
-        ...(data.playbackSourceFallback ? { playbackSourceFallback: data.playbackSourceFallback } : {}),
-      };
-      persistBootstrapCache(next);
-      if (startupSnapshot) {
-        startupSnapshot.bootstrap = next;
-      }
-      maybePurgeKlAutoIfDenied(Boolean(session.loggedIn && session.token), data.modules);
-      notifyRuntimeConfigChanged();
-      return sanitizeBootstrapForRenderer(next);
-    } catch (error) {
-      if (error instanceof SystemServiceBlockedError) {
-        onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
-      }
-      const cached = readBootstrapCacheFromDb();
-      return cached ? sanitizeBootstrapForRenderer(cached) : null;
-    } finally {
-      if (userPermissionsInFlight === task) {
-        userPermissionsInFlight = null;
-        userPermissionsInFlightRevision = -1;
-      }
-    }
-  })();
-  userPermissionsInFlight = task;
-  userPermissionsInFlightRevision = requestedRevision;
-  return task;
+  await requestCurrentUserPermissions();
+  const cached = readBootstrapCacheFromDb();
+  return cached ? sanitizeBootstrapForRenderer(cached) : null;
 }
 
 export function refreshDesktopStartupFromUi(reconnect = false) {
@@ -488,6 +431,9 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal; req
     throw new Error("用户协议已更新，请在方便时重新启动并确认协议；当前保持本地播放。");
   }
 
+  if (revision !== identityRevision() || attempt !== currentAuthAttempt()) {
+    throw new Error("启动账号状态已更新");
+  }
   const nextBootstrap: BootstrapConfig = result.userPermissions && !result.bootstrap.userPermissions
     ? { ...result.bootstrap, userPermissions: result.userPermissions }
     : result.bootstrap;
