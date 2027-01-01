@@ -18,6 +18,12 @@
 
 - KG 歌曲/歌单从接口 DTO、搜索行到 SongInfo、收藏/同步、一起听和分享必须保留原始封面（含 `{size}` 模板），禁止在转换或播放入口固定为 120/240。显示、通知与封面下载时统一调用 `SongCoverUrl` 指定尺寸；播放封面首选 720，列表按 120/240 取图。历史固定尺寸封面仅对已知 KG CDN 的 `/stdmusic/<尺寸>/` 段按需替换，不改未知域名或任意数字路径，不批量改写历史数据库。
 
+## 歌曲详情
+
+- `ShareDetailActivity` 复用应用内与分享入口。本地详情按本机引用或同步映射查询曲库，展示文件属性、音频规格、嵌入标签和词图状态。移出曲库复用单曲删除确认，关联原曲通过现有来源解析。
+- 在线歌曲详情展示封面、歌手、曲目档案和按音源能力开放的操作。应用内与公开分享共用界面。公开歌曲数据只进入在线详情，查看本机文件须经 `OfflineSongIndex` 验证副本。远程封面复用 `PlaylistCoverRequestBinder`。
+- `ui/songdetail/SongDetailColumns.kt` 根据可用宽度和横屏窗口高度切换整页滚动与双栏独立滚动。歌曲详情抽屉可按内容加宽，歌单详情沿用常规抽屉。
+
 ## 播放界面入口
 
 - 系统媒体通知的 PendingIntent 由 `service/MusicService.kt` 创建，经 `activity/PlayerLaunchRequest.kt` 直达 `MainActivity`。主界面复用已有任务，在恢复到前台后消费请求并挂载内嵌播放页。纯本地模式交给 `LocalMainActivity` 承载，收起回到当前曲库界面。
