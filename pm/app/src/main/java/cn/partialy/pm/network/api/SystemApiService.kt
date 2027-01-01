@@ -238,7 +238,7 @@ interface SystemApiService {
     ): AndroidStartupResponse
 
     @GET("api/config/v2/check-update")
-    suspend fun getCheckUpdate(): CheckUpdateResponse
+    suspend fun getCheckUpdate(@Query("currentVersion") currentVersion: String): CheckUpdateResponse
 
     @GET
     suspend fun resolveBackupDownloadUrl(@Url url: String): cn.partialy.pm.model.BackupDownloadUrlResponse
