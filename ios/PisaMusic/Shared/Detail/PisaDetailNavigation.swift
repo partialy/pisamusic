@@ -41,6 +41,7 @@ private struct PisaDetailNavigationModifier<Actions: ToolbarContent>: ViewModifi
     let backIdentifier: String
     let onClose: (() -> Void)?
     let onTitleTap: (() -> Void)?
+    let headerOwnsBackdrop: Bool
     @ToolbarContentBuilder var actions: () -> Actions
 
     @Environment(\.colorScheme) private var colorScheme
@@ -54,9 +55,11 @@ private struct PisaDetailNavigationModifier<Actions: ToolbarContent>: ViewModifi
 
         content
             .overlay(alignment: .top) {
-                DetailToolbarBackdrop(color: canvas, opacity: chrome.backgroundOpacity)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if !headerOwnsBackdrop {
+                    DetailToolbarBackdrop(color: canvas, opacity: chrome.backgroundOpacity)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
             .scrollEdgeEffectHidden(true, for: .top)
             .toolbar { toolbar(foreground: foreground) }
@@ -130,6 +133,23 @@ private struct DetailToolbarBackdrop: View {
 }
 
 extension View {
+    /// 固定页头从导航安全区连续渐变到列表底色，滚动时统一淡出。
+    func pisaAmbientDetailHeader(chrome: PisaDetailChrome) -> some View {
+        background {
+            ZStack {
+                PisaTheme.canvas
+                LinearGradient(
+                    colors: [PisaTheme.ambientTop, PisaTheme.ambientMiddle, PisaTheme.canvas],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .opacity(1 - chrome.backgroundOpacity)
+            }
+            .ignoresSafeArea(.container, edges: .top)
+            .accessibilityHidden(true)
+        }
+    }
+
     func pisaDetailNavigation<Actions: ToolbarContent>(
         title: String,
         chrome: PisaDetailChrome = .solid,
@@ -138,12 +158,14 @@ extension View {
         backIdentifier: String = "detail.drawer.back",
         onClose: (() -> Void)? = nil,
         onTitleTap: (() -> Void)? = nil,
+        headerOwnsBackdrop: Bool = false,
         @ToolbarContentBuilder actions: @escaping () -> Actions
     ) -> some View {
         modifier(PisaDetailNavigationModifier(
             title: title, chrome: chrome, titleWidth: titleWidth,
             titleAccessibilityLabel: titleAccessibilityLabel, backIdentifier: backIdentifier,
-            onClose: onClose, onTitleTap: onTitleTap, actions: actions
+            onClose: onClose, onTitleTap: onTitleTap,
+            headerOwnsBackdrop: headerOwnsBackdrop, actions: actions
         ))
     }
 
@@ -151,9 +173,11 @@ extension View {
         title: String,
         chrome: PisaDetailChrome = .solid,
         onClose: (() -> Void)? = nil,
-        onTitleTap: (() -> Void)? = nil
+        onTitleTap: (() -> Void)? = nil,
+        headerOwnsBackdrop: Bool = false
     ) -> some View {
-        pisaDetailNavigation(title: title, chrome: chrome, onClose: onClose, onTitleTap: onTitleTap) {
+        pisaDetailNavigation(title: title, chrome: chrome, onClose: onClose, onTitleTap: onTitleTap,
+                             headerOwnsBackdrop: headerOwnsBackdrop) {
             ToolbarItemGroup(placement: .topBarTrailing) { EmptyView() }
         }
     }

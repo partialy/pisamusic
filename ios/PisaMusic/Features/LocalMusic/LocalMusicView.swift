@@ -34,54 +34,21 @@ struct LocalMusicView: View {
     private var signedIn: Bool { accounts.accounts[provider]?.validity == .valid }
     private var cloudSongs: [TrackSummary] { store.cloudTracks[provider, default: []] }
     private var animation: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.23) }
+    private var chrome: PisaDetailChrome { .scrolling(offset: scrollOffset) }
 
     var body: some View {
         VStack(spacing: 0) {
-            if tab == .local {
-                LocalMusicTabStrip(items: LocalMusicCategory.allCases, selection: $category) { item in
-                    HStack(spacing: 3) {
-                        Text(item.rawValue)
-                        Text("(\(item == .all ? store.tracks.count : store.groups(for: item).count))")
-                            .font(.caption)
-                            .foregroundStyle(PisaTheme.secondary)
-                    }
-                }
-                if category == .all {
-                    LocalMusicSongs(songs: store.tracks, queueTitle: "本地音乐", source: "L",
-                                    state: $state, scrollOffset: $scrollOffset, onRemove: { store.remove($0) }) {
-                        EmptyView()
-                    }
-                } else {
-                    LocalMusicGroups(groups: store.groups(for: category), category: category, scrollOffset: $scrollOffset)
-                        .id(category)
-                }
-            } else {
-                LocalMusicTabStrip(items: [.kg, .wy], selection: $provider) { item in
-                    HStack(spacing: 5) {
-                        Circle().fill(item == .kg ? Color.blue : Color.red)
-                            .frame(width: 6, height: 6)
-                        Text(item.rawValue)
-                    }
-                }
-                if signedIn {
-                    LocalMusicSongs(songs: cloudSongs, queueTitle: "\(provider.title)云盘", source: provider == .kg ? "KC" : "YC",
-                                    state: $state, scrollOffset: $scrollOffset,
-                                    onRemove: { store.remove($0, provider: provider) }) {
-                        LocalCloudCapacity(provider: provider, count: cloudSongs.count) {
-                            sheet = .upload
-                        }
-                    }
-                    .id(provider)
-                } else {
-                    cloudLogin
-                }
-            }
+            tabStrip
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+                .pisaAmbientDetailHeader(chrome: chrome)
+            tabContent
+                .frame(maxWidth: 680)
         }
-        .frame(maxWidth: 680)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background { AmbientBackdrop() }
+        .background(PisaTheme.canvas.ignoresSafeArea())
         .foregroundStyle(PisaTheme.text)
-        .pisaDetailNavigation(title: "", chrome: .scrolling(offset: scrollOffset), onClose: onClose) {
+        .pisaDetailNavigation(title: "", chrome: chrome, onClose: onClose, headerOwnsBackdrop: true) {
             ToolbarItem(placement: .topBarLeading) {
                 // iPad 无 Metal 时，原生分段器在抽屉中可能无法绘制文字，沿用系统菜单降级。
                 if dynamicTypeSize.isAccessibilitySize || (UIDevice.current.userInterfaceIdiom == .pad && !GlassRenderingSupport.hasLiquidGlassGPU) {
@@ -138,6 +105,54 @@ struct LocalMusicView: View {
             PisaModal {
                 sheetContent(item)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var tabStrip: some View {
+        if tab == .local {
+            LocalMusicTabStrip(items: LocalMusicCategory.allCases, selection: $category) { item in
+                HStack(spacing: 3) {
+                    Text(item.rawValue)
+                    Text("(\(item == .all ? store.tracks.count : store.groups(for: item).count))")
+                        .font(.caption)
+                        .foregroundStyle(PisaTheme.secondary)
+                }
+            }
+        } else {
+            LocalMusicTabStrip(items: [.kg, .wy], selection: $provider) { item in
+                HStack(spacing: 5) {
+                    Circle().fill(item == .kg ? Color.blue : Color.red)
+                        .frame(width: 6, height: 6)
+                    Text(item.rawValue)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var tabContent: some View {
+        if tab == .local {
+            if category == .all {
+                LocalMusicSongs(songs: store.tracks, queueTitle: "本地音乐", source: "L",
+                                state: $state, scrollOffset: $scrollOffset, onRemove: { store.remove($0) }) {
+                    EmptyView()
+                }
+            } else {
+                LocalMusicGroups(groups: store.groups(for: category), category: category, scrollOffset: $scrollOffset)
+                    .id(category)
+            }
+        } else if signedIn {
+            LocalMusicSongs(songs: cloudSongs, queueTitle: "\(provider.title)云盘", source: provider == .kg ? "KC" : "YC",
+                            state: $state, scrollOffset: $scrollOffset,
+                            onRemove: { store.remove($0, provider: provider) }) {
+                LocalCloudCapacity(provider: provider, count: cloudSongs.count) {
+                    sheet = .upload
+                }
+            }
+            .id(provider)
+        } else {
+            cloudLogin
         }
     }
 

@@ -92,6 +92,7 @@ struct LocalMusicGroupView: View {
     @Environment(LocalMusicStore.self) private var store
     @State private var state = CollectionDetailState()
     @State private var scrollOffset: CGFloat = 0
+    private var chrome: PisaDetailChrome { .scrolling(offset: scrollOffset) }
 
     var body: some View {
         let group = store.groups(for: key.category).first { $0.key == key }
@@ -113,12 +114,13 @@ struct LocalMusicGroupView: View {
                 Spacer()
             }
             .padding(16)
+            .pisaAmbientDetailHeader(chrome: chrome)
             LocalMusicSongs(songs: group.tracks, queueTitle: key.title, source: "L",
                             state: $state, scrollOffset: $scrollOffset, onRemove: { store.remove($0) }) {
                 EmptyView()
             }
         }
-        .background { AmbientBackdrop() }
-        .pisaDetailNavigation(title: key.title, chrome: .scrolling(offset: scrollOffset), onClose: onClose)
+        .background(PisaTheme.canvas.ignoresSafeArea())
+        .pisaDetailNavigation(title: key.title, chrome: chrome, onClose: onClose, headerOwnsBackdrop: true)
     }
 }
