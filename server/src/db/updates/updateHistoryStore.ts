@@ -1,9 +1,9 @@
 import type { DbTransaction } from "../core/types";
 import type { StorageProvider } from "../../services/storage/types";
 import { invalidateAppConfigCache } from "../../services/appConfigCache";
-import { minimumAndroidVersion, resolveAndroidReleasePolicy } from "../../services/androidUpdatePolicy";
+import { minimumSupportedVersion, resolveReleaseUpdatePolicy } from "../../services/releaseUpdatePolicy";
 import { getAppDb } from "../appDb";
-import { isReleasePlatform } from "../../config/releasePlatforms";
+import { isReleasePlatform, supportsMinimumReleaseVersion } from "../../config/releasePlatforms";
 import {
   DESKTOP_UPDATE_PLATFORM,
   addFileReference,
@@ -219,9 +219,14 @@ export async function activateDesktopUpdateVersion(
   platform = "win32",
   arch = "x64",
   assetIds?: string[],
+  updatePolicy?: Pick<AppUpdate, "forceUpdate" | "minSupportedVersion">,
 ): Promise<DesktopUpdateAssetInfo[]> {
   const db = getAppDb();
   return await db.transaction(async (tx) => {
+    if (updatePolicy) {
+      const current = await readReleaseConfigForWrite(tx, "desktop");
+      resolveReleaseUpdatePolicy({ ...updatePolicy, latestVersion: version }, current.releases.desktop);
+    }
     const normalizedIds = Array.isArray(assetIds)
       ? [...new Set(assetIds.map((id) => String(id ?? "").trim()).filter(Boolean))]
       : [];
@@ -300,7 +305,7 @@ export async function findDesktopInstallerForVersion(version: string): Promise<R
 }
 
 async function readReleaseConfigForWrite(tx: DbTransaction, platform: ReleasePlatform) {
-  if (platform === "android" && tx.dialect === "mysql") {
+  if (supportsMinimumReleaseVersion(platform) && tx.dialect === "mysql") {
     await tx.queryOne("SELECT id FROM app_settings WHERE id = 1 FOR UPDATE");
   }
   return readAppConfigWithDb(tx);
@@ -330,16 +335,18 @@ export async function publishUpdate(
       )
     : initialRelease;
   const item = await db.transaction(async (tx) => {
-    const release = platform === "android"
-      ? resolveAndroidReleasePolicy(preparedRelease, (await readReleaseConfigForWrite(tx, platform)).update)
-      : preparedRelease;
+    let release = preparedRelease;
+    if (supportsMinimumReleaseVersion(platform)) {
+      const current = await readReleaseConfigForWrite(tx, platform);
+      release = resolveReleaseUpdatePolicy(preparedRelease, platform === "android" ? current.update : current.releases[platform]);
+    }
     const item: UpdateHistoryItem = {
       id: historyId,
       platform,
       version: release.latestVersion,
       updateTime: release.updateTime,
       forceUpdate: release.forceUpdate,
-      ...(platform === "android" ? { minSupportedVersion: release.minSupportedVersion } : {}),
+      ...(supportsMinimumReleaseVersion(platform) ? { minSupportedVersion: release.minSupportedVersion } : {}),
       downloadUrl: release.downloadUrl,
       officialUrl: release.officialUrl,
       updateContent: release.updateContent,
@@ -386,7 +393,7 @@ function releaseMatchesHistory(release: ReleaseInfo, item: UpdateHistoryItem): b
     release.latestVersion === item.version &&
     release.updateTime === item.updateTime &&
     release.forceUpdate === item.forceUpdate &&
-    (item.platform !== "android" || minimumAndroidVersion(release) === minimumAndroidVersion({
+    (!supportsMinimumReleaseVersion(item.platform) || minimumSupportedVersion(release) === minimumSupportedVersion({
       latestVersion: item.version,
       minSupportedVersion: item.minSupportedVersion,
       forceUpdate: item.forceUpdate,
@@ -422,8 +429,8 @@ export async function updatePublishedUpdate(
     const existing = (await readUpdateHistory(tx)).find((item) => item.id === historyId);
     if (!existing) throw new Error("发布记录不存在");
     if (existing.platform !== platform) throw new Error("发布记录平台不能修改");
-    const release = platform === "android"
-      ? resolveAndroidReleasePolicy(preparedRelease, {
+    const release = supportsMinimumReleaseVersion(platform)
+      ? resolveReleaseUpdatePolicy(preparedRelease, {
         latestVersion: existing.version,
         minSupportedVersion: existing.minSupportedVersion,
         forceUpdate: existing.forceUpdate,
@@ -457,7 +464,7 @@ export async function updatePublishedUpdate(
         normalizeHexColor(release.updateButtonColor) ?? null,
         normalizeButtonText(release.backupButtonText) ?? null,
         normalizeHexColor(release.backupButtonColor) ?? null,
-        platform === "android" ? release.minSupportedVersion ?? null : null,
+        supportsMinimumReleaseVersion(platform) ? release.minSupportedVersion ?? null : null,
         historyId,
       ],
     );
@@ -604,7 +611,7 @@ export async function insertUpdateHistory(db: DbTransaction, item: UpdateHistory
       normalizeButtonText(item.backupButtonText) ?? null,
       normalizeHexColor(item.backupButtonColor) ?? null,
       createdAt,
-      item.platform === "android" ? item.minSupportedVersion ?? null : null,
+      supportsMinimumReleaseVersion(item.platform) ? item.minSupportedVersion ?? null : null,
     ],
   );
 }
@@ -709,7 +716,7 @@ export async function readUpdateHistory(db: DbTransaction = getAppDb()): Promise
       version: row.version,
       updateTime: row.update_time,
       forceUpdate: Boolean(row.force_update),
-      ...(platform === "android" && row.min_supported_version != null
+      ...(supportsMinimumReleaseVersion(platform) && row.min_supported_version != null
         ? { minSupportedVersion: row.min_supported_version } : {}),
       downloadUrl: row.download_url,
       officialUrl: row.official_url,

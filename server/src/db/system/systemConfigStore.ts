@@ -1,9 +1,9 @@
 import { getClientRequestCachePolicy, type ClientRequestCachePolicy } from "../../config/clientRequestCachePolicy";
 import { configManager as requestCacheConfigManager } from "../../config/configManager";
-import { RELEASE_PLATFORMS, isReleasePlatform, type ReleasePlatform } from "../../config/releasePlatforms";
+import { RELEASE_PLATFORMS, isReleasePlatform, supportsMinimumReleaseVersion, type ReleasePlatform } from "../../config/releasePlatforms";
 import type { DbTransaction } from "../core/types";
 import { getCachedAppConfig, invalidateAppConfigCache } from "../../services/appConfigCache";
-import { minimumAndroidVersion, resolveAndroidReleasePolicy } from "../../services/androidUpdatePolicy";
+import { minimumSupportedVersion, resolveReleaseUpdatePolicy } from "../../services/releaseUpdatePolicy";
 import { getAppDb, isInAppDbTransaction } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
@@ -505,7 +505,7 @@ export function normalizeRelease(
     latestVersion: next.latestVersion ?? "",
     updateTime: next.updateTime ?? "",
     forceUpdate: Boolean(next.forceUpdate),
-    ...(platform === "android" && next.minSupportedVersion !== undefined
+    ...(supportsMinimumReleaseVersion(platform) && next.minSupportedVersion !== undefined
       ? { minSupportedVersion: next.minSupportedVersion } : {}),
     downloadUrl: next.downloadUrl ?? "",
     officialUrl: next.officialUrl ?? "",
@@ -885,7 +885,7 @@ export async function replaceRelease(db: DbTransaction, platform: ReleasePlatfor
       release.fileSizeText,
       boolToDb(release.available),
       Date.now(),
-      platform === "android" ? release.minSupportedVersion ?? null : null,
+      supportsMinimumReleaseVersion(platform) ? release.minSupportedVersion ?? null : null,
     ],
   );
 }
@@ -1028,7 +1028,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       latestVersion: row.latest_version,
       updateTime: row.update_time,
       forceUpdate: boolFromDb(row.force_update),
-      ...(row.platform === "android" && row.min_supported_version != null
+      ...(supportsMinimumReleaseVersion(row.platform) && row.min_supported_version != null
         ? { minSupportedVersion: row.min_supported_version } : {}),
       downloadUrl: row.download_url,
       officialUrl: row.official_url,
@@ -1039,7 +1039,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
     });
   }
   const androidRelease = releases.android;
-  const minimum = minimumAndroidVersion(androidRelease);
+  const minimum = minimumSupportedVersion(androidRelease);
   releases.android = { ...androidRelease, minSupportedVersion: minimum };
 
   return {
@@ -1079,7 +1079,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
     },
     update: currentUpdate.latestVersion === androidRelease.latestVersion
       ? { ...currentUpdate, minSupportedVersion: minimum }
-      : { ...currentUpdate, minSupportedVersion: minimumAndroidVersion(currentUpdate) },
+      : { ...currentUpdate, minSupportedVersion: minimumSupportedVersion(currentUpdate) },
     releases,
     agreement: pageByCode.get("agreement") ?? DEFAULT_APP_CONFIG.agreement,
     privacy: pageByCode.get("privacy") ?? DEFAULT_APP_CONFIG.privacy,
@@ -1132,8 +1132,11 @@ export async function saveAppConfigSectionsWithDb(
     ? { ...updatedEndpoints, msBaseUrl: currentMsBaseUrl }
     : updatedEndpoints ?? current.bootstrap.endpoints;
   const androidRelease = sections.releases?.android
-    ? normalizeRelease("android", resolveAndroidReleasePolicy(sections.releases.android, current.update), current.update)
+    ? normalizeRelease("android", resolveReleaseUpdatePolicy(sections.releases.android, current.update), current.update)
     : current.releases.android;
+  const desktopRelease = sections.releases?.desktop
+    ? normalizeRelease("desktop", resolveReleaseUpdatePolicy(sections.releases.desktop, current.releases.desktop))
+    : current.releases.desktop;
   const next: AppConfig = {
     ...current,
     availability: sections.availability ?? current.availability,
@@ -1154,7 +1157,7 @@ export async function saveAppConfigSectionsWithDb(
       : current.update,
     releases: {
       android: androidRelease,
-      desktop: normalizeRelease("desktop", sections.releases?.desktop ?? current.releases.desktop),
+      desktop: desktopRelease,
       ios: normalizeRelease("ios", sections.releases?.ios ?? current.releases.ios),
       mac: normalizeRelease("mac", sections.releases?.mac ?? current.releases.mac),
     },

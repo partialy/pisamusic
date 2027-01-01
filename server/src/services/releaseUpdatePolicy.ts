@@ -1,4 +1,4 @@
-type AndroidReleasePolicy = {
+type ReleasePolicy = {
   latestVersion: string;
   forceUpdate: boolean;
   minSupportedVersion?: string | null;
@@ -7,7 +7,7 @@ type AndroidReleasePolicy = {
 const LEGACY_ANDROID_CHECK_VERSION = "3.8.0";
 const MAX_VERSION_LENGTH = 100;
 
-export class AndroidUpdatePolicyError extends Error {}
+export class ReleaseUpdatePolicyError extends Error {}
 
 function normalizeVersion(raw: unknown): string | undefined {
   if (typeof raw !== "string" || raw.length > MAX_VERSION_LENGTH) return;
@@ -32,29 +32,29 @@ function compareVersions(left: string, right: string): number {
   return 0;
 }
 
-export function minimumAndroidVersion(release: AndroidReleasePolicy): string | null {
+export function minimumSupportedVersion(release: ReleasePolicy): string | null {
   if (release.minSupportedVersion === null) return null;
   return normalizeVersion(release.minSupportedVersion) ??
     (release.forceUpdate ? normalizeVersion(release.latestVersion) ?? null : null);
 }
 
 /** 省略字段继承已有门槛，兼容旧后台用 forceUpdate 强制升级到发布版本。 */
-export function resolveAndroidReleasePolicy<T extends AndroidReleasePolicy>(draft: T, previous: AndroidReleasePolicy): T {
+export function resolveReleaseUpdatePolicy<T extends ReleasePolicy>(draft: T, previous: ReleasePolicy): T {
   const latest = normalizeVersion(draft.latestVersion);
   let minimum: string | null;
   if (draft.minSupportedVersion === undefined) {
     if (draft.forceUpdate) {
-      if (!latest) throw new AndroidUpdatePolicyError("发布版本号格式不正确");
+      if (!latest) throw new ReleaseUpdatePolicyError("发布版本号格式不正确");
       minimum = latest;
-    } else minimum = minimumAndroidVersion(previous);
+    } else minimum = minimumSupportedVersion(previous);
   } else if (draft.minSupportedVersion === null) {
     minimum = null;
   } else {
     minimum = normalizeVersion(draft.minSupportedVersion) ?? null;
-    if (!minimum) throw new AndroidUpdatePolicyError("最低可用版本格式不正确");
+    if (!minimum) throw new ReleaseUpdatePolicyError("最低可用版本格式不正确");
   }
   if (minimum && (!latest || compareVersions(minimum, latest) > 0)) {
-    throw new AndroidUpdatePolicyError("最低可用版本不能高于发布版本");
+    throw new ReleaseUpdatePolicyError("最低可用版本不能高于发布版本");
   }
   return {
     ...draft,
@@ -63,13 +63,21 @@ export function resolveAndroidReleasePolicy<T extends AndroidReleasePolicy>(draf
   };
 }
 
-export function androidUpdateForClient<T extends AndroidReleasePolicy>(
+export function releaseUpdateForClient<T extends ReleasePolicy>(release: T, currentVersion: unknown): T {
+  return updateForVersion(release, normalizeVersion(currentVersion));
+}
+
+export function androidUpdateForClient<T extends ReleasePolicy>(
   release: T,
   currentVersion: unknown,
   legacyCheck = false,
 ): T {
-  const minimum = minimumAndroidVersion(release);
   const clientVersion = normalizeVersion(currentVersion) ?? (legacyCheck ? LEGACY_ANDROID_CHECK_VERSION : undefined);
+  return updateForVersion(release, clientVersion);
+}
+
+function updateForVersion<T extends ReleasePolicy>(release: T, clientVersion: string | undefined): T {
+  const minimum = minimumSupportedVersion(release);
   return {
     ...release,
     minSupportedVersion: minimum,

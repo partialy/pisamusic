@@ -25,7 +25,7 @@
 | `latestVersion` | `string` | 是 | 版本号（如 "2.2.0"） |
 | `updateTime` | `string` | 是 | 发布时间（如 "2026-08-27"） |
 | `forceUpdate` | `boolean` | 否 | 是否强制更新 |
-| `minSupportedVersion` | `string \| null` | 否 | Android 最低可用版本，不得高于发布版本。省略且 `forceUpdate` 为 `false` 时继承当前门槛，省略且为 `true` 时以发布版本为门槛。显式 `null` 表示取消门槛 |
+| `minSupportedVersion` | `string \| null` | 否 | Android 或 Windows 最低可用版本，不得高于发布版本。省略且 `forceUpdate` 为 `false` 时继承该平台当前门槛，省略且为 `true` 时以发布版本为门槛。显式 `null` 表示取消门槛 |
 | `downloadUrl` | `string` | 是 | 下载链接（手填直链或七牛文件服务入口 `/api/config/release-files/:id/download`） |
 | `officialUrl` | `string` | 是 | 官网链接 |
 | `updateContent` | `string` | 是 | 版本更新日志 |

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { AndroidUpdatePolicyError } from "../../services/androidUpdatePolicy";
+import { ReleaseUpdatePolicyError } from "../../services/releaseUpdatePolicy";
 import { randomUUID } from "node:crypto";
 import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { validateDesktopUpdateManifest } from "../../services/storage/desktopUpdateValidation";
@@ -10,7 +10,7 @@ import {
   normalizeHexColor,
   normalizePreviewImages,
 } from "../../db/system/systemConfigStore";
-import { RELEASE_PLATFORM_LABELS, isReleasePlatform } from "../../config/releasePlatforms";
+import { RELEASE_PLATFORM_LABELS, isReleasePlatform, supportsMinimumReleaseVersion } from "../../config/releasePlatforms";
 import {
   type DesktopUpdateAssetType,
   type ReleaseInfo,
@@ -68,7 +68,7 @@ function normalizePayload(
   const updateContent = String(b.updateContent ?? "").trim();
   const forceUpdate = Boolean(b.forceUpdate);
   const minSupportedVersion = b.minSupportedVersion;
-  if (platform === "android" && minSupportedVersion != null && typeof minSupportedVersion !== "string") return null;
+  if (supportsMinimumReleaseVersion(platform) && minSupportedVersion != null && typeof minSupportedVersion !== "string") return null;
   const platformLabel = String(b.platformLabel ?? RELEASE_PLATFORM_LABELS[platform]).trim();
   const fileSizeText = String(b.fileSizeText ?? "").trim();
   const available = Boolean(b.available) && Boolean(downloadUrl);
@@ -93,7 +93,7 @@ function normalizePayload(
       latestVersion,
       updateTime,
       forceUpdate,
-      ...(platform === "android" && (typeof minSupportedVersion === "string" || minSupportedVersion === null)
+      ...(supportsMinimumReleaseVersion(platform) && (typeof minSupportedVersion === "string" || minSupportedVersion === null)
         ? { minSupportedVersion } : {}),
       downloadUrl,
       officialUrl,
@@ -252,7 +252,13 @@ function normalizeDesktopUpdateCompletePayload(
 function normalizeDesktopUpdateActivatePayload(
   body: unknown,
 ):
-  | { ok: true; value: { version: string; platform: "win32"; arch: "x64"; assetIds?: string[] } }
+  | { ok: true; value: {
+      version: string;
+      platform: "win32";
+      arch: "x64";
+      assetIds?: string[];
+      updatePolicy?: { forceUpdate: boolean; minSupportedVersion?: string | null };
+    } }
   | { ok: false; msg: string } {
   if (!isRecord(body)) return { ok: false, msg: "请求体必须是对象" };
   const version = String(body.version ?? "").trim();
@@ -260,6 +266,13 @@ function normalizeDesktopUpdateActivatePayload(
   const assetIds = Array.isArray(body.assetIds)
     ? body.assetIds.map((item) => String(item ?? "").trim()).filter(Boolean)
     : undefined;
+  let updatePolicy: { forceUpdate: boolean; minSupportedVersion?: string | null } | undefined;
+  if (body.updatePolicy !== undefined) {
+    if (!isRecord(body.updatePolicy)) return { ok: false, msg: "更新策略必须是对象" };
+    const minimum = body.updatePolicy.minSupportedVersion;
+    if (minimum != null && typeof minimum !== "string") return { ok: false, msg: "最低可用版本必须是版本号或空值" };
+    updatePolicy = { forceUpdate: Boolean(body.updatePolicy.forceUpdate), minSupportedVersion: minimum };
+  }
   return {
     ok: true,
     value: {
@@ -267,6 +280,7 @@ function normalizeDesktopUpdateActivatePayload(
       platform: "win32",
       arch: "x64",
       assetIds: assetIds && assetIds.length > 0 ? assetIds : undefined,
+      updatePolicy,
     },
   };
 }
@@ -449,11 +463,13 @@ adminUpdatesRouter.post("/desktop-updates/activate", async (req, res) => {
       payload.value.platform,
       payload.value.arch,
       payload.value.assetIds,
+      payload.value.updatePolicy,
     );
     return res.json(ok({ assets }, "PC 自动更新版本已启用"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "启用 PC 自动更新版本失败";
-    return res.status(500).json(fail(message, 500));
+    const status = e instanceof ReleaseUpdatePolicyError ? 400 : 500;
+    return res.status(status).json(fail(message, status));
   }
 });
 
@@ -462,13 +478,13 @@ adminUpdatesRouter.post("/publish-update", async (req, res) => {
     const payload = normalizePayload(req.body);
     if (!payload) return res.status(400).json(fail("发布信息不完整", 400));
     const history = await publishUpdate(payload.release, randomUUID(), payload.platform, payload.releaseFileId);
-    const update = payload.platform === "android"
+    const update = supportsMinimumReleaseVersion(payload.platform)
       ? { ...payload.release, minSupportedVersion: history.minSupportedVersion, forceUpdate: history.forceUpdate }
       : payload.release;
     return res.json(ok({ id: history.id, update, platform: payload.platform }, "发布成功"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "发布更新失败";
-    const status = e instanceof AndroidUpdatePolicyError ? 400 : 500;
+    const status = e instanceof ReleaseUpdatePolicyError ? 400 : 500;
     return res.status(status).json(fail(message, status));
   }
 });
@@ -485,14 +501,14 @@ adminUpdatesRouter.put("/update-history/:id", async (req, res) => {
       payload.platform,
       payload.releaseFileId,
     );
-    const update = payload.platform === "android"
+    const update = supportsMinimumReleaseVersion(payload.platform)
       ? { ...payload.release, minSupportedVersion: history.minSupportedVersion, forceUpdate: history.forceUpdate }
       : payload.release;
     return res.json(ok({ id: history.id, update, platform: payload.platform, history }, "发布记录已保存"));
   } catch (e) {
     const message = e instanceof Error ? e.message : "保存发布记录失败";
     const status = message === "发布记录不存在" ? 404
-      : e instanceof AndroidUpdatePolicyError || message === "发布记录平台不能修改" ? 400 : 500;
+      : e instanceof ReleaseUpdatePolicyError || message === "发布记录平台不能修改" ? 400 : 500;
     return res.status(status).json(fail(message, status));
   }
 });

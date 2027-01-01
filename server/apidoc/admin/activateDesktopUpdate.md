@@ -19,6 +19,7 @@
 | `platform` | `string` | 否 | `win32`（默认） |
 | `arch` | `string` | 否 | `x64`（默认） |
 | `assetIds` | `string[]` | 否 | 精确指定待激活的 `file_records` ID 列表，传参时将精准绑定并同步修正版本号 |
+| `updatePolicy` | `object` | 否 | 传入时在切换更新源之前校验发布门槛。`minSupportedVersion` 省略表示继承，`null` 表示取消限制，版本号不得高于目标版本。兼容用 `forceUpdate: true` 指定强制更新到目标版本 |
 
 ### 请求示例
 

@@ -7,7 +7,7 @@
 - 标签保留工作状态和草稿，关闭或刷新检查未保存改动。危险操作保留预检、二次确认和逐项结果。原始记录使用真实行主键及只读抽屉，字段策略见[原始记录接口](../apidoc/admin/rawRecords.md)。
 - 运行 `test:faq-v2`、`test:h5-authorization` 或 `test:raw-records:browser` 验收相关改动。后者使用 Chromium 和模拟请求，见[浏览器验收说明](tests/rawRecordSmoke/README.md)。
 - 发布向导支持 Android、Windows、iOS 与 Mac。iOS 支持 IPA 或下载链接，Mac 支持 DMG、PKG、ZIP 或下载链接。Windows 自动更新资产继续独立管理。
-- Android 发布向导可以继承、指定或取消最低可用版本，发布确认及历史列表展示强更门槛。字段见[发布新版本](../apidoc/admin/publishUpdate.md)。
+- Android 和 Windows 发布向导可以继承、指定或取消各自的最低可用版本。确认及历史列表展示门槛，Windows 启用更新源前校验门槛。字段见[发布新版本](../apidoc/admin/publishUpdate.md)。
 
 ## 按任务阅读
 

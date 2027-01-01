@@ -7,6 +7,7 @@ import {
   type ReleasePlatform,
 } from "../db/system/systemConfigStore";
 import { RELEASE_PLATFORM_LABELS, isReleasePlatform } from "../config/releasePlatforms";
+import { minimumSupportedVersion, releaseUpdateForClient } from "./releaseUpdatePolicy";
 import { decorateReleaseForBackupCheck } from "./storage/updateDownloadProxyService";
 import {
   findLatestUpdateHistoryByPlatform,
@@ -37,6 +38,7 @@ export type PublicReleaseHistoryItem = {
   updateTime: string;
   createdAt: number;
   forceUpdate: boolean;
+  minSupportedVersion?: string | null;
   downloadUrl: string;
   officialUrl: string;
   updateContent: string;
@@ -56,10 +58,11 @@ export class ReleaseNotFoundError extends Error {}
 export async function getPublicReleases(
   releases: ReleaseConfig,
   toAbsoluteUrl: (url: string) => string,
+  desktopVersion?: unknown,
 ): Promise<ReleaseConfig> {
   const [android, desktop, ios, mac] = await Promise.all([
     decorateReleaseForBackupCheck(releases.android, toAbsoluteUrl),
-    decorateReleaseForBackupCheck(releases.desktop, toAbsoluteUrl),
+    decorateReleaseForBackupCheck(releaseUpdateForClient(releases.desktop, desktopVersion), toAbsoluteUrl),
     decorateReleaseForBackupCheck(releases.ios, toAbsoluteUrl),
     decorateReleaseForBackupCheck(releases.mac, toAbsoluteUrl),
   ]);
@@ -130,6 +133,11 @@ function toPublicReleaseItem(
     updateTime: item.updateTime,
     createdAt: item.createdAt,
     forceUpdate: item.forceUpdate,
+    ...(item.platform === "desktop" ? { minSupportedVersion: minimumSupportedVersion({
+      latestVersion: item.version,
+      minSupportedVersion: item.minSupportedVersion,
+      forceUpdate: item.forceUpdate,
+    }) } : {}),
     downloadUrl: resolvedDownloadUrl,
     officialUrl: item.officialUrl,
     updateContent: item.updateContent,
@@ -150,6 +158,20 @@ function toPublicReleaseItem(
         }
       : null,
   };
+}
+
+function desktopDetailForClient(
+  item: PublicReleaseHistoryItem,
+  currentRelease: ReleaseInfo,
+  desktopVersion: unknown,
+): PublicReleaseHistoryItem {
+  if (item.platform !== "desktop") return item;
+  const useCurrentPolicy = normalizeReleaseVersionKey(currentRelease.latestVersion) === normalizeReleaseVersionKey(item.version);
+  const policy = useCurrentPolicy
+    ? currentRelease
+    : { latestVersion: item.version, minSupportedVersion: item.minSupportedVersion, forceUpdate: item.forceUpdate };
+  const evaluated = releaseUpdateForClient(policy, desktopVersion);
+  return { ...item, minSupportedVersion: evaluated.minSupportedVersion, forceUpdate: evaluated.forceUpdate };
 }
 
 function matchesCurrentRelease(
@@ -223,7 +245,7 @@ export async function getPublicReleaseDetail(
           updateContent: currentRelease.updateContent || latestHistory.updateContent,
         }
       : latestHistory;
-    return toPublicReleaseItem(merged, currentRelease, true, toAbsoluteUrl);
+    return desktopDetailForClient(toPublicReleaseItem(merged, currentRelease, true, toAbsoluteUrl), currentRelease, query.currentVersion);
   }
 
   const matched = await findUpdateHistoryByVersion(platform, rawVersion);
@@ -232,7 +254,7 @@ export async function getPublicReleaseDetail(
   }
   const latestIds = await readLatestHistoryIdsByPlatform();
   const isCurrent = matchesCurrentRelease(matched, currentRelease, latestIds[platform]);
-  return toPublicReleaseItem(matched, currentRelease, isCurrent, toAbsoluteUrl);
+  return desktopDetailForClient(toPublicReleaseItem(matched, currentRelease, isCurrent, toAbsoluteUrl), currentRelease, query.currentVersion);
 }
 
 export async function getAdminUpdateHistoryPage(

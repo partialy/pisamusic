@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       "electron/system/serviceDiscovery/**/*.test.ts",
       "electron/updater/updaterConfig.test.ts",
+      "electron/updater/updaterService.test.ts",
     ],
     environment: "node",
   },

@@ -11,7 +11,7 @@ import {
   shouldBlock,
 } from "../db/configStore";
 import { readPublicDynamicConfig } from "../services/dynamicConfigService";
-import { androidUpdateForClient } from "../services/androidUpdatePolicy";
+import { androidUpdateForClient } from "../services/releaseUpdatePolicy";
 import { tokenFromRequest, verifyUserToken } from "../middleware/requireUserJwt";
 import { resolveUserPermissions } from "../db/userPermissionStore";
 import { applyUserPermissionsToBootstrap, getPublicUserPermissionsPayload } from "../services/userPermissionService";
@@ -285,7 +285,7 @@ configRouter.get("/releases", async (req, res) => {
       res.json(fail(state.reason, -233));
       return;
     }
-    res.json(ok(await getPublicReleases(cfg.releases, (url) => toAbsoluteUrl(url, req))));
+    res.json(ok(await getPublicReleases(cfg.releases, (url) => toAbsoluteUrl(url, req), req.query.currentVersion)));
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取配置失败";
     res.status(500).json(fail(message, 500));
@@ -656,6 +656,7 @@ configRouter.get("/releases/history", async (req, res) => {
 });
 
 configRouter.get("/releases/detail", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   try {
     const { state } = (await blockedResponse());
     if (state.blocked) {

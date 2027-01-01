@@ -41,6 +41,7 @@ import {
   SINGLE_RELEASE_PACKAGE_EXTENSIONS,
   formatReleaseFileSize,
   getMissingDesktopSlotLabels,
+  supportsMinimumReleaseVersion,
   type DesktopStagedFiles,
 } from "../../utils/releaseFormHelpers";
 import { DEFAULT_UPDATE_APP_NAME } from "../../utils/updatePayload";
@@ -52,7 +53,7 @@ const DEFAULT_ICON_PREVIEW = "/pisamusic_icon_1024.png";
 
 type Props = {
   draft: UpdateFormDraft;
-  currentAndroidMinimumVersion: string | null;
+  currentMinimumVersion: string | null;
   pendingIcon?: PendingUpdateIcon | null;
   previewItems: UpdatePreviewItem[];
   onSelectIcon: (file: File) => void;
@@ -82,7 +83,7 @@ type Props = {
 
 export default function UpdateModal({
   draft,
-  currentAndroidMinimumVersion,
+  currentMinimumVersion,
   pendingIcon,
   previewItems,
   onSelectIcon,
@@ -135,9 +136,9 @@ export default function UpdateModal({
   }, [step]);
 
   const isDesktop = draft.platform === "desktop";
-  const isAndroid = draft.platform === "android";
-  const androidMinimum = draft.minSupportedVersion === undefined ? currentAndroidMinimumVersion : draft.minSupportedVersion;
-  const androidMode = draft.minSupportedVersion === undefined ? "inherit" : draft.minSupportedVersion === null ? "none" : "minimum";
+  const supportsMinimum = supportsMinimumReleaseVersion(draft.platform);
+  const minimumVersion = draft.minSupportedVersion === undefined ? currentMinimumVersion : draft.minSupportedVersion;
+  const minimumMode = draft.minSupportedVersion === undefined ? "inherit" : draft.minSupportedVersion === null ? "none" : "minimum";
   const packageExtensions = draft.platform === "desktop" ? [] : SINGLE_RELEASE_PACKAGE_EXTENSIONS[draft.platform];
   const acceptTypes = isDesktop ? ".exe,.yml,.yaml,.blockmap" : packageExtensions.join(",");
   const missingDesktopSlots = isDesktop
@@ -272,11 +273,11 @@ export default function UpdateModal({
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {isAndroid ? (
+                  {supportsMinimum ? (
                     <Form.Item label="最低可用版本" className="!mb-0"
                       extra="低于该版本的用户必须更新，已达到该版本的用户可跳过更新。">
                       <Radio.Group
-                        value={androidMode}
+                        value={minimumMode}
                         onChange={(event) => {
                           const value = event.target.value;
                           onChange({ ...draft, minSupportedVersion: value === "inherit" ? undefined : value === "none" ? null : "" });
@@ -284,13 +285,13 @@ export default function UpdateModal({
                       >
                         {isNew && (
                           <Radio value="inherit">
-                            继承当前门槛{currentAndroidMinimumVersion ? `（${currentAndroidMinimumVersion}）` : "（当前不限）"}
+                            继承当前门槛{currentMinimumVersion ? `（${currentMinimumVersion}）` : "（当前不限）"}
                           </Radio>
                         )}
                         <Radio value="minimum">指定版本</Radio>
                         <Radio value="none">不限制</Radio>
                       </Radio.Group>
-                      {androidMode === "minimum" && (
+                      {minimumMode === "minimum" && (
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <Input
                             aria-label="最低可用版本"
@@ -582,9 +583,9 @@ export default function UpdateModal({
               { key: "platform", label: "平台", children: draft.platformLabel },
               { key: "version", label: "版本号", children: <Text strong className="font-mono">{draft.version}</Text> },
               { key: "time", label: "发布时间", children: <Text className="font-mono">{draft.updateTime}</Text> },
-              isAndroid
-                ? { key: "mode", label: "最低可用版本", children: androidMinimum
-                    ? <Tag color="orange">低于 {androidMinimum} 强制更新</Tag> : <Tag color="success">不限制</Tag> }
+              supportsMinimum
+                ? { key: "mode", label: "最低可用版本", children: minimumVersion
+                    ? <Tag color="orange">低于 {minimumVersion} 强制更新</Tag> : <Tag color="success">不限制</Tag> }
                 : { key: "mode", label: "更新模式", children: draft.forceUpdate
                     ? <Tag color="error">强制更新</Tag> : <Tag color="success">普通更新</Tag> },
               { key: "available", label: "开放下载", children: draft.available ? "是" : "否" },

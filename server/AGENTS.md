@@ -21,7 +21,7 @@
 
 - MySQL 连接池的预处理语句缓存上限见 [数据库运行规范](agents/RUNTIME.md)。
 - 数据库升级与版本校验 V2：沿用现有版本账本，FAST/FULL、CLI 和 Admin 检查入口见 [Schema V2](apidoc/databaseMigration/schema.md)。
-- Android 版本发布默认继承最低可用版本，启动与手动检查按当前版本返回强更结果。旧入口兼容规则见[检查更新](apidoc/config/checkUpdate.md)。
+- Android 和 Windows 版本发布默认继承最低可用版本，按客户端版本返回强更结果。见 [Android 检查更新](apidoc/config/checkUpdate.md)及 [Windows 发布详情](apidoc/config/getReleaseDetail.md)。
 
 - 功能分离部署 V1：主机/从机内网 HTTP 注册与取链调度，参见 [节点管理](apidoc/admin/nodes.md)。
 

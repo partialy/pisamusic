@@ -8,7 +8,7 @@ import express from "express";
 type Update = { latestVersion: string; forceUpdate: boolean; minSupportedVersion: string | null };
 type Publication = { id: string; update: Update };
 
-test("Android 3.9.1 默认继承 3.9.0 门槛，旧版强更，达标版本可跳过", async (t) => {
+test("Android 和 Windows 的最低可用版本按平台独立生效", async (t) => {
   const dir = mkdtempSync(path.resolve("android-update-test-"));
   const dbPath = path.join(dir, "fixture.db");
   process.env.DB_TYPE = "SQLITE";
@@ -25,7 +25,7 @@ test("Android 3.9.1 默认继承 3.9.0 门槛，旧版强更，达标版本可�
   app.use("/api/config", (req, res, next) => {
     // 这里从已完成协议处理的路由边界开始验证升级业务。
     if (req.path.startsWith("/v2/")) res.locals.encVersion = 2;
-    else if (req.path === "/startup") res.locals.encVersion = 1;
+    else if (req.path === "/startup" || req.path === "/desktop-startup") res.locals.encVersion = 1;
     next();
   }, configRouter);
   const server = app.listen(0, "127.0.0.1");
@@ -123,4 +123,61 @@ test("Android 3.9.1 默认继承 3.9.0 门槛，旧版强更，达标版本可�
   assert.equal((await request<Update>("/api/config/check-update")).forceUpdate, false);
   const after = (await readAppConfig()).releases;
   assert.deepEqual([after.desktop, after.ios, after.mac], [desktop, ios, mac]);
+
+  await t.test("Windows 3.9.1 继承 3.9.0，低于门槛强更，已达门槛可跳过", async () => {
+    const windowsRelease = {
+      ...release,
+      platform: "desktop",
+      downloadUrl: "https://example.test/windows.exe",
+    };
+    await request<Publication>(publishPath, {
+      body: { ...windowsRelease, latestVersion: "3.9.0", forceUpdate: true },
+    });
+    const published = await request<Publication>(publishPath, { body: windowsRelease });
+    assertPatch(published.update, false);
+
+    for (const [version, force] of [["3.8.0", true], ["3.9.0", false], ["3.9.1", false]] as const) {
+      const list = await request<{ desktop: Update }>("/api/config/releases?currentVersion=" + version);
+      assertPatch(list.desktop, force);
+      const device = {
+        clientId: "windows-release-test",
+        deviceName: "测试电脑",
+        hostname: "release-test",
+        osName: "Windows",
+        osVersion: "11",
+        platform: "win32",
+        arch: "x64",
+        appVersion: version,
+      };
+      for (const endpoint of ["/api/config/v2/desktop-startup", "/api/config/desktop-startup"]) {
+        const startup = await request<{ update: Update }>(endpoint, { body: { device } });
+        assertPatch(startup.update, force);
+      }
+    }
+
+    const legacyList = await request<{ desktop: Update }>("/api/config/releases");
+    assertPatch(legacyList.desktop, false);
+    assert.equal((await queryUpdateHistoryPage({ platform: "desktop", offset: 0, limit: 15 }))
+      .items.find((item) => item.id === published.id)?.minSupportedVersion, "3.9.0");
+
+    await request<Publication>(publishPath, {
+      body: { ...windowsRelease, latestVersion: "3.9.2", minSupportedVersion: "3.9.2" },
+    });
+    const { activateDesktopUpdateVersion } = await import("../db/configStore.js");
+    await assert.rejects(
+      activateDesktopUpdateVersion("3.9.1", "win32", "x64", [], { forceUpdate: false }),
+      /最低可用版本不能高于发布版本/,
+    );
+    const detail = "/api/config/releases/detail?platform=pc";
+    for (const [version, force] of [["3.8.0", true], ["3.9.0", false]] as const) {
+      const historyUpdate = await request<Omit<Update, "latestVersion"> & { version: string }>(
+        detail + "&version=3.9.1&currentVersion=" + version,
+      );
+      assertPatch({ ...historyUpdate, latestVersion: historyUpdate.version }, force);
+    }
+    const latest = await request<{ version: string; forceUpdate: boolean }>(detail + "&version=latest&currentVersion=3.9.0");
+    assert.deepEqual([latest.version, latest.forceUpdate], ["3.9.2", true]);
+    const final = (await readAppConfig()).releases;
+    assert.deepEqual([final.android, final.ios, final.mac], [after.android, after.ios, after.mac]);
+  });
 });

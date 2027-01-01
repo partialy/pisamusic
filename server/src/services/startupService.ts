@@ -11,7 +11,7 @@ import { verifyAccountSession } from "../middleware/requireUserJwt";
 import { touchUserLastLoginAt } from "../db/userStore";
 import { listUnreadFeedbackReplies, type UnreadFeedbackReplies } from "../db/feedbackStore";
 import { readPublicAnnouncements } from "./announcementService";
-import { androidUpdateForClient } from "./androidUpdatePolicy";
+import { androidUpdateForClient, releaseUpdateForClient } from "./releaseUpdatePolicy";
 import {
   reportAndroidDevice,
   associateReportedDevice,
@@ -367,8 +367,9 @@ export async function executeDesktopStartupLegacyUpdateOnly(
   if (blockState.blocked) {
     throw new StartupServiceBlockedError(blockState.reason);
   }
+  const currentVersion = asObject(asObject(input.rawBody).device).appVersion;
   const [update, decoratedDesktopUpdater] = await Promise.all([
-    decorateReleaseForBackupCheck(cfg.releases.desktop, input.absolutizeUrl),
+    decorateReleaseForBackupCheck(releaseUpdateForClient(cfg.releases.desktop, currentVersion), input.absolutizeUrl),
     decorateDesktopUpdaterConfigWithBackupProxy(
       cfg.bootstrap.updater?.desktop,
       input.absolutizeUrl,
@@ -459,7 +460,7 @@ export async function executeDesktopStartup(
     readPublicSidebarMenu(input.absolutizeUrl, schemaVersion),
   ]);
 
-  const desktopRelease = common.cfg.releases.desktop;
+  const desktopRelease = releaseUpdateForClient(common.cfg.releases.desktop, asObject(body.device).appVersion);
   const [update, decoratedDesktopUpdater] = await Promise.all([
     decorateReleaseForBackupCheck(desktopRelease, input.absolutizeUrl),
     decorateDesktopUpdaterConfigWithBackupProxy(

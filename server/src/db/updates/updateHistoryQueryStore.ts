@@ -1,6 +1,6 @@
 import type { DbTransaction } from "../core/types";
 import { getAppDb } from "../appDb";
-import { RELEASE_PLATFORMS, isReleasePlatform } from "../../config/releasePlatforms";
+import { RELEASE_PLATFORMS, isReleasePlatform, supportsMinimumReleaseVersion } from "../../config/releasePlatforms";
 import {
   mapFileRecord,
   releaseFileFromRecord,
@@ -108,7 +108,7 @@ function mapJoinedRow(row: UpdateHistoryJoinedRow): UpdateHistoryQueryItem {
     version: row.version,
     updateTime: row.update_time,
     forceUpdate: Boolean(row.force_update),
-    ...(platform === "android" && row.min_supported_version != null
+    ...(supportsMinimumReleaseVersion(platform) && row.min_supported_version != null
       ? { minSupportedVersion: row.min_supported_version } : {}),
     downloadUrl: row.download_url,
     officialUrl: row.official_url,

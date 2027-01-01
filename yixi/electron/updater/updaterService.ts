@@ -9,7 +9,7 @@ import {
   refreshBootstrap,
   requestSystem,
 } from "../system/systemClient";
-import type { BootstrapConfig } from "../system/types";
+import type { BootstrapConfig, DesktopReleaseInfo } from "../system/types";
 import { logger } from "../utils/logger";
 import {
   resolveBackupUpdaterFeedCandidates,
@@ -17,25 +17,6 @@ import {
 } from "./updaterConfig";
 
 const { autoUpdater } = updaterPkg;
-
-type DesktopReleaseInfo = {
-  latestVersion: string;
-  forceUpdate: boolean;
-  updateContent: string;
-  updateTime?: string;
-  downloadUrl?: string;
-  officialUrl?: string;
-  appName?: string;
-  appIconUrl?: string;
-  previewImages?: string[] | null;
-  skipButtonText?: string;
-  skipButtonColor?: string;
-  updateButtonText?: string;
-  updateButtonColor?: string;
-  backupButtonText?: string;
-  backupButtonColor?: string;
-  backupDownloadAvailable?: boolean;
-};
 
 type UpdateHistoryEntry = {
   platform?: string;
@@ -216,9 +197,10 @@ async function getDesktopReleaseInfo(forceRefresh = false): Promise<DesktopRelea
     if (cachedRelease) return cachedRelease;
   }
   try {
-    const response = await requestSystem<Record<string, DesktopReleaseInfo>>("/api/config/releases", {
-      encrypted: false,
-    });
+    const response = await requestSystem<Record<string, DesktopReleaseInfo>>(
+      `/api/config/releases?currentVersion=${encodeURIComponent(app.getVersion())}`,
+      { encrypted: false },
+    );
     if (!response.success || !response.data?.desktop) return null;
     return response.data.desktop;
   } catch {
@@ -246,8 +228,9 @@ async function getDesktopHistoryReleaseByVersion(version: string): Promise<Updat
   const target = String(version ?? "").trim();
   if (!target) return null;
   try {
+    const query = new URLSearchParams({ platform: "pc", version: target, currentVersion: app.getVersion() });
     const response = await requestSystem<UpdateHistoryEntry>(
-      `/api/config/releases/detail?platform=pc&version=${encodeURIComponent(target)}`,
+      `/api/config/releases/detail?${query}`,
       { encrypted: false },
     );
     if (!response.success || !response.data) return null;
@@ -278,6 +261,8 @@ async function resolveDesktopReleaseMetadata(
   const release = await getDesktopReleaseInfo(forceRefresh);
   const targetVer = normalizeVersionKey(info.version);
   const releaseVer = normalizeVersionKey(release?.latestVersion);
+  // 新策略按 feed 目标版本判定，缺少目标记录时只兼容旧服务端的全局强更标记。
+  const legacyForceUpdate = release?.minSupportedVersion === undefined && Boolean(release?.forceUpdate);
   const normalizeImages = (list?: string[] | null) =>
     Array.isArray(list) ? list.map((item) => String(item ?? "").trim()).filter(Boolean) : [];
   const trimOpt = (value?: string | null) => {
@@ -310,7 +295,7 @@ async function resolveDesktopReleaseMetadata(
         matchedHistory.updateContent?.trim() ||
         release?.updateContent?.trim() ||
         extractRawReleaseNotes(info.releaseNotes),
-      forceUpdate: Boolean(matchedHistory.forceUpdate ?? release?.forceUpdate),
+      forceUpdate: matchedHistory.forceUpdate ?? legacyForceUpdate,
       releaseDate: matchedHistory.updateTime?.trim() || info.releaseDate,
       appName: trimOpt(matchedHistory.appName) || trimOpt(release?.appName),
       appIconUrl: trimOpt(matchedHistory.appIconUrl) || trimOpt(release?.appIconUrl),
@@ -327,7 +312,7 @@ async function resolveDesktopReleaseMetadata(
 
   return {
     releaseNotes: release?.updateContent?.trim() || extractRawReleaseNotes(info.releaseNotes),
-    forceUpdate: Boolean(release?.forceUpdate),
+    forceUpdate: legacyForceUpdate,
     releaseDate: release?.updateTime?.trim() || info.releaseDate,
     appName: trimOpt(release?.appName),
     appIconUrl: trimOpt(release?.appIconUrl),
