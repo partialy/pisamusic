@@ -509,7 +509,8 @@ struct NowPlayingView: View {
                 showToast("\(t.title) · \(t.album)")
             }
         case .toggleTranslation:
-            showTranslation.toggle()
+            showTranslation = !showTranslation || showRomanization
+            showRomanization = false
         case .lyricSettings:
             activeSheet = .lyricSettings
         case .flowBackground:

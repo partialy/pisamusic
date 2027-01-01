@@ -55,9 +55,9 @@
 - 迷你播放器的布局、按钮及形变落点共用 `MiniPlayerLayout` 和 `MiniPlayerControl`。iPhone、iPhone 布局预览与窄分屏使用紧凑条（60pt 目标高度、34pt 封面、44pt 按钮热区）。iPad 宽窗口由 `TabletMiniPlayerDock` 挂在原生 Tab 内容列底部，按该列可用宽度居中（最大 640pt），随系统侧栏展开和收起自动避让；胶囊可用宽度达到 560pt 时展示平板布局，左侧依次为收藏、上一首、播放/暂停、下一首、模式切换，中间为封面及两行歌曲信息，右侧为更多与播放队列。更多复用 `PlayerMoreMenu`，需使用播放页面板的操作在展开后执行；队列从按钮锚点弹出，共用「队列 / 历史」组件和状态。
 - iPhone 形变覆盖层将迷你播放器量测转换为自己的本地坐标，收起使用临界阻尼并逐步消除靠近迷你条时的额外底边位移，到达落点即交接给迷你播放器。两类转场共用 `PlayerDismissGestureModifier`，固定窗口覆盖层按触摸起点处理下拉，顶部把手、封面、封面四周及按钮旁的留白都可以起拖。歌词与队列在各自滚动视口内接收纵向手势，拖动滑条或横滑切歌时由当前控件接管。系统取消下拉手势后交由弹簧收尾。
 - 播放器横滑切歌按播放状态的切歌版本接收新标题，竖屏画廊退出时先收回侧封，再切换中央封面或歌词页。
-- 竖屏歌词、音译／译文开关和播控使用独立布局区。歌词视口在播控上方结束，顶部与底部分别按 24pt 和 28pt 羽化，短视口按比例缩小羽化。歌词纵向浏览、顶部下拉收起和播控各自处理触控。无操作五秒后播控滑出并释放视口空间，点歌词区恢复播控。纯歌词时保留滚动，点按只恢复播控。横屏分栏保留播控。
-- 歌词按当前曲目隔离滚动状态，自动跟随视口中线。点歌词行可跳播，结束滚动三秒后回到播放位置。音译与译文按钮各占 44pt 热区，切换副行后保持正在跟随或浏览的行。进度和音量条按下只做视觉反馈，水平方向拖动才调整数值，取消进度拖动丢弃预览值。
-- `PlayerLyricEffectText` 走原生 `TextRenderer`，按 `LyricLine.words` 提供的时间段渲染逐字高亮，并按已知人声结束时间显示长间奏。在线及预览歌词共用同一时间轴，普通行歌词按原始行时间定位。「更多 → 歌词设置」提供八种样式和独立的无声预览，可调整字号、对齐、非当前行透明度、模糊、长词强调和渲染帧率上限，遵循系统减少动态效果设置。
+- 横竖屏歌词由 `AppleLyricsListView` 托管原生歌词画布，独立处理纵向浏览和播放器下拉手势。右下角的音译／译文线框药丸按 Android 互斥切换，单副行使用圆形按钮。竖屏无操作五秒后播控滑出，点歌词恢复控件；横屏持续显示播控。
+- `PlayerLyricCanvasLayout` 对照 Android `KaraokeLyricLayoutEngine`，按高亮字号确定折行断点，普通行与当前行共享折行，逐字逻辑以字素分割对齐音源时间戳。默认歌词根据行级软边扫光时间表计算高亮，700ms 二次缓出上浮，1s 长字素放大，1.2s 起增加辉光。副歌词默认使用整行透明度，其他特效分别按主行加权进度绘制。超过五秒的间奏使用 Android 的渐入、渐出和呼吸曲线。满足片尾时间窗时，`PlayerLyricOutro` 用当前排版采样歌名粒子，随播放时间从左往右消散。
+- `PlayerLyricMotion` 移植 Android `LyricV2ScrollController` 的 700ms FastOutSlowIn 领跑曲线、连续切句速度继承、240Hz 耦合弹簧链及强调度弹簧。画布内手指跟随、惯性、边界回弹、三秒回跟和点按跳播按像素坐标计算。进度和音量条按下只做视觉反馈，水平拖动才调整数值。
 - `Features/Player/Components/PlayerTransportIcons.swift` 统一迷你播放器、全屏播控、横屏布局和果冻转场的播放暂停图标，按 PM 矢量顶点连续弹簧插值，跟随播放状态可反向接续；上一首 / 下一首使用 Android 播放主题专用 `ic_apple_prev_24` / `ic_apple_next_24` 实心双三角 SVG。复用原有按压缩放、禁用态及长按倍速入口。
 - 正常启动使用原生播放引擎，账号收藏及自建歌单的真实曲目可取链播放；首页和搜索仍使用 `MockMusicCatalog` 模拟目录，预览使用共享队列状态机提供模拟播放。搜索页由 `SearchViewModel` 管理查询和分类，`SearchHistoryStore` 管理窗口级历史，支持热搜、联想、固定单行搜索头、单曲 / 歌单 / 歌手分类、模拟音源切换及结果歌曲收藏。`Core/Models/MusicSearchSource.swift` 定义音源与歌手分类能力，目录协议接收音源参数，当前所有选项共享本地模拟曲库，仅用于展示与交互。我的页面展示真实登录账号资料与模拟曲库快照。播放器由原生音频引擎发布实际状态及进度。
 - `Shared/TrackPlaybackArtwork.swift` 统一普通、紧凑歌曲行及播放队列的当前曲目封面蒙层、三线频谱和歌名／歌手高亮，播放时仅当前曲目驱动 700ms 错相动画，暂停或减少动态效果时静止。通过 `MusicCatalogRepository` 与 `PlaybackService` 约束数据读取和播放命令，业务组件不直接依赖模拟数据实现。后续按需替换成真实服务，将 URLSession 请求、DTO、鉴权、缓存和持久化归入 Core 或业务数据层。Server 接口以[接口文档](../server/apidoc/index.md)为准；账号、播放、下载等跨端业务阅读[跨模块契约](../agents/CROSS_MODULE.md)对应章节。
@@ -76,7 +76,7 @@
 - `NativePlaybackService` 联合 `PlaybackQueueState` 与 `AVPlayerAudioEngine`，处理取消旧取链、账号代际切换、播放/暂停、切歌、进度、队列恢复、实际时长、倍速、音量、睡眠定时、系统音频中断和后台控制。播放器 UI 读取统一 `PlaybackStore` 快照；实际播放历史按账号环境隔离。独立升降调、听歌统计上报及真实本地文件映射尚待接入。
 - `Core/Lyrics/LyricRepository.swift` 复用加密启动配置及音乐网关签名，按音源能力获取 KG/KL 的 KRC/LRC、WY 的 YRC/LRC 及各自副歌词、QQ QRC/LRC 结构化响应、其他已启用微服务歌词、云盘受管歌词文本。解析在后台任务完成，`LyricParser` 统一秒级绝对时间、LRC 偏移/多时间戳、KRC 内嵌语言、QQ XML、50ms 精确及 800ms 近邻副行匹配；只缓存当前能力允许的公开歌词文档（16 条/30 分钟），云盘临时地址及歌词不写公共缓存、队列历史或账号数据。
 - 原生播放每次选择曲目或自然重复建立独立 UUID Session，暂停、跳播、倍速及音质重载保留 Session，账号切换立即取消旧取链及歌词任务。AVPlayer 每 200ms 校准实际播放位置，使用单调系统时钟限幅 320ms 外推，缓冲和暂停时停止外推。高频时钟样本独立于可观察 UI 快照，歌词视口仅在当前行或间奏变化时更新跟随，高帧率动画限于活跃行，副歌词和间奏独立限帧。锁屏、控制中心和后台通过原生 AVAudioSession / MPRemoteCommandCenter 共用播放状态；当前 Session UUID 可供后续听歌片段上报使用。
-- 八种歌词样式复用 `PlayerLyricEffectText`。Android 默认色板、逐字开关、字体、透明度、对齐、模糊和帧率设置统一保存于 `PlayerLyricPreferences`，各样式独立配色、扫光、弹跳、辉光、波浪和 Accompanist 跟随位置/圆点参数由 `PlayerLyricStyleParameters` 管理，设置中心及播放器弹层共用预览。无时间轴纯文本只支持手动阅读，歌词加载失败可重试。
+- 八种歌词样式共用 `PlayerLyricCanvasViewport` 和 `PlayerLyricCanvasRenderer`。Android 色板、逐字开关、字号、透明度、对齐、模糊强度和帧率设置保存在 `PlayerLyricPreferences`，各样式特效参数由 `PlayerLyricStyleParameters` 管理。设置中心及播放器弹层与实际歌词共用渲染器。画布缓存折行、字素与模糊位图，仅绘制可见窗口，静态区间按下一时间边界唤醒，隐藏或后台时暂停渲染。无时间轴纯文本支持手动阅读，加载失败可重试。
 - `Shared/TrackSourceBadge.swift` 与 `TrackSourcePalette.swift` 共用 Android `SongSourceTagBinder` 的 15 种音源浅色、深色列表及播放页三组边框、背景、文字色。真实曲目优先使用同步音源键，历史及模拟短标统一解析；列表、搜索音源按钮及横竖屏播放标题复用。
 - `Core/Playback/PlaybackAudioSession.swift` 在串行后台队列激活和释放系统音频会话。 仅释放本次实际成功激活的会话，冷启动恢复账号时尚未播放则直接跳过。普通暂停立即停止 AVPlayer、发布播放状态与进度，再延迟 350ms 释放 Session；快速恢复取消待释放任务，已经开始的释放与后续激活按顺序执行。切歌、暂停、跳播通过启动版本作废旧激活回调，防止暂停后异步恢复。
 - `PlaybackStore` 在初始化时保存服务类型，服务的同步观察回调只接收快照与更新展示状态；执行 mutating 协议命令过程中不再次读取服务 existential，避免账号恢复及播控同步回调触发 Swift 独占访问异常。

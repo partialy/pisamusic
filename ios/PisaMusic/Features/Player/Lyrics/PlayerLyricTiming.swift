@@ -21,24 +21,6 @@ enum PlayerLyricTiming {
         return lower > 0 ? lower - 1 : nil
     }
 
-    static func segments(for line: LyricLine, until end: TimeInterval, animatesUntimedLine: Bool, revealDuration: TimeInterval = 2.2) -> [LyricWordTiming] {
-        if let words = line.words, !words.isEmpty, words.map(\.text).joined() == line.text,
-           words.allSatisfy({ $0.start.isFinite && $0.duration.isFinite && $0.duration > 0 }) {
-            return words
-        }
-        guard animatesUntimedLine, !line.text.isEmpty, end > line.time else { return [] }
-
-        // 只有行时间戳时，特效使用短暂入场节奏，跳播始终使用原行时间。
-        let duration = min(revealDuration, end - line.time) / Double(line.text.count)
-        return line.text.enumerated().map { index, character in
-            LyricWordTiming(text: String(character), start: line.time + Double(index) * duration, duration: duration)
-        }
-    }
-
-    nonisolated static func progress(at time: TimeInterval, start: TimeInterval, duration: TimeInterval) -> Double {
-        min(1, max(0, (time - start) / duration))
-    }
-
     static func interludes(in lyrics: [LyricLine]) -> [PlayerLyricInterlude] {
         var sungUntil: TimeInterval? = 0
         var gaps: [PlayerLyricInterlude] = []

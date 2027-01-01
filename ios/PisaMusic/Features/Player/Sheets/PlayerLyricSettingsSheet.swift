@@ -23,6 +23,8 @@ struct PlayerLyricSettingsSheet: View {
 struct PlayerLyricSettingsContent: View {
     let usesDarkPreview: Bool
     private var preferences = PlayerLyricPreferences()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var previewStart = Date()
 
     init(usesDarkPreview: Bool = false) {
@@ -54,8 +56,12 @@ struct PlayerLyricSettingsContent: View {
                     Text("120 帧/秒").tag(120)
                 }
                 Toggle("逐字歌词", isOn: preferences.$wordTiming)
-                Toggle("长词强调", isOn: preferences.$longWordEmphasis)
+                Toggle("片尾粒子效果", isOn: preferences.$outroEnabled)
+                Toggle("逐字缩放", isOn: preferences.$wordScale)
                 Toggle("非当前行模糊", isOn: preferences.$inactiveBlur)
+                if preferences.inactiveBlur {
+                    Stepper("模糊强度：\(Int(preferences.blurStrength))", value: preferences.$blurStrength, in: 1...6)
+                }
             }
             PlayerLyricStyleParameterSection(style: preferences.style, parameters: Binding(
                 get: { preferences.parameters(for: preferences.style) },
@@ -81,35 +87,20 @@ struct PlayerLyricSettingsContent: View {
     }
 
     private var preview: some View {
-        let parameters = preferences.parameters(for: preferences.style)
-        let isAccompanist = preferences.style == .accompanist
-        let size = isAccompanist ? parameters.accompanistFontSize : preferences.fontSize
-        let alignment = isAccompanist ? parameters.accompanistAlignment : preferences.alignment
         let words = [
             LyricWordTiming(text: "带着", start: 0, duration: 0.7),
             LyricWordTiming(text: "微光 ", start: 0.7, duration: 1.1),
             LyricWordTiming(text: "奔向远方", start: 1.8, duration: 1.3)
         ]
-        let line = LyricLine(id: "settings-preview", time: 0, text: words.map(\.text).joined(), words: preferences.wordTiming ? words : nil)
-        return VStack(alignment: alignment.viewAlignment.horizontal, spacing: 10) {
-            PlayerLyricEffectText(
-                line: line,
-                end: 4,
-                font: .system(size: size + 4, weight: isAccompanist && !parameters.bold ? .regular : .bold),
-                style: preferences.style,
-                emphasizesLongWords: preferences.longWordEmphasis,
-                framesPerSecond: preferences.framesPerSecond,
-                animates: true,
-                position: { max(0, $0.timeIntervalSince(previewStart)).truncatingRemainder(dividingBy: 4) }
-            )
-
-            Text("风吹过安静的街道")
-                .font(.system(size: size, weight: isAccompanist && !parameters.bold ? .regular : .bold))
-                .foregroundStyle(.white.opacity(preferences.inactiveOpacity))
-                .blur(radius: preferences.inactiveBlur ? 1.5 : 0)
-        }
-        .multilineTextAlignment(alignment.textAlignment)
-        .frame(maxWidth: .infinity, alignment: alignment.viewAlignment)
-        .padding(.vertical, 8)
+        let lines = [
+            LyricLine(id:"settings-preview-1",time:0,text:words.map(\.text).joined(),
+                      translation:"测试译文",words:words,endTime:3.1),
+            LyricLine(id:"settings-preview-2",time:3.4,text:"风吹过安静的街道",translation:"第二行测试"),
+            LyricLine(id:"settings-preview-3",time:6.4,text:"远方的灯光逐渐亮起")
+        ]
+        return PlayerLyricCanvasViewport(lines:lines,style:preferences.canvasStyle(secondary:.translation,reduceMotion:reduceMotion),
+            isPlaying:true,renderingActive:scenePhase == .active,position:{max(0,Date().timeIntervalSince(previewStart)).truncatingRemainder(dividingBy:9)})
+            .frame(height:220)
+            .clipped()
     }
 }

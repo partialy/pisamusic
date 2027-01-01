@@ -103,7 +103,6 @@ struct AppleLandscapePlayerLayout: View {
                             track: playback.currentTrack,
                             showTranslation: $showTranslation,
                             showRomanization: $showRomanization,
-                            roomyTypography: layout.roomyControls,
                             onScrollStateChanged: onScrollStateChanged,
                             onSeek: onSeek
                         )

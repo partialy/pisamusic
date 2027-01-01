@@ -18,7 +18,6 @@ enum PlayerLyricStyle: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    var animatesUntimedLine: Bool { self != .standard && self != .accompanist }
 }
 
 enum PlayerLyricAlignment: String, Codable, CaseIterable, Identifiable {
@@ -34,33 +33,30 @@ enum PlayerLyricAlignment: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    var textAlignment: TextAlignment {
-        switch self {
-        case .leading: .leading
-        case .center: .center
-        case .trailing: .trailing
-        }
-    }
 
-    var viewAlignment: Alignment {
-        switch self {
-        case .leading: .leading
-        case .center: .center
-        case .trailing: .trailing
-        }
-    }
 }
 
 struct PlayerLyricPreferences: DynamicProperty {
     @AppStorage("pisa.player.lyrics.style") var style = PlayerLyricStyle.standard
     @AppStorage("pisa.player.lyrics.inactiveOpacity") var inactiveOpacity = 0.38
     @AppStorage("pisa.player.lyrics.inactiveBlur") var inactiveBlur = true
+    @AppStorage("pisa.player.lyrics.outroEnabled") var outroEnabled = true
     @AppStorage("pisa.player.lyrics.wordTiming") var wordTiming = true
-    @AppStorage("pisa.player.lyrics.longWordEmphasis") var longWordEmphasis = true
+    @AppStorage("pisa.player.lyrics.wordScale") var wordScale = false
+    @AppStorage("pisa.player.lyrics.blurStrength") var blurStrength = 3.0
     @AppStorage("pisa.player.lyrics.fontSize") var fontSize = 28.0
     @AppStorage("pisa.player.lyrics.alignment") var alignment = PlayerLyricAlignment.leading
     @AppStorage("pisa.player.lyrics.fps") var framesPerSecond = 0
     @AppStorage("pisa.player.lyrics.parameters") private var parameterData = Data()
+
+    func canvasStyle(secondary: PlayerLyricSecondaryMode, reduceMotion: Bool, untimed: Bool = false) -> PlayerLyricCanvasStyle {
+        let parameters = parameters(for: style)
+        return .init(style: style, parameters: parameters, fontSize: fontSize,
+                     alignment: style == .accompanist ? parameters.accompanistAlignment : alignment,
+                     inactiveOpacity: inactiveOpacity, inactiveBlur: inactiveBlur,
+                     blurStrength: blurStrength, wordTiming: wordTiming, wordScale: wordScale,
+                     framesPerSecond: framesPerSecond, secondary: secondary, reduceMotion: reduceMotion, untimed: untimed)
+    }
 
     func parameters(for style: PlayerLyricStyle) -> PlayerLyricStyleParameters {
         let saved = try? JSONDecoder().decode([String: PlayerLyricStyleParameters].self, from: parameterData)
