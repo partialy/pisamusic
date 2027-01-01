@@ -10,11 +10,16 @@ import android.util.Log
 import cn.partialy.pm.R
 import cn.partialy.pm.download.AudioFileTransaction
 import cn.partialy.pm.download.AudioMetadataVerifier
+import cn.partialy.pm.download.DownloadCoverFetcher
 import cn.partialy.pm.download.DownloadFileLocks
 import cn.partialy.pm.download.storage.DownloadReadAccess
 import cn.partialy.pm.download.storage.DownloadReferenceLeases
 import cn.partialy.pm.download.task.UriRepairJournal
+import cn.partialy.pm.localmedia.LocalMediaCoverRepository
+import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import cn.partialy.pm.sync.LocalSyncTrackStore
 import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.message.PmMessage
@@ -74,10 +79,12 @@ internal data class LocalSongMetadataEditRequest(
     val artist: String,
     val album: String,
     val writeToAudioFile: Boolean = true,
-    /** 预留：后续更换内嵌封面时传入的新封面字节。 */
+    /** 更换内嵌封面时传入的新封面字节。 */
     val coverBytes: ByteArray? = null,
-    /** 预留：是否清除已有内嵌封面。 */
+    /** 是否清除已有内嵌封面。 */
     val clearEmbeddedCover: Boolean = false,
+    /** 内嵌封面最大边长（256 / 512 / 1024 / 1600）。 */
+    val maxCoverDimension: Int = 1024,
 )
 
 internal sealed class LocalSongWriteCapability {
@@ -107,11 +114,16 @@ internal class LocalSongMetadataEditCoordinator @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val songStore: LocalSongStore,
     private val librarySource: LocalMusicLibrarySource,
+    private val coverRepository: LocalMediaCoverRepository,
     private val loveManager: LoveManager,
     private val playlistCollectionManager: PlaylistCollectionManager,
     private val musicController: MusicController,
 ) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val coverClient = OkHttpClient.Builder()
+        .callTimeout(20, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
+        .build()
     private val mutableEvents = MutableSharedFlow<LocalSongMetadataEditEvent>(extraBufferCapacity = 16)
     val editEvents: SharedFlow<LocalSongMetadataEditEvent> = mutableEvents.asSharedFlow()
 
@@ -159,6 +171,198 @@ internal class LocalSongMetadataEditCoordinator @Inject constructor(
 
         appScope.launch {
             executeInBackground(sanitized)
+        }
+    }
+
+    /** 后台下载候选封面（按清晰度逐级回退）并写回内嵌封面；不可写时降级保存到本地封面缓存。 */
+    fun submitRemoteCoverReplace(
+        track: LocalLibraryTrack,
+        sourceSong: SongInfo,
+        resolution: CoverResolution,
+        writeToAudioFile: Boolean = true,
+    ) {
+        PmMessage.info(R.string.local_song_detail_cover_applying)
+        appScope.launch {
+            val urls = buildCoverSizeCandidates(sourceSong.type, sourceSong.coverUrl, resolution.px)
+            val bytes = if (urls.isNotEmpty()) DownloadCoverFetcher.fetch(coverClient, urls) else null
+            if (bytes == null || bytes.isEmpty()) {
+                PmMessage.warning(R.string.local_song_detail_cover_download_failed)
+                return@launch
+            }
+            applyCoverBytesInBackground(track, bytes, sourceSong, resolution.px, writeToAudioFile)
+        }
+    }
+
+    /** 后台读取本地裁剪后的图片并写回内嵌封面；不可写时降级保存到本地封面缓存。 */
+    fun submitLocalImageCoverReplace(
+        track: LocalLibraryTrack,
+        imageUri: Uri,
+        resolution: CoverResolution,
+        writeToAudioFile: Boolean = true,
+    ) {
+        PmMessage.info(R.string.local_song_detail_cover_applying)
+        appScope.launch {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(imageUri)?.use { it.readBytes() }
+            }.getOrNull()?.takeIf { DownloadCoverFetcher.isValidImage(it) }
+            if (bytes == null) {
+                PmMessage.warning(R.string.local_song_detail_cover_read_failed)
+                return@launch
+            }
+            applyCoverBytesInBackground(track, bytes, null, resolution.px, writeToAudioFile)
+        }
+    }
+
+    private suspend fun applyCoverBytesInBackground(
+        track: LocalLibraryTrack,
+        coverBytes: ByteArray,
+        sourceSong: SongInfo?,
+        maxDimension: Int,
+        writeToAudioFile: Boolean,
+    ) {
+        val reference = track.reference
+        var fileWritten = false
+        var fallbackReason: String? = null
+
+        if (writeToAudioFile) {
+            val ext = resolveExtension(track)
+            if (ext !in COVER_WRITABLE_EXTENSIONS) {
+                fallbackReason = context.getString(R.string.local_song_detail_edit_reason_unsupported)
+            } else {
+                when (val outcome = writeCoverOnlyToAudioFile(track, coverBytes, maxDimension)) {
+                    is FileWriteOutcome.Written -> fileWritten = true
+                    is FileWriteOutcome.Fallback -> fallbackReason = outcome.reason
+                }
+            }
+        }
+
+        if (fileWritten) {
+            runCatching {
+                coverRepository.invalidateReferences(setOf(reference))
+                coverRepository.warmEmbeddedCoverBlocking(reference)
+            }.onFailure { Log.w(TAG, "refresh embedded cover cache failed", it) }
+        } else {
+            val cached = runCatching {
+                coverRepository.saveManualCoverBytes(track.song, coverBytes, sourceSong)
+            }.getOrDefault(false)
+            if (!cached) {
+                PmMessage.warning(R.string.local_song_detail_cover_save_failed)
+                return
+            }
+        }
+
+        val refKey = DownloadReadAccess.referenceKey(context, reference)
+        mutableEvents.tryEmit(
+            LocalSongMetadataEditEvent(
+                referenceKey = refKey,
+                title = track.song.name,
+                artist = track.song.artist,
+                album = track.song.album.orEmpty(),
+                fileWritten = fileWritten,
+                fallbackReason = fallbackReason,
+            ),
+        )
+
+        when {
+            fileWritten -> PmMessage.success(R.string.local_song_detail_cover_saved_file)
+            writeToAudioFile && !fallbackReason.isNullOrBlank() ->
+                PmMessage.info(context.getString(R.string.local_song_detail_cover_saved_cache_fallback, fallbackReason))
+            else -> PmMessage.success(R.string.local_song_detail_cover_saved_cache)
+        }
+    }
+
+    private fun writeCoverOnlyToAudioFile(
+        track: LocalLibraryTrack,
+        coverBytes: ByteArray,
+        maxDimension: Int,
+    ): FileWriteOutcome {
+        val reference = track.reference
+        val ext = resolveExtension(track)
+        if (ext !in COVER_WRITABLE_EXTENSIONS) {
+            return FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_unsupported))
+        }
+        if (isTrackCurrentlyPlaying(reference) || UriRepairJournal.hasUnresolved(context, reference)) {
+            return FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_in_use))
+        }
+        val lease = DownloadReferenceLeases.exclusive(context, listOf(reference))
+            ?: return FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_in_use))
+        return lease.use {
+            if (isTrackCurrentlyPlaying(reference)) {
+                return@use FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_in_use))
+            }
+            val transform: (File) -> Unit = { stage ->
+                val warning = AudioMetadataEmbedder.embed(
+                    file = stage,
+                    title = "",
+                    artist = "",
+                    album = null,
+                    lyric = null,
+                    coverBytes = coverBytes,
+                    maxCoverDimension = maxDimension,
+                )
+                if (!warning.isNullOrBlank()) error(warning)
+            }
+            val verify: (File) -> Boolean = { candidate ->
+                AudioMetadataVerifier.isReadable(candidate) && runCatching {
+                    AudioFileIO.read(candidate).tag?.firstArtwork != null
+                }.getOrDefault(false)
+            }
+            if (!DownloadReadAccess.isContent(reference)) {
+                val rawPath = if (reference.startsWith("file://")) Uri.parse(reference).path.orEmpty() else reference
+                val file = File(rawPath)
+                if (!file.isAbsolute || !file.isFile || !file.canWrite()) {
+                    return@use FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_readonly))
+                }
+                if (DownloadFileLocks.isPlaybackReserved(file)) {
+                    return@use FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_in_use))
+                }
+                runCatching {
+                    AudioFileTransaction.replace(file, transform, verify)
+                    runCatching { AudioMediaScanner.refresh(context, file) }
+                    FileWriteOutcome.Written
+                }.getOrElse { error ->
+                    Log.w(TAG, "write absolute cover failed", error)
+                    FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_write_failed))
+                }
+            } else {
+                writeContentUriWithTransform(Uri.parse(reference), ext, transform, verify)
+            }
+        }
+    }
+
+    private fun writeContentUriWithTransform(
+        uri: Uri,
+        ext: String,
+        transform: (File) -> Unit,
+        verify: (File) -> Boolean,
+    ): FileWriteOutcome {
+        val stageDir = File(context.cacheDir, "local_tag_edit").apply { mkdirs() }
+        val stage = File(stageDir, "cover_${UUID.randomUUID().toString().replace("-", "")}.$ext")
+        return try {
+            DownloadReadAccess.openInput(context, uri.toString()).use { input ->
+                FileOutputStream(stage).use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                }
+            }
+            if (!AudioMetadataVerifier.isReadable(stage)) {
+                return FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_write_failed))
+            }
+            transform(stage)
+            if (!verify(stage)) {
+                return FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_write_failed))
+            }
+            val written = writeStageBackToUri(uri, stage)
+            if (written) FileWriteOutcome.Written
+            else FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_readonly))
+        } catch (error: SecurityException) {
+            Log.w(TAG, "write content uri cover permission denied", error)
+            FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_readonly))
+        } catch (error: Exception) {
+            Log.w(TAG, "write content uri cover failed", error)
+            FileWriteOutcome.Fallback(context.getString(R.string.local_song_detail_edit_reason_write_failed))
+        } finally {
+            runCatching { stage.delete() }
         }
     }
 
@@ -393,7 +597,7 @@ internal class LocalSongMetadataEditCoordinator @Inject constructor(
         }
         audioFile.commit()
 
-        // 预留：若未来传入新封面字节，复用 AudioMetadataEmbedder 统一编码与落盘
+        // 若传入新封面字节，复用 AudioMetadataEmbedder 统一编码与落盘
         val coverBytes = request.coverBytes
         if (coverBytes != null && coverBytes.isNotEmpty()) {
             AudioMetadataEmbedder.embed(
@@ -403,6 +607,7 @@ internal class LocalSongMetadataEditCoordinator @Inject constructor(
                 album = request.album,
                 lyric = null,
                 coverBytes = coverBytes,
+                maxCoverDimension = request.maxCoverDimension,
             )
         }
     }
@@ -452,5 +657,6 @@ internal class LocalSongMetadataEditCoordinator @Inject constructor(
     private companion object {
         private const val TAG = "LocalTagEditor"
         private val WRITABLE_EXTENSIONS = setOf("mp3", "flac", "ogg", "wav", "m4a", "wma", "aiff")
+        private val COVER_WRITABLE_EXTENSIONS = setOf("mp3", "flac", "ogg", "m4a", "mp4")
     }
 }

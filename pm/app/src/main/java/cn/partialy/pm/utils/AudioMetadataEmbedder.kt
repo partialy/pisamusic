@@ -69,7 +69,10 @@ object AudioMetadataEmbedder {
         coverBytes: ByteArray?,
         sourceInfo: String? = null,
         qualityInfo: String? = null,
-    ): String? = embedInternal(file, title, artist, album, lyric, coverBytes, sourceInfo, qualityInfo).warning
+        maxCoverDimension: Int = MAX_COVER_DIMENSION,
+    ): String? = embedInternal(
+        file, title, artist, album, lyric, coverBytes, sourceInfo, qualityInfo, maxCoverDimension,
+    ).warning
 
     /** 下载也只改同目录副本，标签失败时保留刚下载的原音频。 */
     @JvmStatic
@@ -111,6 +114,7 @@ object AudioMetadataEmbedder {
         coverBytes: ByteArray?,
         sourceInfo: String?,
         qualityInfo: String? = null,
+        maxCoverDimension: Int = MAX_COVER_DIMENSION,
     ): EmbedOutcome {
         TagOptionSingleton.getInstance().isAndroid = true
         val titleStr = sanitizeText(title)
@@ -149,19 +153,20 @@ object AudioMetadataEmbedder {
 
         val warnings = mutableListOf<String>()
         var coverWritten = false
+        val targetMaxCoverDim = maxCoverDimension.coerceIn(128, 2048)
         if (hasCover) {
             val cover = coverBytes!!
             when (ext) {
                 "flac" -> {
-                    coverWritten = attachFlacPicture(tag, cover)
+                    coverWritten = attachFlacPicture(tag, cover, targetMaxCoverDim)
                     if (!coverWritten) warnings += "封面处理失败"
                 }
                 "ogg" -> {
-                    coverWritten = attachVorbisPicture(tag, cover)
+                    coverWritten = attachVorbisPicture(tag, cover, targetMaxCoverDim)
                     if (!coverWritten) warnings += "封面处理失败"
                 }
                 "mp3", "m4a", "mp4" -> {
-                    coverWritten = attachId3Picture(tag, cover)
+                    coverWritten = attachId3Picture(tag, cover, targetMaxCoverDim)
                     if (!coverWritten) warnings += "封面处理失败"
                 }
                 else -> { /* wav/wma 等仅写字段，不强行写图 */ }
@@ -197,8 +202,8 @@ object AudioMetadataEmbedder {
         )
     }
 
-    private fun attachId3Picture(tag: Tag, coverBytes: ByteArray): Boolean {
-        val encoded = encodeCoverForEmbedding(coverBytes) ?: return false
+    private fun attachId3Picture(tag: Tag, coverBytes: ByteArray, maxDimension: Int): Boolean {
+        val encoded = encodeCoverForEmbedding(coverBytes, maxDimension) ?: return false
         tag.deleteArtworkField()
         val artwork = AndroidArtwork()
         artwork.binaryData = encoded.bytes
@@ -209,9 +214,9 @@ object AudioMetadataEmbedder {
         return true
     }
 
-    private fun attachFlacPicture(tag: Tag, coverBytes: ByteArray): Boolean {
+    private fun attachFlacPicture(tag: Tag, coverBytes: ByteArray, maxDimension: Int): Boolean {
         val flacTag = tag as? FlacTag ?: return false
-        val encoded = encodeCoverForEmbedding(coverBytes) ?: return false
+        val encoded = encodeCoverForEmbedding(coverBytes, maxDimension) ?: return false
         if (encoded.bytes.size > MAX_FLAC_PICTURE_BYTES) return false
         val picture = MetadataBlockDataPicture(
             encoded.bytes,
@@ -228,9 +233,9 @@ object AudioMetadataEmbedder {
         return true
     }
 
-    private fun attachVorbisPicture(tag: Tag, coverBytes: ByteArray): Boolean {
+    private fun attachVorbisPicture(tag: Tag, coverBytes: ByteArray, maxDimension: Int): Boolean {
         val vorbisTag = tag as? VorbisCommentTag ?: return false
-        val encoded = encodeCoverForEmbedding(coverBytes) ?: return false
+        val encoded = encodeCoverForEmbedding(coverBytes, maxDimension) ?: return false
         if (encoded.bytes.size > MAX_FLAC_PICTURE_BYTES) return false
         val picture = MetadataBlockDataPicture(
             encoded.bytes,
@@ -248,12 +253,12 @@ object AudioMetadataEmbedder {
         return true
     }
 
-    private fun encodeCoverForEmbedding(raw: ByteArray): EncodedCover? {
-        decodeWithAndroidBitmap(raw)?.let { return it }
+    private fun encodeCoverForEmbedding(raw: ByteArray, maxDimension: Int): EncodedCover? {
+        decodeWithAndroidBitmap(raw, maxDimension)?.let { return it }
         return inspectRawStandardImage(raw)
     }
 
-    private fun decodeWithAndroidBitmap(raw: ByteArray): EncodedCover? {
+    private fun decodeWithAndroidBitmap(raw: ByteArray, maxDimension: Int): EncodedCover? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
         val rawW = bounds.outWidth
@@ -261,7 +266,7 @@ object AudioMetadataEmbedder {
         if (rawW <= 0 || rawH <= 0) return null
 
         var sampleSize = 1
-        while (maxOf(rawW / sampleSize, rawH / sampleSize) >= MAX_COVER_DIMENSION * 2) {
+        while (maxOf(rawW / sampleSize, rawH / sampleSize) >= maxDimension * 2) {
             sampleSize *= 2
         }
         val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -269,8 +274,8 @@ object AudioMetadataEmbedder {
         var bitmap = decoded
         try {
             val maxSide = maxOf(bitmap.width, bitmap.height)
-            if (maxSide > MAX_COVER_DIMENSION) {
-                val scale = MAX_COVER_DIMENSION.toFloat() / maxSide.toFloat()
+            if (maxSide > maxDimension) {
+                val scale = maxDimension.toFloat() / maxSide.toFloat()
                 val targetW = (bitmap.width * scale).toInt().coerceAtLeast(1)
                 val targetH = (bitmap.height * scale).toInt().coerceAtLeast(1)
                 val scaled = Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)

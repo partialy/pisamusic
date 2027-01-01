@@ -244,4 +244,34 @@ class LocalMediaCoverRepository @Inject constructor(
         }
         return saved
     }
+
+    /** 手动更换封面写回原文件不可用时的降级保存：写入本地封面缓存并立即刷新版本。 */
+    internal fun saveManualCoverBytes(
+        target: SongInfo,
+        rawBytes: ByteArray,
+        source: SongInfo?,
+    ): Boolean {
+        val signature = LocalFileSignature.reference(context, target.id) ?: return false
+        val encoded = store.encode(rawBytes) ?: return false
+        return store.withPublicationLock {
+            if (LocalFileSignature.reference(context, target.id) != signature) return@withPublicationLock false
+            val effectiveSource = source?.takeIf { it.type != SongType.LOCAL }
+            val path = if (effectiveSource != null) store.write(effectiveSource.type, encoded) else store.writeEmbedded(encoded)
+            val saved = if (effectiveSource != null) {
+                save(
+                    target = target,
+                    source = effectiveSource,
+                    path = path,
+                    method = LocalMediaMatchMethod.MANUAL,
+                    signature = signature,
+                    canCommit = { true },
+                )
+            } else {
+                db.upsertLocalEmbeddedCover(target, path, signature).also { ok ->
+                    if (ok) invalidateReferences(setOf(target.id))
+                }
+            }
+            saved
+        }
+    }
 }
