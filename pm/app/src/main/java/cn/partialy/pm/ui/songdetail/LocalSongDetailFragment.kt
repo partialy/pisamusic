@@ -21,6 +21,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
+import androidx.core.os.bundleOf
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -61,6 +62,7 @@ import cn.partialy.pm.ui.localmedia.LocalMediaMatchOptionsSheet
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmLocalBadgeBinder
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
+import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import coil.load
 import com.google.gson.Gson
@@ -89,51 +91,42 @@ internal class LocalSongDetailFragment : Fragment() {
     @Inject lateinit var metadataEditCoordinator: LocalSongMetadataEditCoordinator
     @Inject lateinit var coverSearchService: LocalSongCoverSearchService
 
-    private sealed class PendingCoverConsent {
-        data class Remote(val track: cn.partialy.pm.utils.LocalLibraryTrack, val source: SongInfo, val resolution: CoverResolution) : PendingCoverConsent()
-        data class LocalImage(val track: cn.partialy.pm.utils.LocalLibraryTrack, val uri: Uri, val resolution: CoverResolution) : PendingCoverConsent()
-    }
-
     private val model: LocalMusicViewModel by viewModels()
     private val deleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
         model.onFileDeleteConfirmed(result.resultCode == Activity.RESULT_OK)
     }
-    private var pendingWriteRequest: LocalSongMetadataEditRequest? = null
-    private var pendingCoverConsent: PendingCoverConsent? = null
-    private var pendingLocalCoverResolution: CoverResolution = CoverResolution.DEFAULT
+    private var pendingWrite: Bundle? = null
+    private var pendingImagePick: Bundle? = null
     private val writeConsentLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val approved = result.resultCode == Activity.RESULT_OK
-        pendingWriteRequest?.let { pending ->
-            pendingWriteRequest = null
-            metadataEditCoordinator.submit(pending.copy(writeToAudioFile = approved && pending.writeToAudioFile))
-            return@registerForActivityResult
-        }
-        pendingCoverConsent?.let { pending ->
-            pendingCoverConsent = null
-            when (pending) {
-                is PendingCoverConsent.Remote ->
-                    metadataEditCoordinator.submitRemoteCoverReplace(pending.track, pending.source, pending.resolution, writeToAudioFile = approved)
-                is PendingCoverConsent.LocalImage ->
-                    metadataEditCoordinator.submitLocalImageCoverReplace(pending.track, pending.uri, pending.resolution, writeToAudioFile = approved)
-            }
-        }
+        val pending = pendingWrite ?: return@registerForActivityResult
+        pendingWrite = null
+        withPendingTrack(pending) { track -> submitPendingWrite(track, pending, result.resultCode == Activity.RESULT_OK) }
     }
     private val cropCoverLauncher = registerForActivityResult(PmImageEditorContract()) { result ->
+        val pending = pendingImagePick ?: return@registerForActivityResult
+        pendingImagePick = null
         val outputUri = result?.items?.firstOrNull()?.outputUri ?: return@registerForActivityResult
-        val track = currentData?.track ?: return@registerForActivityResult
-        dispatchLocalImageCover(track, outputUri, pendingLocalCoverResolution)
+        pending.putString(KEY_IMAGE_URI, outputUri.toString())
+        withPendingTrack(pending) { track -> dispatchCoverReplace(track, pending) }
     }
     private val pickLocalImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null || !isAdded) return@registerForActivityResult
-        cropCoverLauncher.launch(
-            PmImageEditorRequest(
-                uris = listOf(uri),
-                confirmButtonText = getString(R.string.local_song_detail_cover_crop_confirm),
-                enableCrop = true,
-                enableDoodle = false,
-                enableMosaic = false,
-            ),
-        )
+        if (uri == null || !isAdded || pendingImagePick == null) {
+            pendingImagePick = null
+            return@registerForActivityResult
+        }
+        runCatching {
+            cropCoverLauncher.launch(
+                PmImageEditorRequest(
+                    uris = listOf(uri),
+                    confirmButtonText = getString(R.string.local_song_detail_cover_crop_confirm),
+                    enableDoodle = false,
+                    enableMosaic = false,
+                ),
+            )
+        }.onFailure {
+            pendingImagePick = null
+            PmMessage.warning(this, R.string.local_song_detail_cover_read_failed)
+        }
     }
     private val filePermissionController = PermissionRequestController(this) {
         refreshFileAccessEntry()
@@ -148,6 +141,18 @@ internal class LocalSongDetailFragment : Fragment() {
     private var canonical: CanonicalSong? = null
     private var currentData: LocalSongDetailData? = null
     private var currentOnline: SongInfo? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pendingWrite = savedInstanceState?.getBundle(STATE_WRITE)
+        pendingImagePick = savedInstanceState?.getBundle(STATE_IMAGE_PICK)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBundle(STATE_WRITE, pendingWrite)
+        outState.putBundle(STATE_IMAGE_PICK, pendingImagePick)
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -244,6 +249,7 @@ internal class LocalSongDetailFragment : Fragment() {
                     } else snapshot.id
                     val reference = if (playbackId.startsWith("file://")) Uri.parse(playbackId).path.orEmpty() else playbackId
                     if (!isUsableLocalReference(reference)) return@withContext null
+                    metadataEditCoordinator.recoverPendingWrite(reference)
                     val key = DownloadReadAccess.referenceKey(appCtx, reference)
                     val tracks = librarySource.queryTracks()
                     val track = tracks.firstOrNull {
@@ -321,9 +327,12 @@ internal class LocalSongDetailFragment : Fragment() {
 
     private fun releasePlayingTrack(reference: String) {
         val controller = hostActivity()?.musicController ?: return
-        controller.next(auto = false)
-        if (metadataEditCoordinator.isTrackCurrentlyPlaying(reference)) {
-            controller.pauseCurrent()
+        val current = controller.currentSong.value ?: return
+        val canAdvance = (controller.playNextQueue.value + controller.playList.value).any {
+            it.id != current.id || it.type != current.type
+        }
+        if (canAdvance && metadataEditCoordinator.isTrackCurrentlyPlaying(reference)) {
+            controller.next(auto = false)
         }
     }
 
@@ -349,13 +358,18 @@ internal class LocalSongDetailFragment : Fragment() {
         }
     }
 
-    /** 优先回填 PM 曲库最新展示值（避免仅更新曲库后再次打开回填文件旧标签），缺失或 <unknown> 时回退嵌入标签。 */
+    /** 保留曲库中显式清空的字段，只从原文件补齐未知值。 */
     private fun resolveEditableInitialFields(data: LocalSongDetailData): Triple<String, String, String> {
         fun clean(raw: String?): String = raw.orEmpty().trim().takeUnless { it.equals("<unknown>", ignoreCase = true) }.orEmpty()
+        fun optional(current: String?, embedded: String?): String = when {
+            current == null -> ""
+            current.trim().equals("<unknown>", ignoreCase = true) -> clean(embedded)
+            else -> clean(current)
+        }
         val track = data.track
         val title = clean(track.song.name).ifBlank { clean(data.embedded?.title) }
-        val artist = clean(track.song.artist).ifBlank { clean(data.embedded?.artist) }
-        val album = clean(track.song.album).ifBlank { clean(data.embedded?.album) }
+        val artist = optional(track.song.artist, data.embedded?.artist)
+        val album = optional(track.song.album, data.embedded?.album)
         return Triple(title, artist, album)
     }
 
@@ -363,25 +377,12 @@ internal class LocalSongDetailFragment : Fragment() {
         request: LocalSongMetadataEditRequest,
         capability: LocalSongWriteCapability,
     ) {
-        if (request.writeToAudioFile &&
-            capability is LocalSongWriteCapability.NeedsMediaStoreConsent &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-        ) {
-            val host = activity ?: return
-            runCatching {
-                val sender = MediaStore.createWriteRequest(
-                    host.contentResolver,
-                    listOf(capability.mediaUri),
-                ).intentSender
-                pendingWriteRequest = request
-                writeConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
-            }.onFailure {
-                pendingWriteRequest = null
-                metadataEditCoordinator.submit(request.copy(writeToAudioFile = false))
-            }
-            return
+        val pending = pendingTarget(request.track).apply {
+            putString(KEY_TITLE, request.title)
+            putString(KEY_ARTIST, request.artist)
+            putString(KEY_ALBUM, request.album)
         }
-        metadataEditCoordinator.submit(request)
+        dispatchWrite(request.track, pending, capability, request.writeToAudioFile)
     }
 
     private fun requestChangeCover() {
@@ -413,59 +414,90 @@ internal class LocalSongDetailFragment : Fragment() {
             initialArtist = initialArtist,
             searchService = coverSearchService,
             onSelectRemote = { sourceSong, resolution ->
-                dispatchCoverReplaceWithConsent(
-                    track = track,
-                    pendingConsent = PendingCoverConsent.Remote(track, sourceSong, resolution),
-                ) { writable ->
-                    metadataEditCoordinator.submitRemoteCoverReplace(track, sourceSong, resolution, writeToAudioFile = writable)
+                val pending = pendingTarget(track).apply {
+                    putString(KEY_RESOLUTION, resolution.name)
+                    putString(KEY_REMOTE_COVER, gson.toJson(sourceSong.toCanonicalSong()))
                 }
+                dispatchCoverReplace(track, pending)
             },
             onPickLocal = { resolution ->
-                pendingLocalCoverResolution = resolution
-                runCatching { pickLocalImageLauncher.launch("image/*") }
-                    .onFailure { PmMessage.warning(this, R.string.local_song_detail_cover_read_failed) }
+                pendingImagePick = pendingTarget(track).apply { putString(KEY_RESOLUTION, resolution.name) }
+                runCatching { pickLocalImageLauncher.launch("image/*") }.onFailure {
+                    pendingImagePick = null
+                    PmMessage.warning(this, R.string.local_song_detail_cover_read_failed)
+                }
             },
         )
     }
 
-    private fun dispatchLocalImageCover(
-        track: cn.partialy.pm.utils.LocalLibraryTrack,
-        imageUri: Uri,
-        resolution: CoverResolution,
-    ) {
-        dispatchCoverReplaceWithConsent(
-            track = track,
-            pendingConsent = PendingCoverConsent.LocalImage(track, imageUri, resolution),
-        ) { writable ->
-            metadataEditCoordinator.submitLocalImageCoverReplace(track, imageUri, resolution, writeToAudioFile = writable)
+    private fun pendingTarget(track: LocalLibraryTrack) =
+        bundleOf(KEY_RECORD_ID to track.recordId, KEY_REFERENCE to track.reference)
+
+    private fun withPendingTrack(pending: Bundle, action: (LocalLibraryTrack) -> Unit) {
+        val id = pending.getString(KEY_RECORD_ID) ?: return
+        val reference = pending.getString(KEY_REFERENCE) ?: return
+        lifecycleScope.launch {
+            val track = withContext(Dispatchers.IO) {
+                try {
+                    librarySource.queryTracksByIds(setOf(id), readFiles = false)[id]?.takeIf { it.reference == reference }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (track == null) {
+                val error = if (pending.containsKey(KEY_TITLE)) R.string.local_song_detail_edit_save_failed
+                else R.string.local_song_detail_cover_save_failed
+                PmMessage.warning(this@LocalSongDetailFragment, error)
+            } else action(track)
         }
     }
 
-    private fun dispatchCoverReplaceWithConsent(
-        track: cn.partialy.pm.utils.LocalLibraryTrack,
-        pendingConsent: PendingCoverConsent,
-        onSubmit: (writeToAudioFile: Boolean) -> Unit,
-    ) {
-        viewLifecycleOwner.lifecycleScope.launch {
+    private fun dispatchCoverReplace(track: LocalLibraryTrack, pending: Bundle) {
+        lifecycleScope.launch {
             val capability = withContext(Dispatchers.IO) {
-                metadataEditCoordinator.checkWriteCapability(track)
+                metadataEditCoordinator.checkWriteCapability(track, cover = true)
             }
-            if (capability is LocalSongWriteCapability.NeedsMediaStoreConsent &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isAdded
-            ) {
-                val host = activity ?: return@launch
-                val launched = runCatching {
-                    val sender = MediaStore.createWriteRequest(
-                        host.contentResolver,
-                        listOf(capability.mediaUri),
-                    ).intentSender
-                    pendingCoverConsent = pendingConsent
-                    writeConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                }.isSuccess
-                if (launched) return@launch
-                pendingCoverConsent = null
-            }
-            onSubmit(capability is LocalSongWriteCapability.Writable)
+            dispatchWrite(track, pending, capability, writeToAudioFile = true)
+        }
+    }
+
+    private fun dispatchWrite(
+        track: LocalLibraryTrack, pending: Bundle, capability: LocalSongWriteCapability, writeToAudioFile: Boolean,
+    ) {
+        if (pendingWrite != null) return
+        if (writeToAudioFile && capability is LocalSongWriteCapability.NeedsMediaStoreConsent &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        ) {
+            val host = activity ?: return
+            val launched = runCatching {
+                val sender = MediaStore.createWriteRequest(host.contentResolver, listOf(capability.mediaUri)).intentSender
+                pendingWrite = pending
+                writeConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            }.isSuccess
+            if (launched) return
+            pendingWrite = null
+        }
+        submitPendingWrite(track, pending, writeToAudioFile && capability == LocalSongWriteCapability.Writable)
+    }
+
+    private fun submitPendingWrite(track: LocalLibraryTrack, pending: Bundle, writeToAudioFile: Boolean) {
+        pending.getString(KEY_TITLE)?.let { title ->
+            metadataEditCoordinator.submit(LocalSongMetadataEditRequest(
+                track, title, pending.getString(KEY_ARTIST).orEmpty(), pending.getString(KEY_ALBUM).orEmpty(), writeToAudioFile,
+            ))
+            return
+        }
+        val resolution = pending.getString(KEY_RESOLUTION)
+            ?.let { name -> CoverResolution.entries.firstOrNull { it.name == name } } ?: CoverResolution.DEFAULT
+        pending.getString(KEY_IMAGE_URI)?.let { imageUri ->
+            metadataEditCoordinator.submitLocalImageCoverReplace(track, Uri.parse(imageUri), resolution, writeToAudioFile)
+            return
+        }
+        val source = pending.getString(KEY_REMOTE_COVER)?.let { gson.fromJson(it, CanonicalSong::class.java)?.toSongInfo() }
+        if (source != null) {
+            metadataEditCoordinator.submitRemoteCoverReplace(track, source, resolution, writeToAudioFile)
         }
     }
 
@@ -906,6 +938,16 @@ internal class LocalSongDetailFragment : Fragment() {
 
     companion object {
         private const val ARG_CANONICAL = "local_song_detail_canonical"
+        private const val STATE_WRITE = "local_song_pending_write"
+        private const val STATE_IMAGE_PICK = "local_song_pending_image_pick"
+        private const val KEY_RECORD_ID = "record_id"
+        private const val KEY_REFERENCE = "reference"
+        private const val KEY_TITLE = "title"
+        private const val KEY_ARTIST = "artist"
+        private const val KEY_ALBUM = "album"
+        private const val KEY_RESOLUTION = "resolution"
+        private const val KEY_IMAGE_URI = "image_uri"
+        private const val KEY_REMOTE_COVER = "remote_cover"
         private val gson = Gson()
 
         /** 仅由非导出详情宿主的可信本机入口调用，禁止从公开分享载荷构造。 */

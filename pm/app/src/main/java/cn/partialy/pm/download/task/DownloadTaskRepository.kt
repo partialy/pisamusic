@@ -117,6 +117,36 @@ class DownloadTaskRepository @Inject constructor(
 
     fun find(taskId: String): DownloadTask? = tasks.value.firstOrNull { it.id == taskId }
 
+    internal fun updateLocalMetadata(
+        expected: List<DownloadTask>, title: String, artist: String, album: String,
+    ): Boolean = synchronized(stateLock) {
+        if (expected.isEmpty()) return@synchronized false
+        val changed = expected.map { previous ->
+            val current = find(previous.id)?.takeIf {
+                it.status == DownloadTaskStatus.COMPLETED && it.attemptGeneration == previous.attemptGeneration &&
+                    it.finalReference == previous.finalReference && it.id !in removingIds && it.id !in removedIds
+            } ?: return@synchronized false
+            val localMetadata = JSONObject().apply {
+                put("generation", current.attemptGeneration)
+                put("reference", requireNotNull(current.finalReference))
+                put("title", title)
+                put("artist", artist)
+                put("album", album)
+            }.toString()
+            current.copy(localMetadataJson = localMetadata, rowRevision = current.rowRevision + 1)
+        }
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            changed.forEach(::writeRowLocked)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        changed.forEach(::publish)
+        true
+    }
+
     fun canEnqueue(song: SongInfo, qualityKey: String, confirmedMissing: Map<String, DownloadTask> = emptyMap()): Boolean = synchronized(stateLock) {
         _tasks.value.none {
             it.source == song.type && it.songId == song.id && it.qualityKey == qualityKey &&
@@ -1269,6 +1299,7 @@ class DownloadTaskRepository @Inject constructor(
         put("final_sidecar_refs_json", finalSidecarRefsJson)
         put("save_error", saveError)
         put("row_revision", rowRevision)
+        put("local_metadata_json", localMetadataJson)
     }
 
     private fun Cursor.toDownloadTask(): DownloadTask {
@@ -1328,6 +1359,7 @@ class DownloadTaskRepository @Inject constructor(
             saveError = getNullableString("save_error"),
             rowRevision = getLong(getColumnIndexOrThrow("row_revision")),
             durationMs = getNullableLong("duration_ms"),
+            localMetadataJson = getNullableString("local_metadata_json"),
             musicServiceExtra = getNullableString("music_service_extra")?.let { raw ->
                 runCatching {
                     val data = JSONObject(raw)

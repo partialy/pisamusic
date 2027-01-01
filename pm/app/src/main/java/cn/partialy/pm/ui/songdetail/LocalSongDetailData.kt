@@ -202,6 +202,7 @@ internal suspend fun loadLocalSongDetail(
     val stat = DownloadReadAccess.stat(context, reference)
     var status = when {
         !isUsableLocalReference(reference) -> LocalDetailStatus.MISSING
+        cn.partialy.pm.download.task.UriRepairJournal.hasUnresolved(context, reference) -> LocalDetailStatus.UNREADABLE
         stat.availability == DownloadArtifactAvailability.PERMISSION_REQUIRED -> LocalDetailStatus.PERMISSION_DENIED
         stat.availability == DownloadArtifactAvailability.MISSING -> LocalDetailStatus.MISSING
         stat.availability != DownloadArtifactAvailability.AVAILABLE -> LocalDetailStatus.UNREADABLE

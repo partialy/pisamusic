@@ -144,6 +144,11 @@ class LocalMusicLibrarySource @Inject constructor(
         physicalKeyCache.clear()
     }
 
+    internal fun invalidateEditedMetadata() {
+        lastDownloadsSnapshot = null
+        invalidatePreparedFirstPage()
+    }
+
     /** 在「我的」已显示时准备一页索引数据，入场期间不进行列表换页。 */
     internal suspend fun prepareFirstPage() = firstPageLock.withLock {
         val sort = LibrarySortStore(context).read(SortScope.library(null))
@@ -183,7 +188,7 @@ class LocalMusicLibrarySource @Inject constructor(
             if (blockedKeys.isNotEmpty() && keys(row.reference, row.fileSignature).any { it in blockedKeys }) {
                 return@mapNotNull null
             }
-            cachedDownload(task, row)
+            cachedDownload(task, row).withLocalMetadata(task)
         }
     }
 
@@ -240,18 +245,22 @@ class LocalMusicLibrarySource @Inject constructor(
                 )
             }
         }
-        val currentReferences = downloads.completedTasks(taskIds).associate { it.id to it.finalReference }
+        val currentTasks = downloads.completedTasks(taskIds).associateBy { it.id }
         val blockedKeys = UriRepairJournal.unresolvedReferenceKeys(context) ?: return emptyList()
-        val current = result.filter { item ->
-            currentReferences[item.taskId] == item.track.reference &&
-                (blockedKeys.isEmpty() || keys(item.track.reference, item.fileSignature).none { it in blockedKeys })
+        val current = result.mapNotNull { item ->
+            val task = currentTasks[item.taskId]?.takeIf { it.finalReference == item.track.reference }
+                ?: return@mapNotNull null
+            if (blockedKeys.isNotEmpty() && keys(item.track.reference, item.fileSignature).any { it in blockedKeys }) {
+                return@mapNotNull null
+            }
+            item.withLocalMetadata(task)
         }
         if (changedCoverRefs.isNotEmpty()) {
             LocalMediaCoverRepository.from(context).invalidateReferences(changedCoverRefs)
         }
         if (toUpsert.isNotEmpty() || taskIds == null) {
             val validIds = current.mapTo(hashSetOf()) { it.taskId }
-            persistDownloadCache(toUpsert.filter { it.taskId in validIds }, currentReferences.keys.takeIf { taskIds == null })
+            persistDownloadCache(toUpsert.filter { it.taskId in validIds }, currentTasks.keys.takeIf { taskIds == null })
         }
         if (taskIds == null) {
             lastDownloadsSnapshot = current
@@ -270,6 +279,9 @@ class LocalMusicLibrarySource @Inject constructor(
         }
         return current
     }
+
+    private fun Download.withLocalMetadata(task: DownloadTask): Download =
+        copy(track = track.copy(song = task.localDisplaySong(track.song)))
 
     private fun cachedDownload(task: DownloadTask, row: CachedDownloadRow): Download {
         val song = DownloadTaskFileReader.recordedSong(task).copy(
@@ -427,7 +439,9 @@ class LocalMusicLibrarySource @Inject constructor(
         if (downloadIds.isEmpty()) return imported
         val taskIds = downloadIds.mapTo(hashSetOf()) { it.removePrefix(DOWNLOAD_RECORD_PREFIX) }
         val completed = if (readFiles) readDownloads(taskIds).map { it.track }
-        else downloads.completedTasks(taskIds).map { task -> downloadTrack(task, DownloadTaskFileReader.recordedSong(task)) }
+        else downloads.completedTasks(taskIds).map { task ->
+            downloadTrack(task, task.localDisplaySong(DownloadTaskFileReader.recordedSong(task)))
+        }
         return imported + completed.associateBy { it.recordId }
     }
 
@@ -440,7 +454,7 @@ class LocalMusicLibrarySource @Inject constructor(
         val reference = task.finalReference ?: return null
         val lease = DownloadReferenceLeases.read(context, reference) ?: return null
         lease.use {
-            val file = DownloadTaskFileReader.readBlocking(context, task, withCover = false)
+            val file = DownloadTaskFileReader.readOriginal(context, task, withCover = false)
             if (!file.readable) return null
             val track = downloadTrack(task, file.song, file.displayName)
             val meta = file.metadata
@@ -593,7 +607,7 @@ class LocalMusicLibrarySource @Inject constructor(
         specs = track.specs,
     )
 
-    private companion object {
-        const val DOWNLOAD_RECORD_PREFIX = "download:"
+    internal companion object {
+        internal const val DOWNLOAD_RECORD_PREFIX = "download:"
     }
 }
