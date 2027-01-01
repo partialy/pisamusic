@@ -4,6 +4,8 @@ import android.graphics.Rect
 import android.view.inputmethod.EditorInfo
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetLocalSongMetadataEditBinding
 import cn.partialy.pm.ui.dialog.PmBottomSheet
@@ -23,6 +25,7 @@ internal object LocalSongMetadataEditSheet {
         capability: LocalSongWriteCapability,
         onSave: (LocalSongMetadataEditRequest) -> Unit,
     ) {
+        if (activity.isFinishing || activity.isDestroyed) return
         val dialog = PmBottomSheet.createDialog(
             context = activity,
             imeConfig = PmSheetImeConfig(
@@ -51,12 +54,20 @@ internal object LocalSongMetadataEditSheet {
             },
         )
 
+        val lifecycleObserver = object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                dialog.dismiss()
+            }
+        }
+        activity.lifecycle.addObserver(lifecycleObserver)
+
         dialog.setOnShowListener {
             PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.88f)
             PmMessage.register(dialog)
         }
         dialog.setOnDismissListener {
             PmMessage.unregister(dialog)
+            activity.lifecycle.removeObserver(lifecycleObserver)
         }
 
         b.editTitleInput.setText(initialTitle)

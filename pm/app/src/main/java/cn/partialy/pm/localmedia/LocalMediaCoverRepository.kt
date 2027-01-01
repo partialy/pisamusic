@@ -224,6 +224,7 @@ class LocalMediaCoverRepository @Inject constructor(
         signature: String,
         canCommit: () -> Boolean,
         onSaved: () -> Unit = {},
+        overwriteManual: Boolean = false,
     ): Boolean {
         check(store.resolve(path) != null)
         val saved = db.upsertLocalCoverMatch(
@@ -236,6 +237,7 @@ class LocalMediaCoverRepository @Inject constructor(
                 canCommit() && LocalFileSignature.reference(context, target.id) == signature
             },
             onSaved = onSaved,
+            overwriteManual = overwriteManual,
         )
         if (saved) {
             resolvedPathCache.remove(target.id)
@@ -245,7 +247,7 @@ class LocalMediaCoverRepository @Inject constructor(
         return saved
     }
 
-    /** 手动更换封面写回原文件不可用时的降级保存：写入本地封面缓存并立即刷新版本。 */
+    /** 手动更换封面写回原文件不可用时的降级保存：允许覆盖既有手动/自动匹配记录并立即刷新版本。 */
     internal fun saveManualCoverBytes(
         target: SongInfo,
         rawBytes: ByteArray,
@@ -257,7 +259,7 @@ class LocalMediaCoverRepository @Inject constructor(
             if (LocalFileSignature.reference(context, target.id) != signature) return@withPublicationLock false
             val effectiveSource = source?.takeIf { it.type != SongType.LOCAL }
             val path = if (effectiveSource != null) store.write(effectiveSource.type, encoded) else store.writeEmbedded(encoded)
-            val saved = if (effectiveSource != null) {
+            if (effectiveSource != null) {
                 save(
                     target = target,
                     source = effectiveSource,
@@ -265,13 +267,13 @@ class LocalMediaCoverRepository @Inject constructor(
                     method = LocalMediaMatchMethod.MANUAL,
                     signature = signature,
                     canCommit = { true },
+                    overwriteManual = true,
                 )
             } else {
-                db.upsertLocalEmbeddedCover(target, path, signature).also { ok ->
+                db.upsertLocalEmbeddedCover(target, path, signature, overwriteMatched = true).also { ok ->
                     if (ok) invalidateReferences(setOf(target.id))
                 }
             }
-            saved
         }
     }
 }

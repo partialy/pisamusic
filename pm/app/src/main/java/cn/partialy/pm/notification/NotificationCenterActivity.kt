@@ -20,6 +20,7 @@ import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -652,7 +653,7 @@ class NotificationCenterActivity : BaseActivity() {
         } else {
             HyperOsSpringSlideTransitionSpec.exitDurationMs
         }
-        binding.viewList.isVisible = true
+        binding.viewList.isInvisible = false
         binding.viewDetail.isVisible = true
         attachDetailScrim(HyperOsSpringSlideTransitionSpec.resolveScrimAlphaForEased(startEased))
         renderDetailFrame(startEased, pageWidth)
@@ -701,6 +702,7 @@ class NotificationCenterActivity : BaseActivity() {
         detachDetailScrim()
         HyperOsSpringSlideTransitionSpec.resetView(binding.viewDetail)
         HyperOsSpringSlideTransitionSpec.resetView(binding.viewList)
+        binding.viewList.isInvisible = detailOpen
         binding.viewDetail.isVisible = detailOpen
         binding.viewList.importantForAccessibility = if (detailOpen) {
             View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS

@@ -7,6 +7,7 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.search.SearchSource
 import cn.partialy.pm.network.search.SongSearchRepository
+import cn.partialy.pm.ui.playlistdetail.toSizedCoverCandidates
 import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.SongCoverUrl
 import kotlinx.coroutines.CancellationException
@@ -44,7 +45,7 @@ internal data class LocalCoverInitialInfo(
 )
 
 /**
- * 复用现有封面 URL 规则按目标清晰度构造降级候选链：
+ * 复用 [toSizedCoverCandidates] 按目标清晰度构造降级候选链：
  * 优先请求选定档位（如 1600 / 1024 / 512 / 256），某档不存在或下载失败时依次回退至下一档。
  */
 internal fun buildCoverSizeCandidates(
@@ -52,44 +53,19 @@ internal fun buildCoverSizeCandidates(
     originalUrl: String,
     targetSize: Int,
 ): List<String> {
-    val trimmed = originalUrl.trim()
-    if (trimmed.isBlank()) return emptyList()
-    val original = if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
-    val uri = runCatching { URI(original.replace("{size}", targetSize.toString())) }.getOrNull()
-        ?: return emptyList()
-    if (uri.scheme !in listOf("http", "https") || uri.host.isNullOrBlank()) return emptyList()
-
-    val host = uri.host.lowercase()
-    val kgHost = host == "kgimg.com" || host.endsWith(".kgimg.com") ||
-        host == "kugou.com" || host.endsWith(".kugou.com")
-    val wyHost = host == "music.126.net" || host.endsWith(".music.126.net")
-    val qqHost = host == "gtimg.cn" || host.endsWith(".gtimg.cn") ||
-        host == "y.qq.com" || host.endsWith(".y.qq.com")
-
     val tiers = CoverResolution.ALL_DESC.filter { it <= targetSize }.ifEmpty { listOf(256) }
-
-    val rawCandidates = when {
-        source == SongType.KG || source == SongType.KGL || kgHost -> {
-            val secure = if (uri.scheme == "http") original.replaceFirst("http:", "https:") else original
-            val kgTiers = (tiers + listOf(480, 240)).filter { it <= maxOf(targetSize, 480) }.distinct()
-            kgTiers.map { size -> rewriteKgCoverSize(secure, size) }
-        }
-        source == SongType.WY || wyHost -> {
-            val secure = if (uri.scheme == "http") original.replaceFirst("http:", "https:") else original
-            tiers.map { size -> rewriteWyCoverSize(secure, size) }
-        }
-        source == SongType.QQ || qqHost -> {
-            // QQ 常见 CDN 尺寸含 800 / 500 / 300，保留目标档位后按降序补充常规档位兜底
-            val qqTiers = (tiers + listOf(800, 500, 300))
-                .filter { it <= targetSize || (targetSize == 256 && it == 300) }
-                .distinct()
-                .sortedDescending()
-            qqTiers.map { size -> rewriteQqCoverSize(original, size) }
-        }
-        else -> listOf(original)
+    val defaultSizes = when (source) {
+        SongType.KG, SongType.KGL -> (tiers + listOf(480, 240))
+            .filter { it <= maxOf(targetSize, 480) }
+            .distinct()
+            .sortedDescending()
+        else -> tiers
     }
-
-    return (rawCandidates + original.takeUnless { "{size}" in it }.orEmpty())
+    val qqSizes = (tiers + listOf(800, 500, 300))
+        .filter { it <= targetSize || (targetSize == 256 && it == 300) }
+        .distinct()
+        .sortedDescending()
+    return toSizedCoverCandidates(source, originalUrl, defaultSizes = defaultSizes, qqSizes = qqSizes)
         .filter { url ->
             runCatching {
                 val parsed = URI(url)
@@ -97,35 +73,7 @@ internal fun buildCoverSizeCandidates(
                     parsed.rawUserInfo == null && "{size}" !in url
             }.getOrDefault(false)
         }
-        .distinct()
 }
-
-private val kgStdMusicRegex = Regex("^(https?://[^/?#]+/stdmusic/)\\d+(/)", RegexOption.IGNORE_CASE)
-private val qqCoverSizeRegex = Regex("(/music/photo_new/T002R)\\d+x\\d+(M000[A-Za-z0-9]+\\.(?:jpg|png|webp))", RegexOption.IGNORE_CASE)
-
-private fun rewriteKgCoverSize(original: String, size: Int): String {
-    val replaced = original.replace("{size}", size.toString())
-    return kgStdMusicRegex.replace(replaced) { "${it.groupValues[1]}$size${it.groupValues[2]}" }
-}
-
-private fun rewriteWyCoverSize(original: String, size: Int): String {
-    val uri = runCatching { URI(original) }.getOrNull() ?: return original
-    val query = uri.rawQuery.orEmpty()
-    val param = Regex("(^|&)param=\\d+y\\d+(?=&|$)")
-    val thumbnail = Regex("(^|&)thumbnail=\\d+y\\d+(?=&|$)")
-    val next = when {
-        param.containsMatchIn(query) -> query.replace(param) { "${it.groupValues[1]}param=${size}y$size" }
-        thumbnail.containsMatchIn(query) -> query.replace(thumbnail) { "${it.groupValues[1]}thumbnail=${size}y$size" }
-        "param=" in query || "thumbnail=" in query -> return original
-        query.isEmpty() -> "param=${size}y$size"
-        else -> "$query&param=${size}y$size"
-    }
-    return original.substringBefore('?').substringBefore('#') + "?" + next +
-        (uri.rawFragment?.let { "#$it" } ?: "")
-}
-
-private fun rewriteQqCoverSize(original: String, size: Int): String =
-    qqCoverSizeRegex.replace(original) { "${it.groupValues[1]}${size}x$size${it.groupValues[2]}" }
 
 /**
  * 更换封面候选查询服务：

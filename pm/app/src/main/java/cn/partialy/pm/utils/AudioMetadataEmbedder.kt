@@ -155,7 +155,7 @@ object AudioMetadataEmbedder {
         var coverWritten = false
         val targetMaxCoverDim = maxCoverDimension.coerceIn(128, 2048)
         if (hasCover) {
-            val cover = coverBytes!!
+            val cover = coverBytes
             when (ext) {
                 "flac" -> {
                     coverWritten = attachFlacPicture(tag, cover, targetMaxCoverDim)

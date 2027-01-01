@@ -4,11 +4,21 @@ import cn.partialy.pm.model.SongType
 import java.net.URI
 
 /** 仅为详情大封面生成请求候选；不改写用于收藏和分享的原始地址。 */
-fun toHeroCoverCandidates(source: SongType?, originalUrl: String): List<String> {
+fun toHeroCoverCandidates(source: SongType?, originalUrl: String): List<String> =
+    toSizedCoverCandidates(source, originalUrl, defaultSizes = listOf(1024, 720, 480, 240))
+
+/** 按指定尺寸降序生成合法的远程封面候选链，供详情大图与更换封面多清晰度回退共用。 */
+internal fun toSizedCoverCandidates(
+    source: SongType?,
+    originalUrl: String,
+    defaultSizes: List<Int>,
+    qqSizes: List<Int> = listOf(800, 500, 300),
+): List<String> {
     if (originalUrl.isBlank()) return emptyList()
     val trimmed = originalUrl.trim()
     val original = if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
-    val uri = runCatching { URI(original.replace("{size}", "1024")) }.getOrNull()
+    val probeSize = defaultSizes.firstOrNull() ?: 1024
+    val uri = runCatching { URI(original.replace("{size}", probeSize.toString())) }.getOrNull()
         ?: return listOf(original)
     if (uri.scheme !in listOf("http", "https") || uri.host == null) return listOf(original)
     val host = uri.host.lowercase()
@@ -18,20 +28,35 @@ fun toHeroCoverCandidates(source: SongType?, originalUrl: String): List<String> 
     val kwHost = host == "kuwo.cn" || host.endsWith(".kuwo.cn")
     val qqHost = host == "gtimg.cn" || host.endsWith(".gtimg.cn") ||
         host == "y.qq.com" || host.endsWith(".y.qq.com")
-    val sizes = listOf(1024, 720, 480, 240)
     val candidates = when {
-        (source == SongType.KG || kgHost) && "{size}" in original -> sizes.map { original.replace("{size}", it.toString()) }
-        kgHost -> sizes.map { cn.partialy.pm.utils.SongCoverUrl.getKgImageUrl(original, it) }
-        wyHost -> sizes.map { wyDetailCover(original, uri, it) }
-        kwHost -> sizes.map { kwDetailCover(original, it) }
-        qqHost -> listOf(800, 500, 300).map { qqDetailCover(original, it) }
+        (source == SongType.KG || source == SongType.KGL || kgHost) && "{size}" in original -> {
+            val secure = if (kgHost && uri.scheme == "http") original.replaceFirst("http:", "https:") else original
+            defaultSizes.map { secure.replace("{size}", it.toString()) }
+        }
+        kgHost -> {
+            val secure = if (uri.scheme == "http") original.replaceFirst("http:", "https:") else original
+            defaultSizes.map { kgDetailCover(secure, it) }
+        }
+        source == SongType.WY || wyHost -> {
+            val secure = if (uri.scheme == "http") original.replaceFirst("http:", "https:") else original
+            val secureUri = runCatching { URI(secure) }.getOrNull() ?: uri
+            defaultSizes.map { wyDetailCover(secure, secureUri, it) }
+        }
+        kwHost -> defaultSizes.map { kwDetailCover(original, it) }
+        source == SongType.QQ || qqHost -> qqSizes.map { qqDetailCover(original, it) }
         else -> listOf(original)
     }
     return (candidates + original.takeUnless { "{size}" in it }.orEmpty()).filter(String::isNotBlank).distinct()
 }
 
+private val kgStdMusicSizeRegex = Regex("^(https?://[^/?#]+/stdmusic/)\\d+(/)", RegexOption.IGNORE_CASE)
 private val kwCoverSizeRegex = Regex("^(https?://[^/?#]+/(?:wmvpic|star/albumcover)/)\\d+(/)", RegexOption.IGNORE_CASE)
 private val qqCoverSizeRegex = Regex("(/music/photo_new/T002R)\\d+x\\d+(M000[A-Za-z0-9]+\\.(?:jpg|png|webp))", RegexOption.IGNORE_CASE)
+
+private fun kgDetailCover(original: String, size: Int): String {
+    val replaced = original.replace("{size}", size.toString())
+    return kgStdMusicSizeRegex.replace(replaced) { "${it.groupValues[1]}$size${it.groupValues[2]}" }
+}
 
 private fun kwDetailCover(original: String, size: Int): String =
     kwCoverSizeRegex.replace(original) { "${it.groupValues[1]}$size${it.groupValues[2]}" }

@@ -335,9 +335,7 @@ internal class LocalSongDetailFragment : Fragment() {
                 metadataEditCoordinator.checkWriteCapability(track)
             }
             if (!isAdded || host.isFinishing || host.isDestroyed) return@launch
-            val initialTitle = data.embedded?.title?.takeIf(String::isNotBlank) ?: track.song.name
-            val initialArtist = data.embedded?.artist?.takeIf(String::isNotBlank) ?: track.song.artist
-            val initialAlbum = data.embedded?.album?.takeIf(String::isNotBlank) ?: track.song.album.orEmpty()
+            val (initialTitle, initialArtist, initialAlbum) = resolveEditableInitialFields(data)
             LocalSongMetadataEditSheet.show(
                 activity = host,
                 track = track,
@@ -349,6 +347,16 @@ internal class LocalSongDetailFragment : Fragment() {
                 submitEditRequest(request, capability)
             }
         }
+    }
+
+    /** 优先回填 PM 曲库最新展示值（避免仅更新曲库后再次打开回填文件旧标签），缺失或 <unknown> 时回退嵌入标签。 */
+    private fun resolveEditableInitialFields(data: LocalSongDetailData): Triple<String, String, String> {
+        fun clean(raw: String?): String = raw.orEmpty().trim().takeUnless { it.equals("<unknown>", ignoreCase = true) }.orEmpty()
+        val track = data.track
+        val title = clean(track.song.name).ifBlank { clean(data.embedded?.title) }
+        val artist = clean(track.song.artist).ifBlank { clean(data.embedded?.artist) }
+        val album = clean(track.song.album).ifBlank { clean(data.embedded?.album) }
+        return Triple(title, artist, album)
     }
 
     private fun submitEditRequest(
@@ -397,8 +405,7 @@ internal class LocalSongDetailFragment : Fragment() {
     private fun openCoverPickerSheet(data: LocalSongDetailData) {
         val host = activity ?: return
         val track = data.track
-        val initialTitle = data.embedded?.title?.takeIf(String::isNotBlank) ?: track.song.name
-        val initialArtist = data.embedded?.artist?.takeIf(String::isNotBlank) ?: track.song.artist
+        val (initialTitle, initialArtist, _) = resolveEditableInitialFields(data)
         LocalCoverPickerSheet.show(
             activity = host,
             track = track,
@@ -406,7 +413,12 @@ internal class LocalSongDetailFragment : Fragment() {
             initialArtist = initialArtist,
             searchService = coverSearchService,
             onSelectRemote = { sourceSong, resolution ->
-                dispatchRemoteCover(track, sourceSong, resolution)
+                dispatchCoverReplaceWithConsent(
+                    track = track,
+                    pendingConsent = PendingCoverConsent.Remote(track, sourceSong, resolution),
+                ) { writable ->
+                    metadataEditCoordinator.submitRemoteCoverReplace(track, sourceSong, resolution, writeToAudioFile = writable)
+                }
             },
             onPickLocal = { resolution ->
                 pendingLocalCoverResolution = resolution
@@ -416,44 +428,24 @@ internal class LocalSongDetailFragment : Fragment() {
         )
     }
 
-    private fun dispatchRemoteCover(
-        track: cn.partialy.pm.utils.LocalLibraryTrack,
-        sourceSong: SongInfo,
-        resolution: CoverResolution,
-    ) {
-        viewLifecycleOwner.lifecycleScope.launch {
-            val capability = withContext(Dispatchers.IO) {
-                metadataEditCoordinator.checkWriteCapability(track)
-            }
-            if (capability is LocalSongWriteCapability.NeedsMediaStoreConsent &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && isAdded
-            ) {
-                val host = activity ?: return@launch
-                val launched = runCatching {
-                    val sender = MediaStore.createWriteRequest(
-                        host.contentResolver,
-                        listOf(capability.mediaUri),
-                    ).intentSender
-                    pendingCoverConsent = PendingCoverConsent.Remote(track, sourceSong, resolution)
-                    writeConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
-                }.isSuccess
-                if (launched) return@launch
-                pendingCoverConsent = null
-            }
-            metadataEditCoordinator.submitRemoteCoverReplace(
-                track = track,
-                sourceSong = sourceSong,
-                resolution = resolution,
-                writeToAudioFile = capability is LocalSongWriteCapability.Writable,
-            )
-        }
-    }
-
     private fun dispatchLocalImageCover(
         track: cn.partialy.pm.utils.LocalLibraryTrack,
         imageUri: Uri,
         resolution: CoverResolution,
     ) {
+        dispatchCoverReplaceWithConsent(
+            track = track,
+            pendingConsent = PendingCoverConsent.LocalImage(track, imageUri, resolution),
+        ) { writable ->
+            metadataEditCoordinator.submitLocalImageCoverReplace(track, imageUri, resolution, writeToAudioFile = writable)
+        }
+    }
+
+    private fun dispatchCoverReplaceWithConsent(
+        track: cn.partialy.pm.utils.LocalLibraryTrack,
+        pendingConsent: PendingCoverConsent,
+        onSubmit: (writeToAudioFile: Boolean) -> Unit,
+    ) {
         viewLifecycleOwner.lifecycleScope.launch {
             val capability = withContext(Dispatchers.IO) {
                 metadataEditCoordinator.checkWriteCapability(track)
@@ -467,18 +459,13 @@ internal class LocalSongDetailFragment : Fragment() {
                         host.contentResolver,
                         listOf(capability.mediaUri),
                     ).intentSender
-                    pendingCoverConsent = PendingCoverConsent.LocalImage(track, imageUri, resolution)
+                    pendingCoverConsent = pendingConsent
                     writeConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
                 }.isSuccess
                 if (launched) return@launch
                 pendingCoverConsent = null
             }
-            metadataEditCoordinator.submitLocalImageCoverReplace(
-                track = track,
-                imageUri = imageUri,
-                resolution = resolution,
-                writeToAudioFile = capability is LocalSongWriteCapability.Writable,
-            )
+            onSubmit(capability is LocalSongWriteCapability.Writable)
         }
     }
 

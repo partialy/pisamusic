@@ -7,8 +7,12 @@ import android.view.inputmethod.EditorInfo
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetLocalCoverPickerBinding
@@ -19,6 +23,7 @@ import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmSheetImeConfig
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
@@ -45,6 +50,7 @@ internal object LocalCoverPickerSheet {
         onSelectRemote: (sourceSong: SongInfo, resolution: CoverResolution) -> Unit,
         onPickLocal: (resolution: CoverResolution) -> Unit,
     ) {
+        if (activity.isFinishing || activity.isDestroyed) return
         val dialog = PmBottomSheet.createDialog(
             context = activity,
             imeConfig = PmSheetImeConfig(
@@ -64,7 +70,6 @@ internal object LocalCoverPickerSheet {
             alwaysHiddenOnShow = true,
         )
 
-        val density = activity.resources.displayMetrics.density
         b.btnPickLocalImage.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 999f
@@ -84,7 +89,6 @@ internal object LocalCoverPickerSheet {
 
         b.coverSearchInput.setText(activeQuery)
 
-        // 清晰度分段（256 / 512 / 1024 / 1600）
         b.coverResolutionSegment.setStyle(PmSegmentStyle.Compact.copy(heightDp = 30f, equalWidth = true))
         b.coverResolutionSegment.submitItems(
             CoverResolution.entries.map { PmSegmentItem(it.name, it.label) },
@@ -112,7 +116,7 @@ internal object LocalCoverPickerSheet {
             b.coverCandidateGrid.isVisible = !loading && items.isNotEmpty()
             b.coverEmptyView.isVisible = !loading && items.isEmpty()
             if (emptyText != null) b.coverEmptyView.text = emptyText
-            adapter.submit(items)
+            adapter.submitList(items)
         }
 
         fun loadForSource(source: SongType, forceRefresh: Boolean = false) {
@@ -163,7 +167,6 @@ internal object LocalCoverPickerSheet {
                 }
             }
 
-            // 首次打开：先探测 PM info，若有原音源则自动切到对应分段并置顶原曲封面
             showState(true, emptyList())
             loadJob = activity.lifecycleScope.launch {
                 try {
@@ -204,13 +207,23 @@ internal object LocalCoverPickerSheet {
             onPickLocal(selectedResolution)
         }
 
+        val lifecycleObserver = object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                dialog.dismiss()
+            }
+        }
+        activity.lifecycle.addObserver(lifecycleObserver)
+
         dialog.setOnShowListener {
             PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.88f)
+            PmMessage.register(dialog)
         }
         dialog.setOnDismissListener {
             closed = true
             loadJob?.cancel()
             loadJob = null
+            PmMessage.unregister(dialog)
+            activity.lifecycle.removeObserver(lifecycleObserver)
         }
 
         b.root.requestFocus()
@@ -219,23 +232,15 @@ internal object LocalCoverPickerSheet {
 
     private class CandidateAdapter(
         private val onClick: (LocalCoverPickerCandidate) -> Unit,
-    ) : RecyclerView.Adapter<CandidateAdapter.Holder>() {
-        private var items: List<LocalCoverPickerCandidate> = emptyList()
-
-        fun submit(next: List<LocalCoverPickerCandidate>) {
-            items = next
-            notifyDataSetChanged()
-        }
+    ) : ListAdapter<LocalCoverPickerCandidate, CandidateAdapter.Holder>(DIFF_CALLBACK) {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
             val binding = ItemLocalCoverCandidateBinding.inflate(LayoutInflater.from(parent.context), parent, false)
             return Holder(binding)
         }
 
-        override fun getItemCount(): Int = items.size
-
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            holder.bind(items[position])
+            holder.bind(getItem(position))
         }
 
         inner class Holder(
@@ -248,6 +253,10 @@ internal object LocalCoverPickerSheet {
                     cornerRadius = 5f * density
                     setColor(ContextCompat.getColor(b.root.context, R.color.search_brand))
                 }
+                b.root.setOnClickListener {
+                    val pos = bindingAdapterPosition
+                    if (pos != RecyclerView.NO_POSITION) onClick(getItem(pos))
+                }
             }
 
             fun bind(item: LocalCoverPickerCandidate) {
@@ -259,7 +268,22 @@ internal object LocalCoverPickerSheet {
                     error(R.drawable.default_music_cover)
                     crossfade(true)
                 }
-                b.root.setOnClickListener { onClick(item) }
+            }
+        }
+
+        private companion object {
+            val DIFF_CALLBACK = object : DiffUtil.ItemCallback<LocalCoverPickerCandidate>() {
+                override fun areItemsTheSame(
+                    oldItem: LocalCoverPickerCandidate,
+                    newItem: LocalCoverPickerCandidate,
+                ): Boolean = oldItem.song.type == newItem.song.type &&
+                    oldItem.previewUrl == newItem.previewUrl &&
+                    oldItem.isOriginalSource == newItem.isOriginalSource
+
+                override fun areContentsTheSame(
+                    oldItem: LocalCoverPickerCandidate,
+                    newItem: LocalCoverPickerCandidate,
+                ): Boolean = oldItem == newItem
             }
         }
     }
