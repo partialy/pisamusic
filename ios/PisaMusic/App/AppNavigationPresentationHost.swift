@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 窗口级详情和设置层覆盖在原生导航上，保留主 Tab、返回栈及迷你播放器的布局。
+/// 窗口级详情、设置及独立页面覆盖在原生导航上，保留进入前的返回栈与布局。
 struct AppNavigationPresentationHost: View {
     let catalog: any MusicCatalogRepository
     let compact: Bool
@@ -17,7 +17,7 @@ struct AppNavigationPresentationHost: View {
     var body: some View {
         GeometryReader { geometry in
             let drawerEnabled = !compact && geometry.size.width >= 680 && !dynamicTypeSize.isAccessibilitySize
-            let hasOverlay = router.detailDrawerRoute != nil || router.settingsPresented
+            let hasOverlay = router.detailDrawerRoute != nil || router.settingsPresented || router.contactAuthorPresented
 
             AppTabNavigation(catalog: catalog, compact: compact, tabSearch: tabSearch)
                 .allowsHitTesting(!hasOverlay)
@@ -57,8 +57,8 @@ struct AppNavigationPresentationHost: View {
                 }
                 .id(route)
                 .onDisappear(perform: router.clearClosedDetailDrawerPath)
-                .allowsHitTesting(!router.settingsPresented)
-                .accessibilityHidden(router.settingsPresented)
+                .allowsHitTesting(!router.settingsPresented && !router.contactAuthorPresented)
+                .accessibilityHidden(router.settingsPresented || router.contactAuthorPresented)
                 .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                 .zIndex(2)
             }
@@ -72,12 +72,23 @@ struct AppNavigationPresentationHost: View {
                     PisaTheme.canvas.ignoresSafeArea()
                 }
                 .environment(\.dockScrollMargin, 0)
+                .allowsHitTesting(!router.contactAuthorPresented)
+                .accessibilityHidden(router.contactAuthorPresented)
                 .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                 .zIndex(3)
+            }
+
+            if router.contactAuthorPresented {
+                ContactAuthorView(onClose: router.closeContactAuthor)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .environment(\.dockScrollMargin, 0)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .zIndex(4)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
         .animation(presentationAnimation, value: router.detailDrawerRoute)
         .animation(presentationAnimation, value: router.settingsPresented)
+        .animation(presentationAnimation, value: router.contactAuthorPresented)
     }
 }

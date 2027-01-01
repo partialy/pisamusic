@@ -23,6 +23,7 @@ struct ContentView: View {
     @State private var redemption = RedemptionStore()
     @State private var thirdPartyAccounts = ThirdPartyAccountStore()
     @State private var cardNotifications = PisaCardNotificationCenter()
+    @State private var contactAuthor = ContactAuthorStore()
     @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
     #if DEBUG
@@ -75,6 +76,7 @@ struct ContentView: View {
         .environment(redemption)
         .environment(thirdPartyAccounts)
         .environment(cardNotifications)
+        .environment(contactAuthor)
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
             presentation.configure(style: UIDevice.current.userInterfaceIdiom == .pad && !preview ? .slide : .jelly)
         }
@@ -106,6 +108,8 @@ struct ContentView: View {
             case .localMusic, .cloud:
                 router.select(.library)
                 router.open(target == .cloud ? .cloud : .localMusic)
+            case .contactAuthor:
+                router.open(.sidebarFeature(.contactAuthor))
             case .playlist:
                 if let playlist = catalog.home.playlists.first { router.open(.collection(playlist)) }
             }

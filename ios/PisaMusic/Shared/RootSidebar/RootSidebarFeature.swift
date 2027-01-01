@@ -1,4 +1,4 @@
-/// 侧栏暂未接入服务的独立功能入口，统一由现有导航栈展示占位页。
+/// 侧栏功能入口，由窗口路由统一分发展示。
 enum RootSidebarFeature: String, Hashable {
     case scan = "扫一扫"
     case recognition = "听歌识曲"

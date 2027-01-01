@@ -8,6 +8,7 @@ struct SettingsUtilitySections: View {
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(LibraryPlaylistStore.self) private var localPlaylists
     @Environment(LocalMusicStore.self) private var localMusic
+    @Environment(AppRouter.self) private var router
 
     private var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"
@@ -33,7 +34,17 @@ struct SettingsUtilitySections: View {
             Section("反馈与支持") {
                 SettingsUnavailableRow(title: "提交意见反馈")
                 SettingsUnavailableRow(title: "反馈历史")
-                SettingsUnavailableRow(title: "联系作者")
+                Button { router.open(.sidebarFeature(.contactAuthor)) } label: {
+                    HStack(spacing: 8) {
+                        Text("联系作者")
+                            .foregroundStyle(PisaTheme.text)
+                        Spacer()
+                        PisaIcon("chevron.right", size: 15)
+                            .foregroundStyle(PisaTheme.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         case .announcements:
             Section("系统公告") {

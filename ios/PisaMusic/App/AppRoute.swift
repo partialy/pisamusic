@@ -99,10 +99,10 @@ enum AppRoute: Hashable {
         }
     }
 
-    /// 账号、设置与专用搜索入口保留各自的展示方式。
+    /// 账号、设置、联系作者与专用搜索入口保留各自的展示方式。
     var usesDetailDrawer: Bool {
         switch self {
-        case .search, .settings, .account, .login, .accountFeature: false
+        case .search, .settings, .account, .login, .accountFeature, .sidebarFeature(.contactAuthor): false
         default: true
         }
     }

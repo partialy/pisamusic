@@ -63,7 +63,7 @@ struct DailyRecommendationCard: View {
                 DailyLottieArtwork(
                     asset: theme.asset,
                     resourceName: theme.asset + (colorScheme == .dark ? "Dark" : "Light"),
-                    isPlaying: isVisible && isInViewport && scenePhase == .active && !playerPresentation.isActive && router?.detailDrawerRoute == nil && router?.settingsPresented != true
+                    isPlaying: isVisible && isInViewport && scenePhase == .active && !playerPresentation.isActive && router?.detailDrawerRoute == nil && router?.settingsPresented != true && router?.contactAuthorPresented != true
                 )
                 .opacity(dynamicTypeSize.isAccessibilitySize ? 0.45 : 1)
             }

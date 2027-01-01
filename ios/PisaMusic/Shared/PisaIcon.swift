@@ -35,6 +35,12 @@ struct PisaIcon: View {
     }
 
     private static let assets: [String: String] = [
+        "face.smiling": "ic_im_emoji_24",
+        "plus": "ic_add_24",
+        "pin": "ic_im_pin_14",
+        "archivebox": "ic_im_archive_24",
+        "photo": "ic_image_24",
+        "doc": "ic_im_file_24",
         "magnifyingglass": "ic_search_24",
         "house": "ic_nav_home_24",
         "house.fill": "ic_nav_home_24",

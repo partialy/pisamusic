@@ -68,6 +68,7 @@ final class AppRouter {
     var accountCard: AccountCard?
     private(set) var settingsPresented = false
     var settingsPath: [AppRoute] = []
+    private(set) var contactAuthorPresented = false
     private(set) var detailDrawerRoute: AppRoute?
     var detailDrawerPath: [AppRoute] = []
     private var detailDrawerEnabled = false
@@ -107,6 +108,10 @@ final class AppRouter {
     func closeSettings() {
         settingsPresented = false
         settingsPath.removeAll()
+    }
+
+    func closeContactAuthor() {
+        contactAuthorPresented = false
     }
 
     func presentsDetailDrawer(_ route: AppRoute) -> Bool {
@@ -156,6 +161,11 @@ final class AppRouter {
     }
 
     func open(_ route: AppRoute) {
+        if route == .sidebarFeature(.contactAuthor) {
+            contactAuthorPresented = true
+            return
+        }
+
         if route == .settings {
             settingsPresented = true
             return
