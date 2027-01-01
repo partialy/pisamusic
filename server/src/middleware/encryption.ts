@@ -360,7 +360,7 @@ function verifyAndDecryptV2Request(
  * 端到端加密与全请求签名中间件。挂在 express.json() 之后、业务路由之前。
  * - 命中明文白名单：若请求体携带 `isEnc: true` 信封，按请求版本自动解密；响应保持明文直通。
  * - 非白名单路径：
- *   - `x-pm-enc-ver: 2`：按 `x-pm-enc-platform`（android / desktop）走 V2 验签与 AES-128-GCM（含 AAD）加解密。
+ *   - `x-pm-enc-ver: 2`：按 `x-pm-enc-platform`（android / desktop / ios）走 V2 验签与 AES-128-GCM（含 AAD）加解密。
  *   - 缺省或 `x-pm-enc-ver: 1`：仅放行 `/api/admin/*`、固定更新检测路径或 `ENC_ALLOW_LEGACY_V1_ALL=true`，
  *     其余一律返回 401 `ENCRYPTION_UPGRADE_REQUIRED`。
  */

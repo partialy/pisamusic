@@ -23,3 +23,5 @@
 - 数据库升级与版本校验 V2：沿用现有版本账本，FAST/FULL、CLI 和 Admin 检查入口见 [Schema V2](apidoc/databaseMigration/schema.md)。
 
 - 功能分离部署 V1：主机/从机内网 HTTP 注册与取链调度，参见 [节点管理](apidoc/admin/nodes.md)。
+
+- iOS / iPadOS 使用独立 V2 平台与构建环境密钥，配置及派生见 [加密协议](apidoc/common/overview.md#23-v2-密钥派生aad-与签名规范)。
