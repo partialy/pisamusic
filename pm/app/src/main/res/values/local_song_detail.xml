@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 本地歌曲详情：界面文案 -->
+    <string name="local_song_detail_title">本地文件详情</string>
+    <string name="local_song_detail_loading">正在读取本地文件…</string>
+    <string name="local_song_detail_not_local">当前内容不是可信本机歌曲</string>
+    <string name="local_song_detail_not_found">未在本机曲库中找到对应曲目</string>
+    <string name="local_song_detail_lyric_matched">已匹配歌词</string>
+    <string name="local_song_detail_tag_year_track">年份 / 音轨号</string>
+    <string name="local_song_detail_tag_encoder">编码器</string>
+    <string name="local_song_detail_unknown">—</string>
+
+    <string name="local_song_detail_status_available">文件可用</string>
+    <string name="local_song_detail_status_missing">文件缺失</string>
+    <string name="local_song_detail_status_permission">无法访问</string>
+    <string name="local_song_detail_status_unreadable">不可读取</string>
+    <string name="local_song_detail_status_changed">文件已变化</string>
+    <string name="local_song_detail_missing_title">原音频文件已移动或无法访问</string>
+    <string name="local_song_detail_missing_desc">未检测到可读取的音频，播放与词图补全不可用</string>
+
+    <string name="local_song_detail_play">播放本地文件</string>
+    <string name="local_song_detail_play_loading">正在读取…</string>
+    <string name="local_song_detail_play_disabled">文件缺失 · 无法播放</string>
+    <string name="local_song_detail_play_permission">无法访问 · 无法播放</string>
+    <string name="local_song_detail_play_unreadable">不可读取 · 无法播放</string>
+    <string name="local_song_detail_play_cd">播放本地音频</string>
+    <string name="local_song_detail_next_cd">下一首播放</string>
+    <string name="local_song_detail_like_cd">红心收藏</string>
+    <string name="local_song_detail_add_playlist_cd">添加到歌单</string>
+    <string name="local_song_detail_like_added">已添加到我喜欢的音乐</string>
+    <string name="local_song_detail_like_removed">已取消收藏</string>
+
+    <string name="local_song_detail_spec_title">音频技术规格</string>
+    <string name="local_song_detail_spec_grade">音质等级 · %1$s</string>
+    <string name="local_song_detail_spec_grade_unknown">音质等级 · 未知</string>
+    <string name="local_song_detail_spec_codec">格式编码</string>
+    <string name="local_song_detail_spec_rate">采样率</string>
+    <string name="local_song_detail_spec_bit">位深</string>
+    <string name="local_song_detail_spec_bitrate">比特率</string>
+    <string name="local_song_detail_spec_khz">%1$s kHz</string>
+    <string name="local_song_detail_spec_bit_value">%1$s bit</string>
+    <string name="local_song_detail_spec_kbps">%1$s kbps</string>
+    <string name="local_song_detail_spec_channel">声道：%1$s</string>
+    <string name="local_song_detail_spec_duration">时长：%1$s</string>
+    <string name="local_song_detail_channel_stereo">立体声 (%1$d ch)</string>
+    <string name="local_song_detail_channel_mono">单声道 (%1$d ch)</string>
+    <string name="local_song_detail_channel_count">%1$d ch</string>
+
+    <string name="local_song_detail_attach_title">媒体附着与匹配</string>
+    <string name="local_song_detail_auto_match">一键补全 ›</string>
+    <string name="local_song_detail_attach_cover">歌曲封面</string>
+    <string name="local_song_detail_attach_lyric">本地歌词</string>
+    <string name="local_song_detail_attach_source">关联音源</string>
+    <string name="local_song_detail_cover_embedded">内嵌封面</string>
+    <string name="local_song_detail_cover_matched">已匹配封面</string>
+    <string name="local_song_detail_cover_none">无封面</string>
+    <string name="local_song_detail_cover_pending">待匹配</string>
+    <string name="local_song_detail_lyric_yes">已有本地歌词</string>
+    <string name="local_song_detail_lyric_no">未找到歌词</string>
+    <string name="local_song_detail_source_linked">已关联 %1$s</string>
+    <string name="local_song_detail_source_local">仅本地文件</string>
+    <string name="local_song_detail_source_offline">离线模式 · 不联动</string>
+    <string name="local_song_detail_cover_preview">预览封面</string>
+    <string name="local_song_detail_match_scope">当前歌曲</string>
+    <string name="local_song_detail_match_unavailable">词图补全暂不可用</string>
+
+    <string name="local_song_detail_file_title">文件与存储</string>
+    <string name="local_song_detail_copy_path">复制路径</string>
+    <string name="local_song_detail_copy_file_name">复制文件名</string>
+    <string name="local_song_detail_copied">已复制到剪贴板</string>
+    <string name="local_song_detail_file_name">文件名</string>
+    <string name="local_song_detail_path">存储路径</string>
+    <string name="local_song_detail_size">文件体积</string>
+    <string name="local_song_detail_mime">MIME / 容器</string>
+    <string name="local_song_detail_folder">所属扫描目录</string>
+    <string name="local_song_detail_modified">修改时间</string>
+    <string name="local_song_detail_size_mb">%1$.2f MB</string>
+    <string name="local_song_detail_size_kb">%1$.1f KB</string>
+    <string name="local_song_detail_size_bytes">%1$d B</string>
+    <string name="local_song_detail_modified_at">%1$tY-%1$tm-%1$td %1$tH:%1$tM:%1$tS</string>
+
+    <string name="local_song_detail_tag_title">嵌入标签 (ID3 / Vorbis)</string>
+    <string name="local_song_detail_tag_name">标题</string>
+    <string name="local_song_detail_tag_artist">歌手</string>
+    <string name="local_song_detail_tag_album">专辑</string>
+    <string name="local_song_detail_tag_lyrics">嵌入歌词</string>
+    <string name="local_song_detail_yes">有</string>
+    <string name="local_song_detail_no">无</string>
+
+    <string name="local_song_detail_remove">移出本地曲库</string>
+
+    <color name="local_song_detail_cover_scrim">#990F172A</color>
+
+    <dimen name="local_song_detail_page_padding">16dp</dimen>
+    <dimen name="local_song_detail_section_gap">18dp</dimen>
+    <dimen name="local_song_detail_cover_size">86dp</dimen>
+    <dimen name="local_song_detail_attach_height">62dp</dimen>
+    <dimen name="local_song_detail_row_min_height">44dp</dimen>
+    <dimen name="local_song_detail_action_size">44dp</dimen>
+
+    <!-- 歌曲详情共享自适应分栏尺寸 -->
+    <dimen name="song_detail_split_min_width">720dp</dimen>
+    <dimen name="song_detail_column_gap">28dp</dimen>
+    <dimen name="song_detail_column_divider_width">1dp</dimen>
+</resources>

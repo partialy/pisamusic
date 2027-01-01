@@ -5,7 +5,198 @@
     android:id="@+id/shareDetailRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_share_detail_gradient">
+    android:background="@color/search_page_bg">
+
+    <!-- 底层内容区：淡蓝白氛围渐变 + 全屏滚动内容，供顶栏 PmFeatheredGlassView 实时采样 -->
+    <FrameLayout
+        android:id="@+id/shareDetailBackdrop"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/search_page_bg"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:id="@+id/shareDetailAmbient"
+            android:layout_width="match_parent"
+            android:layout_height="290dp" />
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/shareDetailContent"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:visibility="gone"
+            tools:visibility="visible">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingHorizontal="24dp"
+                android:paddingTop="28dp"
+                android:paddingBottom="40dp">
+
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/shareDetailCover"
+                    android:layout_width="260dp"
+                    android:layout_height="260dp"
+                    android:elevation="5dp"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/default_music_cover"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner12" />
+
+                <TextView
+                    android:id="@+id/shareDetailName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="30dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="24sp"
+                    android:textStyle="bold"
+                    tools:text="蓝调赛博空间" />
+
+                <TextView
+                    android:id="@+id/shareDetailSubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:textColor="@color/search_brand"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    tools:text="阿U &amp; Creative Team" />
+
+                <LinearLayout
+                    android:id="@+id/shareDetailActions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="32dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/shareDetailPrimaryButton"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_share_detail_primary_button"
+                        android:textColor="@android:color/white"
+                        android:textStyle="bold"
+                        app:backgroundTint="@null"
+                        app:icon="@drawable/ic_play_anim_24"
+                        app:iconGravity="textStart"
+                        app:iconTint="@android:color/white"
+                        tools:text="播放" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/shareDetailSecondaryButton"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_share_detail_secondary_button"
+                        android:textColor="@color/search_text_primary"
+                        android:textStyle="bold"
+                        app:backgroundTint="@null"
+                        app:icon="@drawable/ic_love_24"
+                        app:iconGravity="textStart"
+                        app:iconTint="@color/search_brand"
+                        tools:text="收藏" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/shareDetailInfoPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="32dp"
+                    android:background="@drawable/bg_share_detail_info_panel"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:id="@+id/shareDetailInfoRow1Container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/shareDetailInfoRow1"
+                            style="@style/TextAppearance.Material3.BodyMedium"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/search_text_primary"
+                            tools:text="歌手  阿U" />
+
+                        <TextView
+                            android:id="@+id/shareDetailSourceTag"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:visibility="gone"
+                            tools:text="K"
+                            tools:visibility="visible" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="12dp"
+                        android:background="@color/search_hairline" />
+
+                    <TextView
+                        android:id="@+id/shareDetailInfoRow2"
+                        style="@style/TextAppearance.Material3.BodyMedium"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/search_text_primary"
+                        tools:text="专辑  Digital Horizon" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginVertical="12dp"
+                        android:background="@color/search_hairline" />
+
+                    <TextView
+                        android:id="@+id/shareDetailInfoRow3"
+                        style="@style/TextAppearance.Material3.BodyMedium"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/search_text_primary"
+                        tools:text="时长  04:15" />
+                </LinearLayout>
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+        <FrameLayout
+            android:id="@+id/songDetailContainer"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- 范式一：悬浮清透磨砂与 16dp 羽化渐隐层 -->
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/shareDetailGlass"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/share_detail_toolbar_content_height"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/shareDetailToolbar"
@@ -23,7 +214,7 @@
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:tint="#1E293B" />
+            app:tint="@color/search_text_primary" />
 
         <TextView
             android:id="@+id/shareDetailToolbarTitle"
@@ -31,13 +222,24 @@
             android:layout_height="wrap_content"
             android:includeFontPadding="false"
             android:text="@string/share_detail_title"
-            android:textColor="#1E293B"
+            android:textColor="@color/search_text_primary"
             android:textSize="17sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/shareDetailMoreButton"
+            style="@style/Widget.Pm.PageLeadingAction"
+            android:contentDescription="@string/more"
+            android:src="@drawable/ic_more_24"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="@color/search_text_primary" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <cn.partialy.pm.ui.widget.PmLoadingAnimationView
@@ -75,7 +277,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:text="@string/share_detail_invalid"
-            android:textColor="#1E293B"
+            android:textColor="@color/search_text_primary"
             android:textSize="20sp"
             android:textStyle="bold" />
 
@@ -87,7 +289,7 @@
             android:gravity="center"
             android:lineSpacingExtra="3dp"
             android:text="@string/share_detail_invalid_message"
-            android:textColor="#64748B"
+            android:textColor="@color/search_text_secondary"
             android:textSize="14sp" />
 
         <com.google.android.material.button.MaterialButton
@@ -100,164 +302,4 @@
             android:textColor="@android:color/white"
             app:backgroundTint="@null" />
     </LinearLayout>
-
-    <androidx.core.widget.NestedScrollView
-        android:id="@+id/shareDetailContent"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:fillViewport="true"
-        android:overScrollMode="never"
-        android:scrollbars="none"
-        android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/shareDetailToolbar"
-        tools:visibility="visible">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingHorizontal="24dp"
-            android:paddingTop="28dp"
-            android:paddingBottom="40dp">
-
-            <com.google.android.material.imageview.ShapeableImageView
-                android:id="@+id/shareDetailCover"
-                android:layout_width="260dp"
-                android:layout_height="260dp"
-                android:elevation="5dp"
-                android:scaleType="centerCrop"
-                android:src="@drawable/default_music_cover"
-                app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner12" />
-
-            <TextView
-                android:id="@+id/shareDetailName"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="30dp"
-                android:ellipsize="end"
-                android:gravity="center"
-                android:maxLines="2"
-                android:textColor="#1E293B"
-                android:textSize="24sp"
-                android:textStyle="bold"
-                tools:text="蓝调赛博空间" />
-
-            <TextView
-                android:id="@+id/shareDetailSubtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:ellipsize="end"
-                android:gravity="center"
-                android:maxLines="2"
-                android:textColor="#CC2196F3"
-                android:textSize="14sp"
-                android:textStyle="bold"
-                tools:text="阿U &amp; Creative Team" />
-
-            <LinearLayout
-                android:id="@+id/shareDetailActions"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/shareDetailPrimaryButton"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_share_detail_primary_button"
-                    android:textColor="@android:color/white"
-                    android:textStyle="bold"
-                    app:backgroundTint="@null"
-                    app:icon="@drawable/ic_play_anim_24"
-                    app:iconGravity="textStart"
-                    app:iconTint="@android:color/white"
-                    tools:text="播放" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/shareDetailSecondaryButton"
-                    android:layout_width="0dp"
-                    android:layout_height="48dp"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_share_detail_secondary_button"
-                    android:textColor="#1E293B"
-                    android:textStyle="bold"
-                    app:backgroundTint="@null"
-                    app:icon="@drawable/ic_love_24"
-                    app:iconGravity="textStart"
-                    app:iconTint="#2196F3"
-                    tools:text="收藏" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/shareDetailInfoPanel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:background="@drawable/bg_share_detail_info_panel"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <LinearLayout
-                    android:id="@+id/shareDetailInfoRow1Container"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/shareDetailInfoRow1"
-                        style="@style/TextAppearance.Material3.BodyMedium"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textColor="#1E293B"
-                        tools:text="歌手  阿U" />
-
-                    <TextView
-                        android:id="@+id/shareDetailSourceTag"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:visibility="gone"
-                        tools:text="K"
-                        tools:visibility="visible" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginVertical="12dp"
-                    android:background="#33FFFFFF" />
-
-                <TextView
-                    android:id="@+id/shareDetailInfoRow2"
-                    style="@style/TextAppearance.Material3.BodyMedium"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="#1E293B"
-                    tools:text="专辑  Digital Horizon" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginVertical="12dp"
-                    android:background="#33FFFFFF" />
-
-                <TextView
-                    android:id="@+id/shareDetailInfoRow3"
-                    style="@style/TextAppearance.Material3.BodyMedium"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="#1E293B"
-                    tools:text="时长  04:15" />
-            </LinearLayout>
-        </LinearLayout>
-    </androidx.core.widget.NestedScrollView>
 </androidx.constraintlayout.widget.ConstraintLayout>

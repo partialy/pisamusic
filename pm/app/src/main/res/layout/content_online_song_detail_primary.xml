@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/onlineDetailPrimaryRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingHorizontal="18dp"
+    android:paddingTop="8dp"
+    android:paddingBottom="18dp">
+
+    <TextView
+        android:id="@+id/onlineDetailSharerPill"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="14dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="5dp"
+        android:textColor="@color/search_text_secondary"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/onlineDetailHeroCover"
+        android:layout_width="@dimen/online_song_detail_cover_size"
+        android:layout_height="@dimen/online_song_detail_cover_size"
+        android:clickable="true"
+        android:contentDescription="@string/online_song_detail_cover_preview"
+        android:elevation="10dp"
+        android:focusable="true"
+        android:scaleType="centerCrop"
+        android:src="@drawable/default_music_cover"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner14" />
+
+    <TextView
+        android:id="@+id/onlineDetailSongName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:maxLines="2"
+        android:paddingHorizontal="6dp"
+        android:textColor="@color/search_text_primary"
+        android:textSize="21sp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:id="@+id/onlineDetailArtistContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp">
+
+        <TextView
+            android:id="@+id/onlineDetailArtistButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/search_brand"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/onlineDetailArtistChevron"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_marginStart="2dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_chevron_right_24"
+            android:visibility="gone"
+            app:tint="@color/search_brand" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/onlineDetailMetaStrip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/onlineDetailSourceTag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:includeFontPadding="false"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/onlineDetailMetaDuration"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/onlineDetailMetaDot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="5dp"
+            android:text="·"
+            android:textColor="@color/search_text_tertiary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/onlineDetailMetaAlbum"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/onlineDetailUnplayableNotice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_mine_card_rose"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="10dp"
+        android:text="@string/online_song_detail_unplayable_notice"
+        android:textColor="@color/pm_dialog_danger"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/onlineDetailPrimaryActions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/onlineDetailPlayButton"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/online_song_detail_primary_button_height"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/onlineDetailPlayIcon"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="8dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_play_24" />
+
+            <TextView
+                android:id="@+id/onlineDetailPlayLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_play_now"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/onlineDetailFavoriteButton"
+            android:layout_width="54dp"
+            android:layout_height="@dimen/online_song_detail_primary_button_height"
+            android:layout_marginStart="10dp"
+            android:contentDescription="@string/online_song_detail_favorite"
+            android:padding="0dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_love_24" />
+    </LinearLayout>
+
+</LinearLayout>

@@ -1,0 +1,534 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/onlineDetailSecondaryRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="18dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="36dp">
+
+    <!-- 4 列单层语义快捷动作（复用全站 16dp 语义渐变卡） -->
+    <LinearLayout
+        android:id="@+id/onlineDetailQuickGrid"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/onlineDetailActionDownload"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/online_song_detail_tile_height"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_mine_card_emerald"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/onlineDetailDownloadIcon"
+                android:layout_width="@dimen/online_song_detail_tile_icon_size"
+                android:layout_height="@dimen/online_song_detail_tile_icon_size"
+                android:contentDescription="@null"
+                android:padding="6dp"
+                android:src="@drawable/ic_download_24" />
+
+            <TextView
+                android:id="@+id/onlineDetailDownloadLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_download"
+                android:textColor="@color/search_text_primary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/onlineDetailActionPlaylist"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/online_song_detail_tile_height"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_mine_card_sky"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/onlineDetailPlaylistIcon"
+                android:layout_width="@dimen/online_song_detail_tile_icon_size"
+                android:layout_height="@dimen/online_song_detail_tile_icon_size"
+                android:contentDescription="@null"
+                android:padding="6dp"
+                android:src="@drawable/ic_add_to_playlist_24" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_add_to_playlist"
+                android:textColor="@color/search_text_primary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/onlineDetailActionComment"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/online_song_detail_tile_height"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_home_card_violet"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/onlineDetailCommentIcon"
+                android:layout_width="@dimen/online_song_detail_tile_icon_size"
+                android:layout_height="@dimen/online_song_detail_tile_icon_size"
+                android:contentDescription="@null"
+                android:padding="6dp"
+                android:src="@drawable/ic_comment_24" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_comment"
+                android:textColor="@color/search_text_primary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/onlineDetailActionShare"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/online_song_detail_tile_height"
+            android:layout_weight="1"
+            android:background="@drawable/bg_mine_card_amber"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/onlineDetailShareIcon"
+                android:layout_width="@dimen/online_song_detail_tile_icon_size"
+                android:layout_height="@dimen/online_song_detail_tile_icon_size"
+                android:contentDescription="@null"
+                android:padding="6dp"
+                android:src="@drawable/ic_share_24" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_share"
+                android:textColor="@color/search_text_primary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 已验证本机副本联动 -->
+    <LinearLayout
+        android:id="@+id/onlineDetailLocalCopyBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_mine_card_emerald"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="12dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/onlineDetailLocalCopyIcon"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="10dp"
+            android:contentDescription="@null"
+            android:padding="7dp"
+            android:src="@drawable/ic_check_24" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/online_song_detail_local_copy_title"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/onlineDetailLocalCopySubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/online_song_detail_local_copy_sub"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:includeFontPadding="false"
+            android:text="@string/online_song_detail_local_copy_cta"
+            android:textColor="@color/personal_cloud_status_done_text"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- 歌曲档案（无框直铺） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/online_song_detail_section_gap"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="3.5dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="8dp"
+                android:background="@color/search_brand" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_section_archive"
+                android:textColor="@color/search_text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/onlineDetailInfoArtistRow"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/online_song_detail_row_height"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_singer"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/onlineDetailInfoArtistValue"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/onlineDetailInfoArtistChevron"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginStart="6dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right_24"
+                android:visibility="gone"
+                app:tint="@color/search_text_tertiary" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/search_hairline" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/online_song_detail_row_height"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_album"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/onlineDetailInfoAlbumValue"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/search_hairline" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/online_song_detail_row_height"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_source_quality"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="13sp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/onlineDetailInfoSourceTag"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/search_hairline" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/online_song_detail_row_height"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_duration"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/onlineDetailInfoDurationValue"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:gravity="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 更多能力（克制无框直铺） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/online_song_detail_section_gap"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <View
+                android:layout_width="3.5dp"
+                android:layout_height="14dp"
+                android:layout_marginEnd="8dp"
+                android:background="@color/home_card_violet_icon_end" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_section_more"
+                android:textColor="@color/search_text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/onlineDetailMorePlayNextRow"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/online_song_detail_row_height"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="9dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_play_next_24"
+                app:tint="@color/search_text_secondary" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_play_next"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13.5sp" />
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right_24"
+                app:tint="@color/search_text_tertiary" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/search_hairline" />
+
+        <LinearLayout
+            android:id="@+id/onlineDetailMoreListenTogetherRow"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/online_song_detail_row_height"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="9dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_listen_together_24"
+                app:tint="@color/search_text_secondary" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_listen_together"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13.5sp" />
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right_24"
+                app:tint="@color/search_text_tertiary" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/search_hairline" />
+
+        <LinearLayout
+            android:id="@+id/onlineDetailMoreNfcRow"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/online_song_detail_row_height"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="9dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_nfc_24"
+                app:tint="@color/search_text_secondary" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:text="@string/online_song_detail_write_nfc"
+                android:textColor="@color/search_text_primary"
+                android:textSize="13.5sp" />
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right_24"
+                app:tint="@color/search_text_tertiary" />
+        </LinearLayout>
+    </LinearLayout>
+
+</LinearLayout>
