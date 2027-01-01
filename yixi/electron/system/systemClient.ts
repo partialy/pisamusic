@@ -170,6 +170,7 @@ export function initSystemRuntimeHooks(options: { onBlocked?: (message: string) 
     if (event.kind === "token-refresh") {
       return;
     }
+    if (startupSnapshot) startupSnapshot.sidebarMenu = null;
     const currentRevision = event.revision;
     if (currentRevision === skipNextIdentityPermissionRevision) {
       skipNextIdentityPermissionRevision = -1;
@@ -625,7 +626,11 @@ export async function getSidebarMenu(
   const query = new URLSearchParams({
     schemaVersion: String(SIDEBAR_MENU_SCHEMA_VERSION),
   });
-  const response = await requestSystem<PublicSidebarMenuConfig>(`/api/config/sidebar-menu?${query}`);
+  const identity = readPermissionIdentity();
+  const response = await requestSystem<PublicSidebarMenuConfig>(`/api/config/sidebar-menu?${query}`, {
+    token: identity.token,
+  });
+  if (!isSamePermissionIdentity(identity, readPermissionIdentity())) throw new Error("侧栏菜单所属账号已切换");
   const config = unwrapResponse(response);
   registerTrustedH5OriginsFromSidebarMenu(config);
   return config;
