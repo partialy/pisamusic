@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class PlaybackStore {
     @ObservationIgnored private var service: any PlaybackService
+    // 服务在命令调用期间可能同步发布快照，回调不能再次读取正在原地修改的 existential。
+    let isNative: Bool
     private var presentationSnapshot: PlaybackSnapshot
     @ObservationIgnored private var clockSnapshot: PlaybackSnapshot
     var snapshot: PlaybackSnapshot {
@@ -17,6 +19,7 @@ final class PlaybackStore {
 
     init(service: any PlaybackService) {
         self.service = service
+        isNative = service.isNative
         let initial = service.snapshot
         presentationSnapshot = initial
         clockSnapshot = initial
@@ -30,7 +33,7 @@ final class PlaybackStore {
 
     private func accept(_ next: PlaybackSnapshot) {
         clockSnapshot = next
-        if !service.isNative || !presentationSnapshot.presentationEquals(next) { presentationSnapshot = next }
+        if !isNative || !presentationSnapshot.presentationEquals(next) { presentationSnapshot = next }
     }
 
     var currentTrack: TrackSummary? { snapshot.currentTrack }
@@ -46,7 +49,6 @@ final class PlaybackStore {
     var isPlaying: Bool { snapshot.isPlaying }
     var wantsPlayback: Bool { snapshot.wantsPlayback }
     var isBuffering: Bool { snapshot.isBuffering }
-    var isNative: Bool { service.isNative }
     var playbackFailure: PlaybackFailure? { snapshot.failure }
     var effectiveQualityKey: String? { snapshot.effectiveQualityKey }
     var qualityBadgeText: String {

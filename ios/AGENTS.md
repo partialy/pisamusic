@@ -78,13 +78,14 @@
 - 原生播放每次选择曲目或自然重复建立独立 UUID Session，暂停、跳播、倍速及音质重载保留 Session，账号切换立即取消旧取链及歌词任务。AVPlayer 每 200ms 校准实际播放位置，使用单调系统时钟限幅 320ms 外推，缓冲和暂停时停止外推。高频时钟样本独立于可观察 UI 快照，歌词视口仅在当前行或间奏变化时更新跟随，高帧率动画限于活跃行，副歌词和间奏独立限帧。锁屏、控制中心和后台通过原生 AVAudioSession / MPRemoteCommandCenter 共用播放状态；当前 Session UUID 可供后续听歌片段上报使用。
 - 八种歌词样式复用 `PlayerLyricEffectText`。Android 默认色板、逐字开关、字体、透明度、对齐、模糊和帧率设置统一保存于 `PlayerLyricPreferences`，各样式独立配色、扫光、弹跳、辉光、波浪和 Accompanist 跟随位置/圆点参数由 `PlayerLyricStyleParameters` 管理，设置中心及播放器弹层共用预览。无时间轴纯文本只支持手动阅读，歌词加载失败可重试。
 - `Shared/TrackSourceBadge.swift` 与 `TrackSourcePalette.swift` 共用 Android `SongSourceTagBinder` 的 15 种音源浅色、深色列表及播放页三组边框、背景、文字色。真实曲目优先使用同步音源键，历史及模拟短标统一解析；列表、搜索音源按钮及横竖屏播放标题复用。
-- `Core/Playback/PlaybackAudioSession.swift` 在串行后台队列激活和释放系统音频会话。普通暂停立即停止 AVPlayer、发布播放状态与进度，再延迟 350ms 释放 Session；快速恢复取消待释放任务，已经开始的释放与后续激活按顺序执行。切歌、暂停、跳播通过启动版本作废旧激活回调，防止暂停后异步恢复。
+- `Core/Playback/PlaybackAudioSession.swift` 在串行后台队列激活和释放系统音频会话。 仅释放本次实际成功激活的会话，冷启动恢复账号时尚未播放则直接跳过。普通暂停立即停止 AVPlayer、发布播放状态与进度，再延迟 350ms 释放 Session；快速恢复取消待释放任务，已经开始的释放与后续激活按顺序执行。切歌、暂停、跳播通过启动版本作废旧激活回调，防止暂停后异步恢复。
+- `PlaybackStore` 在初始化时保存服务类型，服务的同步观察回调只接收快照与更新展示状态；执行 mutating 协议命令过程中不再次读取服务 existential，避免账号恢复及播控同步回调触发 Swift 独占访问异常。
 - `Core/Models/ArtworkReference.swift` 统一解析同步封面的原始地址、尺寸模板、coverSize、相对地址和 CDN 尺寸，`Core/Images/ArtworkLoader.swift` 共享封面加载、候选回退、降采样与内存缓存；`ArtworkImage` / `MusicArtworkView` 在列表、详情、迷你条及全屏播放器共用。`MusicSource` 统一完整/短标签，遵循 [客户端音源标签](../agents/CROSS_MODULE.md#客户端音源标签)，同步数据保留原协议键、播放标识和白名单扩展字段。
 
 ## 构建与验收
 
 - 用支持 iOS 26.2 SDK 的 Xcode 打开 `PisaMusic.xcodeproj`，选择 `PisaMusic` Scheme 和 iPhone / iPad 模拟器运行。
-- 真机打包使用 Xcode 的 `PisaMusic` Scheme，Release 配置由工程的 `MARKETING_VERSION` 管理版本。仓库 GitHub Actions 流程见 [GitHub Actions 流水线说明](../.github/workflows/README.md)。
+- 真机打包使用 Xcode 的 `PisaMusic` Scheme，Release 配置由工程的 `MARKETING_VERSION` 管理版本。 供外部重签名的 Debug IPA 构建命令使用 `ENABLE_DEBUG_DYLIB=NO`，生成独立主可执行文件；打包去除 AppleDouble 文件，保留相同 Debug 环境与 Bundle ID。仓库 GitHub Actions 流程见 [GitHub Actions 流水线说明](../.github/workflows/README.md)。
 - UI 调整时可打开 `PisaMusic/App/ContentView.swift` 的 SwiftUI Canvas（Option + Command + Return），选择横竖屏、轻量首页、搜索或搜索结果预览。使用 Canvas 设备选择器切换 iPhone / iPad，静态检查时使用 Selectable 模式。Debug 支持 `--preview-page=playlist` / `library` / `search` / `searchResults` / `player` / `radio` / `discover` / `settings` / `redemption` / `thirdPartyAccounts` / `localMusic` / `cloud` / `contactAuthor` 启动参数以便截图。iPad Debug 可追加 `--preview-phone-layout` 启用 iPhone 布局预览。
 - 仓库根目录编译命令：
 
