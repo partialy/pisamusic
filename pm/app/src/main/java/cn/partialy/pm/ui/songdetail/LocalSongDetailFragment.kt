@@ -1,11 +1,14 @@
 package cn.partialy.pm.ui.songdetail
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -14,6 +17,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -41,6 +45,7 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.sync.LocalSyncTrackStore
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.local.showLocalSongRemoveConfirmation
@@ -74,10 +79,18 @@ internal class LocalSongDetailFragment : Fragment() {
     @Inject lateinit var matchStore: LocalMediaMatchTaskStore
     @Inject lateinit var localOnlineSongs: LocalOnlineSongResolver
     @Inject lateinit var lyricMatches: LocalLyricMatchRepository
+    @Inject lateinit var metadataEditCoordinator: LocalSongMetadataEditCoordinator
 
     private val model: LocalMusicViewModel by viewModels()
     private val deleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        model.onFileDeleteConfirmed(result.resultCode == android.app.Activity.RESULT_OK)
+        model.onFileDeleteConfirmed(result.resultCode == Activity.RESULT_OK)
+    }
+    private var pendingWriteRequest: LocalSongMetadataEditRequest? = null
+    private val writeConsentLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val pending = pendingWriteRequest ?: return@registerForActivityResult
+        pendingWriteRequest = null
+        val approved = result.resultCode == Activity.RESULT_OK
+        metadataEditCoordinator.submit(pending.copy(writeToAudioFile = approved && pending.writeToAudioFile))
     }
 
     private var primaryBinding: ContentLocalSongDetailPrimaryBinding? = null
@@ -125,6 +138,23 @@ internal class LocalSongDetailFragment : Fragment() {
         canonical = snapshot
         renderLoading(snapshot)
         bindCommonActions(primary, secondary)
+        observeMetadataEdits()
+    }
+
+    private fun observeMetadataEdits() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            metadataEditCoordinator.editEvents.collect { event ->
+                val currentRef = currentData?.track?.reference ?: return@collect
+                if (DownloadReadAccess.referenceKey(requireContext(), currentRef) == event.referenceKey) {
+                    canonical = canonical?.copy(
+                        name = event.title,
+                        singer = event.artist,
+                        album = event.album,
+                    )
+                    startLoad()
+                }
+            }
+        }
     }
 
     override fun onStart() {
@@ -200,6 +230,7 @@ internal class LocalSongDetailFragment : Fragment() {
             copyText(name)
         }
         secondary.btnAutoMatch.setOnClickListener { openMatchOptions() }
+        secondary.btnEditTags.setOnClickListener { requestEditMetadata() }
         secondary.cardCoverMatch.setOnClickListener { openMatchOptions() }
         secondary.cardLyricMatch.setOnClickListener { openMatchOptions() }
         secondary.cardSourceLink.setOnClickListener {
@@ -213,6 +244,81 @@ internal class LocalSongDetailFragment : Fragment() {
             if (data.status == LocalDetailStatus.LOADING || data.status == LocalDetailStatus.NOT_FOUND) return@setOnClickListener
             showLocalSongRemoveConfirmation(data.track, model, deleteLauncher) { exitDetail() }
         }
+    }
+
+    internal fun requestEditMetadata() {
+        val data = currentData?.takeIf { it.status == LocalDetailStatus.AVAILABLE } ?: return
+        val host = activity ?: return
+        if (metadataEditCoordinator.isTrackCurrentlyPlaying(data.track.reference)) {
+            PmMinimalDialog.Builder(host)
+                .setTitle(getString(R.string.local_song_detail_edit_playing_title))
+                .setMessage(getString(R.string.local_song_detail_edit_playing_message))
+                .setCancelButton(getString(R.string.cancel))
+                .setConfirmButton(getString(R.string.dialog_ok)) {
+                    releasePlayingTrack(data.track.reference)
+                    openEditSheet(data)
+                }
+                .show()
+            return
+        }
+        openEditSheet(data)
+    }
+
+    private fun releasePlayingTrack(reference: String) {
+        val controller = hostActivity()?.musicController ?: return
+        controller.next(auto = false)
+        if (metadataEditCoordinator.isTrackCurrentlyPlaying(reference)) {
+            controller.pauseCurrent()
+        }
+    }
+
+    private fun openEditSheet(data: LocalSongDetailData) {
+        val host = activity ?: return
+        val track = data.track
+        viewLifecycleOwner.lifecycleScope.launch {
+            val capability = withContext(Dispatchers.IO) {
+                metadataEditCoordinator.checkWriteCapability(track)
+            }
+            if (!isAdded || host.isFinishing || host.isDestroyed) return@launch
+            val initialTitle = data.embedded?.title?.takeIf(String::isNotBlank) ?: track.song.name
+            val initialArtist = data.embedded?.artist?.takeIf(String::isNotBlank) ?: track.song.artist
+            val initialAlbum = data.embedded?.album?.takeIf(String::isNotBlank) ?: track.song.album.orEmpty()
+            LocalSongMetadataEditSheet.show(
+                activity = host,
+                track = track,
+                initialTitle = initialTitle,
+                initialArtist = initialArtist,
+                initialAlbum = initialAlbum,
+                capability = capability,
+            ) { request ->
+                submitEditRequest(request, capability)
+            }
+        }
+    }
+
+    private fun submitEditRequest(
+        request: LocalSongMetadataEditRequest,
+        capability: LocalSongWriteCapability,
+    ) {
+        if (request.writeToAudioFile &&
+            capability is LocalSongWriteCapability.NeedsMediaStoreConsent &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        ) {
+            val host = activity ?: return
+            runCatching {
+                val sender = MediaStore.createWriteRequest(
+                    host.contentResolver,
+                    listOf(capability.mediaUri),
+                ).intentSender
+                pendingWriteRequest = request
+                writeConsentLauncher.launch(IntentSenderRequest.Builder(sender).build())
+            }.onFailure {
+                pendingWriteRequest = null
+                metadataEditCoordinator.submit(request.copy(writeToAudioFile = false))
+            }
+            return
+        }
+        metadataEditCoordinator.submit(request)
     }
 
     private fun openMatchOptions() {
@@ -315,7 +421,9 @@ internal class LocalSongDetailFragment : Fragment() {
             it.text = getString(R.string.local_song_detail_unknown)
         }
         s.rowTagLyrics.isVisible = false
+        s.btnEditTags.isVisible = false
         s.btnRemove.isEnabled = false
+        shareDetailHost()?.setLocalEditActionVisible(false)
     }
 
     private fun renderUnavailable() {
@@ -345,6 +453,8 @@ internal class LocalSongDetailFragment : Fragment() {
         p.btnNext.isEnabled = false
         p.btnLike.isEnabled = false
         p.btnAddPlaylist.isEnabled = false
+        s.btnEditTags.isVisible = false
+        shareDetailHost()?.setLocalEditActionVisible(false)
         s.btnRemove.isEnabled = false
     }
 
@@ -463,6 +573,8 @@ internal class LocalSongDetailFragment : Fragment() {
         s.tagEncoder.text = embedded?.encoder ?: getString(R.string.local_song_detail_unknown)
         s.rowTagLyrics.isVisible = embedded?.hasLyrics == true
         s.tagLyrics.setText(if (embedded?.hasLyrics == true) R.string.local_song_detail_yes else R.string.local_song_detail_no)
+        s.btnEditTags.isVisible = available
+        shareDetailHost()?.setLocalEditActionVisible(available)
         s.btnRemove.isEnabled = true
     }
 

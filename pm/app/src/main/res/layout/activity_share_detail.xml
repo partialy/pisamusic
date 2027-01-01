@@ -231,6 +231,17 @@
             app:layout_constraintTop_toTopOf="parent" />
 
         <ImageButton
+            android:id="@+id/shareDetailEditButton"
+            style="@style/Widget.Pm.PageLeadingAction"
+            android:contentDescription="@string/local_song_detail_edit_cd"
+            android:src="@drawable/ic_edit_24"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="@color/search_text_primary" />
+
+        <ImageButton
             android:id="@+id/shareDetailMoreButton"
             style="@style/Widget.Pm.PageLeadingAction"
             android:contentDescription="@string/more"

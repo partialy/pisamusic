@@ -105,6 +105,10 @@ class ShareDetailActivity : BaseDownloadActivity() {
         binding.shareDetailBackButton.setOnClickListener { finish() }
         binding.shareDetailRetryButton.setOnClickListener { loadShare() }
         binding.shareDetailMoreButton.setOnClickListener { onlineSongDetail?.showMore(it) }
+        binding.shareDetailEditButton.setOnClickListener {
+            (supportFragmentManager.findFragmentById(R.id.songDetailContainer) as? LocalSongDetailFragment)
+                ?.requestEditMetadata()
+        }
 
         if (renderLocalDetailFromIntent()) {
             return
@@ -155,6 +159,7 @@ class ShareDetailActivity : BaseDownloadActivity() {
         binding.shareDetailErrorGroup.isVisible = false
         binding.songDetailContainer.isVisible = false
         binding.shareDetailMoreButton.isVisible = false
+        binding.shareDetailEditButton.isVisible = false
     }
 
     private fun showError(title: String, message: String, retry: Boolean, kind: PmStateKind = PmStateKind.ERROR) {
@@ -167,6 +172,7 @@ class ShareDetailActivity : BaseDownloadActivity() {
         binding.shareDetailRetryButton.isVisible = retry
         binding.songDetailContainer.isVisible = false
         binding.shareDetailMoreButton.isVisible = false
+        binding.shareDetailEditButton.isVisible = false
     }
 
     private fun renderShare(share: SharePublicData) {
@@ -309,6 +315,10 @@ class ShareDetailActivity : BaseDownloadActivity() {
         binding.songDetailContainer.addView(page, MATCH_PARENT, MATCH_PARENT)
     }
 
+    internal fun setLocalEditActionVisible(visible: Boolean) {
+        binding.shareDetailEditButton.isVisible = visible
+    }
+
     private fun showSongPage(local: Boolean) {
         showingSong = true
         updateActivityDrawerWidth(SONG_DRAWER_WIDTH)
@@ -316,6 +326,7 @@ class ShareDetailActivity : BaseDownloadActivity() {
         binding.shareDetailErrorGroup.isVisible = false
         binding.shareDetailContent.isVisible = false
         binding.songDetailContainer.isVisible = true
+        binding.shareDetailEditButton.isVisible = false
         binding.shareDetailToolbarTitle.setText(if (local) R.string.local_song_detail_title else R.string.share_detail_song_title)
         val textColor = ContextCompat.getColor(this, R.color.search_text_primary)
         binding.shareDetailToolbarTitle.setTextColor(textColor)
