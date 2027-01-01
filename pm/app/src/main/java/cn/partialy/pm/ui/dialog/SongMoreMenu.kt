@@ -28,6 +28,7 @@ data class SongMoreMenuDependencies(
     val showShare: Boolean = true,
     val showPlayNext: Boolean = true,
     val showDownload: Boolean = true,
+    val showDetail: Boolean = true,
     val allowQueueTarget: Boolean = true,
     val onShareClick: ((SongInfo) -> Unit)? = null,
     val onListenTogetherClick: ((SongInfo) -> Unit)? = null,
@@ -164,12 +165,14 @@ object SongMoreMenu {
                 }
             })
         }
-        add(ActionMenuItem(
-            R.drawable.ic_detail_24,
-            activity.getString(R.string.song_more_detail),
-        ) {
-            ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong())
-        })
+        if (deps.showDetail) {
+            add(ActionMenuItem(
+                R.drawable.ic_detail_24,
+                activity.getString(R.string.song_more_detail),
+            ) {
+                ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong())
+            })
+        }
         if (deps.showShare && SongOnlineAction.SHARE.isAvailable(online)) {
             add(ActionMenuItem(
                 R.drawable.ic_share_24,

@@ -23,9 +23,19 @@ internal fun Fragment.localSongRemoveAction(
     text = getString(R.string.local_music_song_remove),
     colorRes = R.color.pm_dialog_danger,
 ) action@{
-    val host = activity ?: return@action
-    val owner = viewLifecycleOwnerLiveData.value ?: return@action
-    if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@action
+    showLocalSongRemoveConfirmation(track, model, deleteLauncher)
+}
+
+/** 显示单曲移除确认；仅在曲库条目实际移除后回调 [onRemoved]，保留原有回执与生命周期约束。 */
+internal fun Fragment.showLocalSongRemoveConfirmation(
+    track: LocalLibraryTrack,
+    model: LocalMusicViewModel,
+    deleteLauncher: ActivityResultLauncher<IntentSenderRequest>,
+    onRemoved: () -> Unit = {},
+) {
+    val host = activity ?: return
+    val owner = viewLifecycleOwnerLiveData.value ?: return
+    if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
 
     val content = host.layoutInflater.inflate(R.layout.dialog_local_music_delete_confirm, null, false)
     val deleteFiles = content.findViewById<MaterialCheckBox>(R.id.deleteOriginalFileCheckBox)
@@ -45,9 +55,18 @@ internal fun Fragment.localSongRemoveAction(
             }) { result ->
                 if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                     when (result) {
-                        LocalSongRemovalResult.REMOVED -> PmMessage.success(host, R.string.local_music_delete_reference_done)
-                        LocalSongRemovalResult.FILES_REMOVED -> PmMessage.success(host, R.string.local_music_song_files_removed)
-                        LocalSongRemovalResult.FILES_PARTIAL -> PmMessage.warning(host, R.string.local_music_song_files_partial)
+                        LocalSongRemovalResult.REMOVED -> {
+                            PmMessage.success(host, R.string.local_music_delete_reference_done)
+                            onRemoved()
+                        }
+                        LocalSongRemovalResult.FILES_REMOVED -> {
+                            PmMessage.success(host, R.string.local_music_song_files_removed)
+                            onRemoved()
+                        }
+                        LocalSongRemovalResult.FILES_PARTIAL -> {
+                            PmMessage.warning(host, R.string.local_music_song_files_partial)
+                            onRemoved()
+                        }
                         LocalSongRemovalResult.CANCELLED -> PmMessage.info(host, R.string.local_music_song_delete_cancelled)
                         LocalSongRemovalResult.FILES_FAILED -> PmMessage.warning(host, R.string.local_music_song_files_failed)
                         LocalSongRemovalResult.FAILED -> PmMessage.warning(host, R.string.local_music_song_remove_failed)

@@ -24,7 +24,7 @@ internal class PmActivityDrawer(
     context: Context,
     content: View,
     private val onDismissRequested: () -> Unit,
-    private val widthSpec: PmAdaptiveMetrics.ActivityDrawerWidth = PmAdaptiveMetrics.ActivityDrawerWidth.Default,
+    private var widthSpec: PmAdaptiveMetrics.ActivityDrawerWidth = PmAdaptiveMetrics.ActivityDrawerWidth.Default,
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private var drawerWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(
@@ -72,7 +72,17 @@ internal class PmActivityDrawer(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || w == oldw) return
-        val nextWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(w, density, widthSpec)
+        applyDrawerWidth(w)
+    }
+
+    fun updateWidth(widthSpec: PmAdaptiveMetrics.ActivityDrawerWidth) {
+        if (this.widthSpec == widthSpec) return
+        this.widthSpec = widthSpec
+        applyDrawerWidth(width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels)
+    }
+
+    private fun applyDrawerWidth(windowWidth: Int) {
+        val nextWidth = PmAdaptiveMetrics.computeActivityDrawerWidthPx(windowWidth, density, widthSpec)
         if (nextWidth != drawerWidth) {
             drawerWidth = nextWidth
             drawer.updateLayoutParams<LayoutParams> { width = nextWidth }

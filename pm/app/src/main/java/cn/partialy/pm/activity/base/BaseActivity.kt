@@ -126,6 +126,10 @@ open class BaseActivity : AppCompatActivity() {
         shell.enter(animate = savedInstanceState == null, onEntered = onDrawerEntered)
     }
 
+    protected fun updateActivityDrawerWidth(drawerWidth: PmAdaptiveMetrics.ActivityDrawerWidth) {
+        activityDrawer?.updateWidth(drawerWidth)
+    }
+
     protected fun setSecondaryPageContentView(savedInstanceState: Bundle?, createPage: () -> Fragment) {
         val container = FrameLayout(this).apply { id = R.id.secondaryActivityFragmentContainer }
         setDrawerContentView(container, savedInstanceState)

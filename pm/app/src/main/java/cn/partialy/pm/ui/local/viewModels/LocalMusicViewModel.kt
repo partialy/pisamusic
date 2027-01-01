@@ -137,6 +137,7 @@ class LocalMusicViewModel @Inject constructor(
     private val downloadRefreshRequests = Channel<Unit>(Channel.CONFLATED)
     private var downloadRefreshRunning = false
     private var hasVerifiedDownloads = false
+    private var loadedLibraryRevision = songStore.libraryRevision.value
     private var preparedPageNeedsBackfill = false
     private val preparedFirstPage = source.preparedFirstPage()
     private var downloads = preparedFirstPage?.completed ?: source.currentDownloadsSnapshot().orEmpty()
@@ -178,6 +179,11 @@ class LocalMusicViewModel @Inject constructor(
     private fun searchKey(suffix: String): String = "search:${if (groupKey == null) "all" else "group"}:$suffix"
 
     init {
+        viewModelScope.launch {
+            songStore.libraryRevision.collect { revision ->
+                if (revision != loadedLibraryRevision) reload(keepVisible = true)
+            }
+        }
         if (preparedFirstPage == null && source.currentDownloadsSnapshot() == null) {
             viewModelScope.launch {
                 val preview = try {
@@ -523,6 +529,7 @@ class LocalMusicViewModel @Inject constructor(
     fun reload() = reload(keepVisible = false)
 
     private fun reload(keepVisible: Boolean) {
+        loadedLibraryRevision = songStore.libraryRevision.value
         pageJob?.cancel()
         countJob?.cancel()
         groupJob?.cancel()

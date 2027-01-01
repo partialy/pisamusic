@@ -29,6 +29,9 @@ data class LocalAudioMetadata(
     val sampleRateHz: Int = 0,
     val bitDepth: Int = 0,
     val channelCount: Int = 0,
+    val year: String? = null,
+    val trackNumber: String? = null,
+    val encoder: String? = null,
 ) {
     val durationSeconds: Int?
         get() = durationMs?.div(1000)?.takeIf { it in 1L..Int.MAX_VALUE.toLong() }?.toInt()
@@ -47,6 +50,9 @@ data class LocalAudioMetadata(
         if (sampleRateHz > 0) sampleRateHz else other.sampleRateHz,
         if (bitDepth > 0) bitDepth else other.bitDepth,
         if (channelCount > 0) channelCount else other.channelCount,
+        year ?: other.year,
+        trackNumber ?: other.trackNumber,
+        encoder ?: other.encoder,
     )
 
     internal val isComplete: Boolean
@@ -117,6 +123,12 @@ object LocalAudioMetadataReader {
                     else -> ch.toIntOrNull()?.takeIf { it > 0 } ?: 0
                 }
             }.getOrDefault(0),
+            year = field(FieldKey.YEAR),
+            trackNumber = field(FieldKey.TRACK)?.let { track ->
+                val total = field(FieldKey.TRACK_TOTAL)
+                if (total == null || '/' in track) track else "$track/$total"
+            },
+            encoder = field(FieldKey.ENCODER),
         )
     }
 
@@ -131,6 +143,8 @@ object LocalAudioMetadataReader {
                 artist = field(MediaMetadataRetriever.METADATA_KEY_ARTIST),
                 album = field(MediaMetadataRetriever.METADATA_KEY_ALBUM),
                 durationMs = field(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 },
+                year = field(MediaMetadataRetriever.METADATA_KEY_YEAR),
+                trackNumber = field(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER),
             )
         } catch (_: Exception) {
             LocalAudioMetadata()
