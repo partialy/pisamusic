@@ -43,6 +43,14 @@
     <string name="local_music_folder_removed">已移除文件夹</string>
     <string name="local_music_folder_refreshing">正在刷新文件夹</string>
     <string name="local_music_folder_menu">文件夹操作</string>
+    <string name="local_music_song_remove">删除歌曲</string>
+    <string name="local_music_song_remove_message">将「%1$s」从本地曲库移除。若有对应的下载记录，也会一并移除。</string>
+    <string name="local_music_song_remove_with_files">同时删除音频、下载附属文件和应用保存的封面、歌词</string>
+    <string name="local_music_song_remove_failed">未能从本地曲库移除歌曲，请刷新后重试</string>
+    <string name="local_music_song_files_removed">已移除歌曲及相关文件</string>
+    <string name="local_music_song_files_partial">已移除歌曲，部分文件仍保留</string>
+    <string name="local_music_song_files_failed">未能删除音频文件，请确认存储权限及播放状态</string>
+    <string name="local_music_song_delete_cancelled">已取消删除</string>
     <string name="local_music_library_failed">读取本地音乐失败，请返回后重试</string>
     <string name="local_music_track_unavailable">歌曲暂时无法访问，请确认存储设备已连接，或重新授权原文件夹。</string>
     <string name="local_music_cloud_kg">KG</string>

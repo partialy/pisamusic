@@ -666,6 +666,7 @@ class LocalSongStore @Inject constructor(
                     put("updated_at", now)
                 }
                 db.update(TABLE, values, "id = ?", arrayOf(id))
+                folders.excludeTrack(db, id)
                 db.delete("library_sort_items", "account_id='' AND (scope='library' OR scope LIKE 'group:%') AND song_key=?", arrayOf(id))
             }
             db.setTransactionSuccessful()

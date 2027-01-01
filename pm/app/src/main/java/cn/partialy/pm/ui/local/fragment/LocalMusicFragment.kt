@@ -76,6 +76,7 @@ import cn.partialy.pm.ui.insets.PmImeTarget
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.localSongRemoveAction
 import cn.partialy.pm.ui.local.showLocalFolderCover
 import cn.partialy.pm.ui.local.LocalMusicLibrarySource
 import cn.partialy.pm.ui.local.adapters.LocalGroupRow
@@ -110,6 +111,7 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
+import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.LocalMusicTreeAccess
 import cn.partialy.pm.utils.LocalSongStore
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -245,6 +247,10 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                 navigate { model.cloudPlatform = position }
             }
         }
+    }
+
+    private val songFileDeleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        model.onFileDeleteConfirmed(it.resultCode == Activity.RESULT_OK)
     }
 
     private val editLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -1409,8 +1415,9 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
         )
     }
 
-    private fun showSongMenu(anchor: View, song: SongInfo, isStillBound: () -> Boolean) {
+    private fun showSongMenu(anchor: View, track: LocalLibraryTrack, isStillBound: () -> Boolean) {
         val host = activity as? BaseDownloadActivity ?: return
+        val song = track.song
         val page = pageKey()
         songMenuJob?.cancel()
         popup?.dismissImmediate()
@@ -1436,7 +1443,7 @@ class LocalMusicFragment : Fragment(), PmSecondaryPageFragment {
                     showDownload = original != null,
                     showShare = original != null,
                     onShareClick = { host.runOnlineSongAction(song, SongOnlineAction.SHARE, it) },
-                    extraItems = comments,
+                    extraItems = comments + localSongRemoveAction(track, model, songFileDeleteLauncher),
                     onlineSong = original,
                 ),
             )

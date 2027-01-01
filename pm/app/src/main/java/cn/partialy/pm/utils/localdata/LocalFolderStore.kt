@@ -79,6 +79,16 @@ internal class LocalFolderStore(context: Context) {
         }, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
+    fun excludeTrack(db: SQLiteDatabase, recordId: String) {
+        db.execSQL(
+            """
+            INSERT OR IGNORE INTO local_music_folder_exclusions (folder_id, reference_key)
+            SELECT folder_id, reference_key FROM local_music_folder_tracks WHERE record_id = ?
+            """.trimIndent(),
+            arrayOf(recordId),
+        )
+    }
+
     fun isExcluded(db: SQLiteDatabase, folder: LocalMusicFolder, referenceKey: String): Boolean =
         db.rawQuery("SELECT 1 FROM local_music_folder_exclusions WHERE folder_id = ? AND reference_key = ?",
             arrayOf(folder.key, referenceKey)).use { it.moveToFirst() }

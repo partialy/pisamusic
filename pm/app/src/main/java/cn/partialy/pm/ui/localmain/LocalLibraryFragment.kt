@@ -54,6 +54,7 @@ import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.local.LocalCoverLoader
+import cn.partialy.pm.ui.local.localSongRemoveAction
 import cn.partialy.pm.ui.local.showLocalFolderCover
 import cn.partialy.pm.ui.local.adapters.LocalGroupRow
 import cn.partialy.pm.ui.local.adapters.LocalMusicAdapter
@@ -76,6 +77,7 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
+import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.LocalMusicTreeAccess
 import cn.partialy.pm.utils.LocalSongStore
 import cn.partialy.pm.utils.loveUtil.LoveManager
@@ -156,6 +158,10 @@ class LocalLibraryFragment : Fragment() {
                 renderPage()
             }
         }
+    }
+
+    private val songFileDeleteLauncher = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        model.onFileDeleteConfirmed(it.resultCode == Activity.RESULT_OK)
     }
 
     private val editLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -893,12 +899,13 @@ class LocalLibraryFragment : Fragment() {
         )
     }
 
-    private fun showSongMenu(anchor: View, song: SongInfo, isStillBound: () -> Boolean) {
+    private fun showSongMenu(anchor: View, track: LocalLibraryTrack, isStillBound: () -> Boolean) {
         if (!isStillBound()) return
+        popup?.dismissImmediate()
         popup = SongMoreMenu.showAnchored(
             anchor = anchor,
             activity = requireActivity(),
-            song = song,
+            song = track.song,
             deps = SongMoreMenuDependencies(
                 musicController = musicController,
                 loveManager = loveManager,
@@ -906,6 +913,7 @@ class LocalLibraryFragment : Fragment() {
                 onDownloadClick = {},
                 showDownload = false,
                 showShare = false,
+                extraItems = listOf(localSongRemoveAction(track, model, songFileDeleteLauncher)),
             ),
         )
     }

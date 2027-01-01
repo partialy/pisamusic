@@ -1,12 +1,17 @@
 package cn.partialy.pm.ui.local.viewModels
 
+import android.content.IntentSender
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import cn.partialy.pm.download.task.DeleteDownloadTasksUseCase
+import cn.partialy.pm.localmedia.LocalMediaMaintenance
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
 import cn.partialy.pm.ui.local.LocalAudioGrade
 import cn.partialy.pm.ui.local.LocalAudioSpecs
 import cn.partialy.pm.ui.local.LocalMusicLibrarySource
+import cn.partialy.pm.ui.local.LocalSongFileDeletion
+import cn.partialy.pm.ui.local.LocalSongRemovalResult
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.local.LocalTrackMetadata
 import cn.partialy.pm.ui.local.adapters.LocalSongRow
@@ -20,8 +25,10 @@ import cn.partialy.pm.utils.LocalSongStore
 import cn.partialy.pm.utils.localdata.LocalMusicFolder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
@@ -30,6 +37,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -101,6 +110,9 @@ class LocalMusicViewModel @Inject constructor(
     private val metadata: LocalTrackMetadata,
     private val manualMatches: LocalLyricMatchRepository,
     private val source: LocalMusicLibrarySource,
+    private val deleteDownloads: DeleteDownloadTasksUseCase,
+    private val fileDeletion: LocalSongFileDeletion,
+    private val mediaMaintenance: LocalMediaMaintenance,
 ) : ViewModel() {
     private val mutableLibrary = MutableStateFlow(LocalMusicLibrary.Empty)
     internal val library = mutableLibrary.asStateFlow()
@@ -120,6 +132,8 @@ class LocalMusicViewModel @Inject constructor(
     private var countJob: Job? = null
     private var groupJob: Job? = null
     private var downloadJob: Job? = null
+    private val songRemoval = Mutex()
+    private var fileDeleteConfirmation: CompletableDeferred<Boolean>? = null
     private val downloadRefreshRequests = Channel<Unit>(Channel.CONFLATED)
     private var downloadRefreshRunning = false
     private var hasVerifiedDownloads = false
@@ -425,6 +439,85 @@ class LocalMusicViewModel @Inject constructor(
         if (downloads == next) return
         downloads = next
         reload(keepVisible = true)
+    }
+
+    internal fun removeSong(
+        track: LocalLibraryTrack,
+        deleteFiles: Boolean,
+        launchConfirmation: (IntentSender) -> Unit,
+        onResult: (LocalSongRemovalResult) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val (result, removedTaskIds) = try {
+                songRemoval.withLock {
+                    removeSongRecords(track, deleteFiles) { sender ->
+                        withContext(Dispatchers.Main) {
+                            val confirmation = CompletableDeferred<Boolean>()
+                            fileDeleteConfirmation = confirmation
+                            try {
+                                launchConfirmation(sender)
+                                confirmation.await()
+                            } finally {
+                                fileDeleteConfirmation = null
+                            }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                val failure = if (deleteFiles) LocalSongRemovalResult.FILES_FAILED else LocalSongRemovalResult.FAILED
+                failure to emptySet()
+            }
+            downloads = downloads.filterNot { it.taskId in removedTaskIds }
+            reload(keepVisible = true)
+            refreshDownloads()
+            onResult(result)
+        }
+    }
+
+    internal fun onFileDeleteConfirmed(approved: Boolean) {
+        fileDeleteConfirmation?.complete(approved)
+    }
+
+    private suspend fun removeSongRecords(
+        track: LocalLibraryTrack,
+        deleteFiles: Boolean,
+        confirm: suspend (IntentSender) -> Boolean,
+    ): Pair<LocalSongRemovalResult, Set<String>> = withContext(Dispatchers.IO) {
+        val completed = source.readDownloads()
+        val snapshot = source.merge(songStore.queryTrackList(), completed)
+        val current = snapshot.tracks.firstOrNull { it.recordId == track.recordId }
+        if (current?.reference != track.reference) return@withContext LocalSongRemovalResult.FAILED to emptySet()
+
+        val taskIds = snapshot.taskIds[track.recordId].orEmpty()
+        if (deleteFiles && taskIds.isEmpty()) {
+            val result = fileDeletion.removeImported(track.reference, confirm)
+            if (result != LocalSongRemovalResult.FILES_REMOVED) return@withContext result to emptySet()
+        }
+
+        withContext(NonCancellable) finish@{
+            var filesRetained = false
+            if (taskIds.isNotEmpty()) {
+                val result = deleteDownloads.execute(taskIds, deleteFiles)
+                if (result.removedCount != taskIds.size || result.failedCount > 0) {
+                    val failure = if (deleteFiles) LocalSongRemovalResult.FILES_FAILED else LocalSongRemovalResult.FAILED
+                    return@finish failure to emptySet()
+                }
+                filesRetained = deleteFiles && result.sharedFileCount > 0 && fileDeletion.isAvailable(track.reference)
+            }
+            songStore.markDeleted(setOf(track.recordId))
+            val result = when {
+                !deleteFiles -> LocalSongRemovalResult.REMOVED
+                filesRetained -> LocalSongRemovalResult.FILES_PARTIAL
+                else -> {
+                    val references = completed.filter { it.taskId in taskIds }.mapTo(mutableSetOf(track.reference)) { it.track.reference }
+                    val cleaned = runCatching { mediaMaintenance.removeSongResources(references) }.getOrDefault(false)
+                    if (cleaned) LocalSongRemovalResult.FILES_REMOVED else LocalSongRemovalResult.FILES_PARTIAL
+                }
+            }
+            result to taskIds
+        }
     }
 
     fun reload() = reload(keepVisible = false)
