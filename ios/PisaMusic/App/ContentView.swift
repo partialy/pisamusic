@@ -36,6 +36,8 @@ struct ContentView: View {
     @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
     @State private var startupAnnouncement: PisaDialog?
+    @State private var pendingGuestPlaybackQuota: String?
+    @State private var guestPlaybackQuotaDialog: PisaDialog?
     @State private var startupAgreement: StartupAgreement?
     @State private var startupAgreementVisible = false
     @State private var trackDetail: TrackDetailPresentation?
@@ -197,6 +199,7 @@ struct ContentView: View {
             }
         }
         .pisaDialog($startupAnnouncement)
+        .pisaDialog($guestPlaybackQuotaDialog)
         .onChange(of: bootstrapStore?.startupSnapshot, initial: true) { _, snapshot in
             if bootstrapStore != nil { rootSidebar.applyStartup(snapshot) }
             presentStartupAnnouncement()
@@ -221,11 +224,28 @@ struct ContentView: View {
             await accountSession.restore()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await bootstrapStore?.refreshIfStale() } }
+            if phase == .active {
+                presentGuestPlaybackQuotaIfPossible()
+                Task { await bootstrapStore?.refreshIfStale() }
+            }
+        }
+        .onChange(of: accountSession.hasRealSession) { _, signedIn in
+            if signedIn {
+                pendingGuestPlaybackQuota = nil
+                guestPlaybackQuotaDialog = nil
+            }
         }
         .task(id: accountSession.identityGeneration) {
+            if accountSession.hasRealSession {
+                pendingGuestPlaybackQuota = nil
+                guestPlaybackQuotaDialog = nil
+            }
             playback.configureAccountLibrary(accountLibrary, playbackFeedback: { text, success in
                 message = .init(text, tone: success ? .info : .error)
+            }, guestPlaybackQuota: { text in
+                guard !accountSession.hasRealSession else { return }
+                pendingGuestPlaybackQuota = text
+                presentGuestPlaybackQuotaIfPossible()
             }) { text, success in
                 message = .init(text, tone: success ? .success : .error)
             }
@@ -277,6 +297,22 @@ struct ContentView: View {
               let bootstrapStore, let announcement = bootstrapStore.claimStartupAnnouncement() else { return }
         startupAnnouncement = .init(title: "公告", message: announcement.text, confirmTitle: announcement.confirmText,
             cancelTitle: nil, onDismiss: { bootstrapStore.markAnnouncementRead(announcement.id) }, onConfirm: {})
+    }
+
+    private func presentGuestPlaybackQuotaIfPossible() {
+        guard scenePhase == .active, !accountSession.hasRealSession, guestPlaybackQuotaDialog == nil,
+              let text = pendingGuestPlaybackQuota else { return }
+        pendingGuestPlaybackQuota = nil
+        guestPlaybackQuotaDialog = .init(
+            title: "播放次数已用完",
+            message: text,
+            confirmTitle: "去登录",
+            cancelTitle: "取消",
+            onConfirm: {
+                if presentation.isActive { presentation.dismiss() }
+                openAccount()
+            }
+        )
     }
 
     private func openAccount() {

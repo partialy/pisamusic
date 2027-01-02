@@ -56,8 +56,15 @@ struct PlaybackSnapshot: Equatable {
 }
 
 struct PlaybackFailure: Equatable {
+    enum Kind: Equatable {
+        case general
+        case guestPlaybackQuotaExceeded
+        case guestPlaybackQuotaBusy
+    }
+
     let id = UUID()
     let message: String
+    var kind: Kind = .general
 }
 
 /// 播放状态和命令协议，原生引擎主动发布状态，预览使用同步模拟队列。

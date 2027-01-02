@@ -259,7 +259,7 @@ final class NativePlaybackService: PlaybackService {
             } catch {
                 guard self.qualityRequestID == id, self.generation == expected, !Task.isCancelled else { return }
                 self.qualityResolution = nil; self.pendingQualityKey = nil
-                self.failure = .init(message: error.localizedDescription)
+                self.failure = .init(message: error.localizedDescription, kind: self.failureKind(for: error))
                 self.publish()
             }
         }
@@ -370,7 +370,7 @@ final class NativePlaybackService: PlaybackService {
                 loadMedia(result, track: track); publish(position: pendingSeek)
             } catch is CancellationError {} catch {
                 guard generation == expected else { return }
-                fail(error.localizedDescription)
+                fail(error.localizedDescription, kind: failureKind(for: error))
             }
         }
     }
@@ -478,10 +478,19 @@ final class NativePlaybackService: PlaybackService {
         }
     }
 
-    private func fail(_ message: String) {
+    private func failureKind(for error: Error) -> PlaybackFailure.Kind {
+        guard let api = error as? APIError else { return .general }
+        switch api.errorKey {
+        case "GUEST_PLAYBACK_QUOTA_EXCEEDED": return .guestPlaybackQuotaExceeded
+        case "GUEST_PLAYBACK_QUOTA_BUSY": return .guestPlaybackQuotaBusy
+        default: return .general
+        }
+    }
+
+    private func fail(_ message: String, kind: PlaybackFailure.Kind = .general) {
         let position = pendingSeek ?? (phase == .ready ? audio.state.position : snapshot.elapsed)
         qualityResolution?.cancel(); qualityResolution = nil; qualityRequestID = UUID(); pendingQualityKey = nil; qualityRollback = nil
-        requested = false; phase = .failed; failure = .init(message: message)
+        requested = false; phase = .failed; failure = .init(message: message, kind: kind)
         activeLink = nil
         audio.stop(); audio.deactivateSession(); pendingSeek = nil; seeking = false; publish(position: position)
     }
