@@ -46,6 +46,7 @@ class PmImageEditorActivity : BaseActivity() {
 
     private val sourceUris = mutableListOf<Uri>()
     private val snapshots = mutableMapOf<Int, PmImageEditorView.EditSnapshot>()
+    private val thumbnailHolders = mutableListOf<ThumbnailHolder>()
     private var currentIndex: Int = 0
     private var boundIndex: Int? = null
     private var allowOriginalToggle: Boolean = false
@@ -121,6 +122,7 @@ class PmImageEditorActivity : BaseActivity() {
             if (recycled.add(snap.workingBitmap) && !snap.workingBitmap.isRecycled) snap.workingBitmap.recycle()
         }
         snapshots.clear()
+        thumbnailHolders.clear()
         super.onDestroy()
     }
 
@@ -386,47 +388,49 @@ class PmImageEditorActivity : BaseActivity() {
         binding.editorMosaicUndoBtn.isEnabled = canUndo
     }
 
+    private class ThumbnailHolder(
+        val imageView: ImageView,
+        val editedDot: View,
+        val selectedBorder: View,
+        var boundBitmap: Bitmap? = null,
+        var loadedUri: Uri? = null,
+    )
+
     private fun renderThumbnails() {
         val multi = sourceUris.size > 1
         binding.editorThumbStrip.isVisible = multi
         if (!multi) return
 
-        binding.editorThumbContainer.removeAllViews()
-        sourceUris.forEachIndexed { idx, uri ->
-            val selected = idx == currentIndex
-            val snap = snapshots[idx]
-            val itemBox = FrameLayout(this).apply {
-                val side = dp(48)
-                layoutParams = LinearLayout.LayoutParams(side, side).apply {
-                    marginEnd = dp(8)
-                }
-                setOnClickListener {
-                    if (idx == boundIndex || binding.editorLoadingOverlay.isVisible || exporting) return@setOnClickListener
-                    if (binding.editorCanvasView.toolMode == PmEditorToolMode.CROP) {
-                        setToolMode(PmEditorToolMode.NONE)
+        if (thumbnailHolders.size != sourceUris.size) {
+            binding.editorThumbContainer.removeAllViews()
+            thumbnailHolders.clear()
+            sourceUris.forEachIndexed { idx, _ ->
+                val itemBox = FrameLayout(this).apply {
+                    val side = dp(48)
+                    layoutParams = LinearLayout.LayoutParams(side, side).apply {
+                        marginEnd = dp(8)
                     }
-                    saveCurrentCanvasSnapshot()
-                    currentIndex = idx
-                    renderThumbnails()
-                    loadImageAt(idx)
+                    setOnClickListener {
+                        if (idx == boundIndex || binding.editorLoadingOverlay.isVisible || exporting) return@setOnClickListener
+                        if (binding.editorCanvasView.toolMode == PmEditorToolMode.CROP) {
+                            setToolMode(PmEditorToolMode.NONE)
+                        }
+                        saveCurrentCanvasSnapshot()
+                        currentIndex = idx
+                        renderThumbnails()
+                        loadImageAt(idx)
+                    }
                 }
-            }
 
-            val img = ImageView(this).apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                )
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                if (snap != null && !snap.workingBitmap.isRecycled) {
-                    setImageBitmap(snap.workingBitmap)
-                } else {
-                    load(uri)
+                val img = ImageView(this).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                    )
+                    scaleType = ImageView.ScaleType.CENTER_CROP
                 }
-            }
-            itemBox.addView(img)
+                itemBox.addView(img)
 
-            if (snap?.isEdited == true) {
                 val editedDot = View(this).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(7), dp(7), Gravity.TOP or Gravity.END).apply {
                         topMargin = dp(4)
@@ -436,22 +440,42 @@ class PmImageEditorActivity : BaseActivity() {
                         shape = GradientDrawable.OVAL
                         setColor(Color.parseColor("#38BDF8"))
                     }
+                    isVisible = false
                 }
                 itemBox.addView(editedDot)
-            }
 
-            if (selected) {
                 val border = View(this).apply {
                     layoutParams = FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT,
                     )
                     setBackgroundResource(R.drawable.bg_editor_thumb_selected)
+                    isVisible = false
                 }
                 itemBox.addView(border)
-            }
 
-            binding.editorThumbContainer.addView(itemBox)
+                binding.editorThumbContainer.addView(itemBox)
+                thumbnailHolders.add(ThumbnailHolder(img, editedDot, border))
+            }
+        }
+
+        sourceUris.forEachIndexed { idx, uri ->
+            val holder = thumbnailHolders[idx]
+            val snap = snapshots[idx]
+            val working = snap?.workingBitmap?.takeIf { !it.isRecycled }
+            if (working != null) {
+                if (holder.boundBitmap !== working) {
+                    holder.imageView.setImageBitmap(working)
+                    holder.boundBitmap = working
+                    holder.loadedUri = null
+                }
+            } else if (holder.loadedUri != uri) {
+                holder.imageView.load(uri)
+                holder.boundBitmap = null
+                holder.loadedUri = uri
+            }
+            holder.editedDot.isVisible = snap?.isEdited == true
+            holder.selectedBorder.isVisible = idx == currentIndex
         }
     }
 

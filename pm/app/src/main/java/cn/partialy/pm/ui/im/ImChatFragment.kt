@@ -12,7 +12,6 @@ import android.animation.ValueAnimator
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,8 +20,6 @@ import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
@@ -67,6 +64,7 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
 import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
+import cn.partialy.pm.ui.imageupload.PmImageExportHelper
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
@@ -1758,6 +1756,7 @@ class ImChatFragment : Fragment() {
     private fun saveImageToGallery(msg: ImMessageDto) {
         val url = msg.payload?.url?.trim().orEmpty()
         if (url.isEmpty()) return
+        val appContext = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1770,19 +1769,12 @@ class ImChatFragment : Fragment() {
                     val safeExt = msg.payload?.ext?.takeIf { it.isNotBlank() } ?: "webp"
                     val fileName = msg.payload?.fileName?.takeIf { it.isNotBlank() }
                         ?: "pisa_im_${System.currentTimeMillis()}.$safeExt"
-                    val values = ContentValues().apply {
-                        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                        put(MediaStore.Images.Media.MIME_TYPE, contentType.substringBefore(';'))
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PisaMusic")
-                        put(MediaStore.Images.Media.IS_PENDING, 1)
-                    }
-                    val uri = requireContext().contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                        ?: error("insert failed")
-                    requireContext().contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("open stream failed")
-                    values.clear()
-                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                    requireContext().contentResolver.update(uri, values, null, null)
-                    true
+                    PmImageExportHelper.saveBytesToGallery(
+                        appContext = appContext,
+                        bytes = bytes,
+                        fileName = fileName,
+                        mimeType = contentType.substringBefore(';'),
+                    )
                 }.getOrDefault(false)
             }
             if (saved) {

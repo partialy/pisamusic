@@ -2,24 +2,18 @@ package cn.partialy.pm.ui.dialog
 
 import android.app.Activity
 import android.app.Dialog
-import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import androidx.core.content.FileProvider
-import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -29,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.DialogImagePreviewBinding
+import cn.partialy.pm.ui.imageupload.PmImageExportHelper
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import cn.partialy.pm.ui.widget.ZoomableImageView
@@ -37,8 +32,6 @@ import coil.ImageLoader
 import coil.dispose
 import coil.load
 import coil.request.CachePolicy
-import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -186,6 +179,8 @@ object ImagePreviewDialog {
         val dismissOffsetPx = 110f * density
         val dismissVelocityPx = 600f * density
         val pullFadeRangePx = 280f * density
+        val rootBackground = ColorDrawable(Color.argb(242, 0, 0, 0))
+        binding.dialogImagePreviewRoot.background = rootBackground
 
         fun applyPullProgress(offsetY: Float) {
             val clamped = offsetY.coerceAtLeast(0f)
@@ -194,8 +189,7 @@ object ImagePreviewDialog {
             val scale = 1f - progress * 0.14f
             binding.dialogPreviewPager.scaleX = scale
             binding.dialogPreviewPager.scaleY = scale
-            val bgAlpha = ((1f - progress * 0.65f) * 242f).toInt().coerceIn(0, 255)
-            binding.dialogImagePreviewRoot.setBackgroundColor(Color.argb(bgAlpha, 0, 0, 0))
+            rootBackground.alpha = ((1f - progress * 0.65f) * 242f).toInt().coerceIn(0, 255)
             val chromeAlpha = (1f - progress * 1.4f).coerceIn(0f, 1f)
             binding.dialogPreviewTopBar.alpha = chromeAlpha
             binding.dialogPreviewCaptionText.alpha = (1f - progress).coerceIn(0f, 1f)
@@ -210,7 +204,7 @@ object ImagePreviewDialog {
                 .start()
             binding.dialogPreviewTopBar.animate().alpha(1f).setDuration(200L).start()
             binding.dialogPreviewCaptionText.animate().alpha(1f).setDuration(200L).start()
-            binding.dialogImagePreviewRoot.setBackgroundColor(Color.argb(242, 0, 0, 0))
+            rootBackground.alpha = 242
         }
 
         val loader = imageLoader ?: Coil.imageLoader(context)
@@ -266,9 +260,10 @@ object ImagePreviewDialog {
             val holder = activeHolders.firstOrNull { it.bindingAdapterPosition == pos } ?: return null
             if (!holder.isLoaded) return null
             val drawable = holder.imageView.drawable ?: return null
-            return runCatching { drawable.toBitmap() }.getOrNull()
+            return PmImageExportHelper.captureSoftwareBitmap(drawable)
         }
 
+        val appContext = context.applicationContext
         val hostActivity = findActivity(context)
         fun showWarning(resId: Int) {
             if (hostActivity != null) PmMessage.warning(hostActivity, resId, dialog = dialog)
@@ -294,12 +289,15 @@ object ImagePreviewDialog {
             binding.dialogPreviewSaveButton.isEnabled = false
             scope.launch {
                 val ok = try {
-                    withContext(Dispatchers.IO) { saveBitmapToGallery(context.applicationContext, bitmap) }
+                    withContext(Dispatchers.IO) {
+                        PmImageExportHelper.saveBitmapToGallery(appContext, bitmap)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     false
                 } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
                     saving = false
                     binding.dialogPreviewSaveButton.isEnabled = true
                 }
@@ -319,12 +317,15 @@ object ImagePreviewDialog {
             binding.dialogPreviewShareButton.isEnabled = false
             scope.launch {
                 val shareIntent = try {
-                    withContext(Dispatchers.IO) { buildShareImageIntent(context, bitmap) }
+                    withContext(Dispatchers.IO) {
+                        PmImageExportHelper.buildShareImageIntent(appContext, bitmap)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     null
                 } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
                     binding.dialogPreviewShareButton.isEnabled = true
                 }
                 if (!dialog.isShowing) return@launch
@@ -347,6 +348,9 @@ object ImagePreviewDialog {
             if (dialog.isShowing) dialog.dismiss()
         }
         dialog.setOnDismissListener {
+            binding.dialogPreviewPager.animate().cancel()
+            binding.dialogPreviewTopBar.animate().cancel()
+            binding.dialogPreviewCaptionText.animate().cancel()
             scope.cancel()
             binding.dialogPreviewPager.unregisterOnPageChangeCallback(pageCallback)
             activeHolders.toList().forEach { it.recycle() }
@@ -356,64 +360,6 @@ object ImagePreviewDialog {
         dialog.show()
         PmMessage.register(dialog)
         return dialog
-    }
-
-    private fun saveBitmapToGallery(appContext: Context, bitmap: Bitmap): Boolean {
-        val resolver = appContext.contentResolver
-        val hasAlpha = bitmap.hasAlpha()
-        val ext = if (hasAlpha) "png" else "jpg"
-        val mime = if (hasAlpha) "image/png" else "image/jpeg"
-        val fileName = "PisaMusic_${System.currentTimeMillis()}.$ext"
-        val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, mime)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PisaMusic")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-        }
-        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-        return try {
-            val saved = resolver.openOutputStream(uri)?.use { stream ->
-                val format = if (hasAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-                bitmap.compress(format, if (hasAlpha) 100 else 92, stream)
-            } == true
-            if (!saved) {
-                resolver.delete(uri, null, null)
-                false
-            } else {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                    resolver.update(uri, done, null, null)
-                }
-                true
-            }
-        } catch (ex: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
-            false
-        }
-    }
-
-    private fun buildShareImageIntent(context: Context, bitmap: Bitmap): Intent {
-        val shareDir = File(context.cacheDir, "pm_image_share").apply { mkdirs() }
-        val cutoff = System.currentTimeMillis() - 24L * 3600L * 1000L
-        shareDir.listFiles()?.forEach { old ->
-            if (old.lastModified() < cutoff) runCatching { old.delete() }
-        }
-        val hasAlpha = bitmap.hasAlpha()
-        val ext = if (hasAlpha) "png" else "jpg"
-        val mime = if (hasAlpha) "image/png" else "image/jpeg"
-        val file = File(shareDir, "share_${UUID.randomUUID().toString().replace("-", "").take(12)}.$ext")
-        file.outputStream().use { stream ->
-            val format = if (hasAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-            check(bitmap.compress(format, if (hasAlpha) 100 else 92, stream))
-        }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        return Intent(Intent.ACTION_SEND).apply {
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
     }
 
     private class PreviewPagerAdapter(
