@@ -5,6 +5,7 @@ struct PisaMusicApp: App {
     @State private var playback: PlaybackStore
     @State private var localPlaylists: LibraryPlaylistStore
     @State private var localMusic: LocalMusicStore
+    @State private var downloadManager: DownloadManager?
     @StoredPreference(PreferenceKeys.appearance) private var appearance
     private let account: AccountSessionStore?
     private let catalog: any MusicCatalogRepository
@@ -38,13 +39,24 @@ struct PisaMusicApp: App {
         cloudRepository = services.cloudMusic
         searchRepository = services.search
         _localPlaylists = State(initialValue: LibraryPlaylistStore(database: .init()))
-        _localMusic = State(initialValue: LocalMusicStore(library: catalog.library, repository: LocalMusicLibrary()))
+        let localMusicStore = LocalMusicStore(library: catalog.library, repository: LocalMusicLibrary())
+        _localMusic = State(initialValue: localMusicStore)
+        _downloadManager = State(initialValue: DownloadManager(
+            api: services.downloads,
+            database: .shared,
+            environment: services.environment,
+            bootstrapStore: services.bootstrap,
+            lyrics: services.lyrics,
+            account: account,
+            localMusic: localMusicStore,
+            qualityRepository: services.qualities
+        ))
         _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics, initialIdentity: account.playbackIdentity), qualityRepository: services.qualities, bootstrapStore: services.bootstrap))
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, cloudRepository: cloudRepository, searchRepository: searchRepository, localMusicStore: localMusic, libraryPlaylistStore: localPlaylists, account: account)
+            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, cloudRepository: cloudRepository, searchRepository: searchRepository, localMusicStore: localMusic, libraryPlaylistStore: localPlaylists, downloadManager: downloadManager, account: account)
                 .environment(playback)
                 .preferredColorScheme(appearance.colorScheme)
         }

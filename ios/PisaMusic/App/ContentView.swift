@@ -40,6 +40,9 @@ struct ContentView: View {
     @State private var startupAgreementVisible = false
     @State private var trackDetail: TrackDetailPresentation?
     @State private var addTracks: AddTracksRequest?
+    @State private var downloadRequest: DownloadRequest?
+    @State private var largeDownloadDialog: PisaDialog?
+    @State private var downloadManager: DownloadManager?
     @State private var tabSearch: SearchViewModel
     @StoredPreference(PreferenceKeys.phonePreviewEnabled) private var phonePreviewEnabled
     #if DEBUG
@@ -48,7 +51,7 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
 
-    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, cloudRepository: CloudMusicRepository? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, libraryPlaylistStore: LibraryPlaylistStore? = nil, account: AccountSessionStore? = nil) {
+    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, cloudRepository: CloudMusicRepository? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, libraryPlaylistStore: LibraryPlaylistStore? = nil, downloadManager: DownloadManager? = nil, account: AccountSessionStore? = nil) {
         self.catalog = catalog
         self.bootstrapStore = bootstrapStore
         self.searchRepository = searchRepository
@@ -62,6 +65,7 @@ struct ContentView: View {
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog, repository: searchRepository))
         _libraryPlaylists = State(initialValue: libraryPlaylistStore ?? LibraryPlaylistStore())
         _localMusic = State(initialValue: localMusicStore ?? LocalMusicStore(library: catalog.library))
+        _downloadManager = State(initialValue: downloadManager)
     }
 
     private var isPhonePreviewActive: Bool {
@@ -106,6 +110,8 @@ struct ContentView: View {
         .environment(\.postMessage, { message = $0 })
         .environment(\.openTrackDetail, { trackDetail = $0 })
         .environment(\.openAddTracks, { addTracks = $0 })
+        .environment(\.openDownload, { handleDownloadRequest($0) })
+        .environment(downloadManager)
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
@@ -147,9 +153,44 @@ struct ContentView: View {
                 AddTracksSheet(request: request)
                     .environment(playback)
                     .environment(libraryPlaylists)
+                    .environment(accountLibrary)
                     .environment(\.postMessage, { message = $0 })
             }
         }
+        .sheet(item: $downloadRequest) { request in
+            if let downloadManager {
+                PisaModal(size: .compact, phoneDetents: [.medium, .large], tabletIdealHeight: 480) {
+                    DownloadRequestSheet(
+                        request: request,
+                        onLogin: { openAccount() },
+                        onRedeem: { openAccountFeature(.redemption) }
+                    )
+                    .environment(downloadManager)
+                    .environment(\.bootstrapStore, bootstrapStore)
+                    .environment(\.postMessage, { message = $0 })
+                }
+            }
+        }
+        .sheet(item: Binding(
+            get: { downloadManager?.quotaAlert },
+            set: { downloadManager?.quotaAlert = $0 }
+        )) { quotaPresentation in
+            PisaModal(size: .compact, phoneDetents: [.medium], tabletIdealHeight: 380) {
+                DownloadQuotaSheet(
+                    presentation: quotaPresentation,
+                    onDismiss: { downloadManager?.quotaAlert = nil },
+                    onLogin: {
+                        if presentation.isActive { presentation.dismiss() }
+                        openAccount()
+                    },
+                    onRedeem: {
+                        if presentation.isActive { presentation.dismiss() }
+                        openAccountFeature(.redemption)
+                    }
+                )
+            }
+        }
+        .pisaDialog($largeDownloadDialog)
         .sheet(item: $trackDetail) { detail in
             PisaModal(size: .compact, phoneDetents: [.medium, .large], tabletIdealHeight: 440) {
                 TrackDetailContent(track: detail.track, contextSource: detail.contextSource)
@@ -168,6 +209,12 @@ struct ContentView: View {
         }
         .task { await localMusic.restore() }
         .task { await libraryPlaylists.restore() }
+        .task {
+            if let downloadManager {
+                downloadManager.setMessageHandler { message = $0 }
+                await downloadManager.restore()
+            }
+        }
         .task {
             bootstrapStore?.bind(accountSession)
             await bootstrapStore?.load()
@@ -245,6 +292,53 @@ struct ContentView: View {
             router.accountCard = .feature(feature)
         } else {
             router.open(.accountFeature(feature))
+        }
+    }
+
+    private func handleDownloadRequest(_ tracks: [TrackSummary]) {
+        guard !tracks.isEmpty else { return }
+        guard downloadManager != nil else {
+            message = .init("下载功能将在后续版本开放", tone: .info)
+            return
+        }
+        let bootstrap = bootstrapStore?.configuration
+        if tracks.count == 1, let single = tracks.first {
+            if let blocked = SongDownloadPrecheck.blockedMessage(for: single, bootstrap: bootstrap) {
+                message = .init(blocked, tone: .info)
+                return
+            }
+            downloadRequest = .init(tracks: [single])
+            return
+        }
+        // 批量下载：严格对齐 Android BatchDownloadPolicy
+        guard let maxCount = BatchDownloadPolicy.maxCount(
+            bootstrap: bootstrap,
+            isLoggedIn: accountSession.hasRealSession,
+            isValidVIP: accountSession.isValidVIP,
+            vipLevel: accountSession.vipLevel
+        ) else {
+            message = .init(BatchDownloadPolicy.loginRequiredMessage, tone: .info)
+            openAccount()
+            return
+        }
+        let candidates = tracks.filter { SongDownloadPrecheck.blockedMessage(for: $0, bootstrap: bootstrap) == nil }
+        guard !candidates.isEmpty else {
+            message = .init("没有可下载的歌曲", tone: .info)
+            return
+        }
+        if candidates.count > maxCount {
+            message = .init(BatchDownloadPolicy.limitExceededMessage(maxCount), tone: .info)
+            return
+        }
+        if candidates.count > BatchDownloadPolicy.largeBatchConfirmThreshold {
+            largeDownloadDialog = .init(
+                title: "批量下载",
+                message: BatchDownloadPolicy.largeBatchConfirmMessage(candidates.count),
+                confirmTitle: "继续",
+                onConfirm: { downloadRequest = .init(tracks: candidates) }
+            )
+        } else {
+            downloadRequest = .init(tracks: candidates)
         }
     }
 

@@ -78,7 +78,7 @@ struct SettingsMusicSections: View {
     @ViewBuilder
     private var downloadSections: some View {
         Section("下载配置") {
-            LabeledContent("下载目录", value: "应用内存储")
+            LabeledContent("下载目录", value: "文件 App / Pisa Music / 下载")
             SettingsNavigationRow(title: "默认下载音质", value: downloadQuality.title, destination: .downloadQuality)
             SettingsUnavailableRow(title: "文件命名规则")
         }
@@ -90,7 +90,7 @@ struct SettingsMusicSections: View {
         } header: {
             Text("文件与元数据")
         } footer: {
-            Text("下载偏好保存在本地，实际下载服务待接入。")
+            Text("默认下载音质与同时下载歌词已接入；音频标签、内嵌封面与内嵌歌词写入将在后续版本接入。")
         }
     }
 }

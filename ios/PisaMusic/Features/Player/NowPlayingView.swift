@@ -14,7 +14,7 @@ struct NowPlayingView: View {
 
     private enum Sheet: Hashable, Identifiable {
         case quality, tuning, sleepTimer, flowSettings, lyricSettings
-        case detail(TrackSummary), addToPlaylist(TrackSummary)
+        case detail(TrackSummary), addToPlaylist(TrackSummary), download(TrackSummary)
 
         var id: Self { self }
     }
@@ -26,6 +26,11 @@ struct NowPlayingView: View {
 
     @Environment(PlaybackStore.self) private var playback
     @Environment(PlayerPresentationCoordinator.self) private var presentation
+    @Environment(DownloadManager.self) private var downloadManager: DownloadManager?
+    @Environment(AccountLibraryStore.self) private var accountLibrary: AccountLibraryStore?
+    @Environment(\.bootstrapStore) private var bootstrapStore
+    @Environment(\.openAccount) private var openAccount
+    @Environment(\.openAccountFeature) private var openAccountFeature
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -206,7 +211,19 @@ struct NowPlayingView: View {
                     TrackDetailContent(track: track)
                 case .addToPlaylist(let track):
                     AddTracksSheet(request: .init(tracks: [track]))
+                        .environment(accountLibrary)
                         .environment(\.postMessage, { toastMessage = $0 })
+                case .download(let track):
+                    if let downloadManager {
+                        DownloadRequestSheet(
+                            request: .init(tracks: [track]),
+                            onLogin: { close(); openAccount() },
+                            onRedeem: { close(); openAccountFeature(.redemption) }
+                        )
+                        .environment(downloadManager)
+                        .environment(\.bootstrapStore, bootstrapStore)
+                        .environment(\.postMessage, { toastMessage = $0 })
+                    }
                 }
             }
             .environment(playback)
@@ -509,7 +526,16 @@ struct NowPlayingView: View {
         case .sleepTimer:
             activeSheet = .sleepTimer
         case .download:
-            showToast("下载功能将在后续版本开放")
+            guard let track = activeTrack else { break }
+            guard downloadManager != nil else {
+                showToast("下载功能将在后续版本开放")
+                break
+            }
+            if let blocked = SongDownloadPrecheck.blockedMessage(for: track, bootstrap: bootstrapStore?.configuration) {
+                showToast(blocked)
+            } else {
+                activeSheet = .download(track)
+            }
         case .tuning:
             activeSheet = .tuning
         case .effects:

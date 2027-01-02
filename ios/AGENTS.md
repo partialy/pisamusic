@@ -123,4 +123,6 @@
 - 迷你播放器验收覆盖 iPhone 封面与播控比例、iPad 宽窄窗口切换、平板按钮顺序与状态、更多菜单及队列弹层，以及 iPhone 果冻形变、iPad 整页位移、短拖回弹和快速下拉收起。
 - 歌词页验收覆盖 iPhone 390×844 pt 预览及真机、iPad 分栏，逐个切换音译／译文并确认进度保持，检查歌词羽化底边与进度、播停、音量互不重叠。验证歌词区上下滚动、逐行点按跳播、三秒回跟、纯歌词点按恢复、从把手和分栏封面与播控留白下拉、逐字切歌与系统减少动态效果。
 - iPad 搜索验收覆盖切换搜索 Tab 后键盘保持收起、聚焦与收键盘联动顶部导航、切换音源和分类、详情返回，以及搜索期间缩入窄分屏。
+- `Core/Downloads/` 提供下载管理、`SongDownloadAPI`（V2/V3 预检与取链、409 配额快照解析）、`BatchDownloadPolicy` / `SongDownloadPrecheck` / `SongDownloadQuotaPresentation`（对齐 Android 的批量上限、游客登录引导、单日硬上限与常规/永久配额不足中文提示）、`DownloadAudioSniffer`（音频容器嗅探与安全文件名）及 `DownloadManager`（2 并发 FIFO、Range/If-Range 断点续传、歌词旁路 LRC 写入与本地曲库刷新）；SQLite v3 新增 `download_tasks` 与 `local_music_links`，`SystemPlaybackLinkResolver` 在未显式指定在线音质时优先命中已下载本地副本离线播放。`Features/Downloads/` 提供 `DownloadsView`（`AppRoute.downloads`）、`DownloadRequestSheet`（单曲动态音质与批量预检）及 `DownloadQuotaSheet`，统一接入单曲菜单、播放页、批量菜单与「我的」下载卡片。
+- `AccountLibraryAPI` / `AccountLibraryStore` 补全协议 2 `favorite_playlist` 收藏/取消、`user_playlist` 创建/改名/加歌（最后新增曲自动封面）/删歌/排序（`librarySort` 可用时推送 `library_sort`，否则更新 `sortOrder`）与 `baseVersion` 冲突基线；`AppRouteDestination` 将 `favorite_playlist` 分发至 `SearchCollectionView` 加载真实远程曲目；`AddTracksSheet` 与 `MusicCollectionView` 同步支持账号云端歌单与设备本地歌单。
 - 使用 Xcode 文件系统同步组自动发现 `PisaMusic/` 下的 Swift 文件，构建产物不入库。

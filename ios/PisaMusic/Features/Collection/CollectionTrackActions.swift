@@ -12,7 +12,9 @@ struct CollectionTrackActions: View {
     var remove: (([TrackSummary]) -> Void)? = nil
     var excludedPlaylist: MusicCollectionReference? = nil
     @Environment(PlaybackStore.self) private var playback
+    @Environment(AccountSessionStore.self) private var accountSession
     @Environment(\.openAddTracks) private var openAddTracks
+    @Environment(\.openDownload) private var openDownload
     @Environment(\.postMessage) private var postMessage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -173,6 +175,12 @@ struct CollectionTrackActions: View {
                 } label: { TrackMenuLabel(action: .addToPlaylist) }
                 Button { perform(favorite) } label: {
                     Label { Text("收藏选中") } icon: { PisaIcon.image(for: "heart") }
+                }
+                Button {
+                    perform { openDownload($0) }
+                } label: {
+                    Label { Text("下载选中") } icon: { PisaIcon.image(for: "arrow.down.circle") }
+                        .foregroundStyle(accountSession.hasRealSession ? PisaTheme.text : PisaTheme.tertiary)
                 }
                 if let remove {
                     Button(role: .destructive) { remove(selected) } label: {

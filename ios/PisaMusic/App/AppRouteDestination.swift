@@ -9,6 +9,7 @@ struct AppRouteDestination: View {
     @Environment(\.homeCatalog) private var homeCatalog
     @Environment(\.cloudMusicStore) private var cloudMusic
     @Environment(\.searchRepository) private var searchRepository
+    @Environment(DownloadManager.self) private var downloadManager: DownloadManager?
 
     var body: some View {
         switch route {
@@ -23,7 +24,15 @@ struct AppRouteDestination: View {
                 MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
             }
         case .collection(let summary):
-            if let searchRepository, SearchCollectionKey(summary.reference) != nil {
+            if summary.syncItemType == "favorite_playlist",
+               let searchRepository,
+               let normalized = AccountLibraryStore.normalizedPlaylistSyncKey(for: summary),
+               let platform = MusicSource(rawValue: normalized.source),
+               platform != .local, platform != .cloud {
+                let loadRef = SearchCollectionKey(source: platform, id: normalized.id, artist: false).reference
+                SearchCollectionView(summary: summary, repository: searchRepository, onClose: onClose, loadReference: loadRef)
+                    .id(loadRef)
+            } else if let searchRepository, SearchCollectionKey(summary.reference) != nil {
                 SearchCollectionView(summary: summary, repository: searchRepository, onClose: onClose)
                     .id(summary.reference)
             } else if let homeCatalog, HomeRemoteCollectionView.supports(summary.reference) {
@@ -31,7 +40,13 @@ struct AppRouteDestination: View {
             } else {
                 MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
             }
-        case .favorites, .thirdPartyFavorites, .downloads, .history:
+        case .downloads:
+            if downloadManager != nil {
+                DownloadsView(onClose: onClose)
+            } else {
+                MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
+            }
+        case .favorites, .thirdPartyFavorites, .history:
             MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
         case .localMusic, .cloud:
             LocalMusicView(initialTab: route == .cloud ? .cloud : .local, importCandidates: catalog.home.tracks, onClose: onClose)

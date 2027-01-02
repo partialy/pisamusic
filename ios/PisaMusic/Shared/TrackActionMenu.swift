@@ -134,6 +134,7 @@ struct TrackRowMenu: View {
     @Environment(\.postMessage) private var postMessage
     @Environment(\.openTrackDetail) private var openTrackDetail
     @Environment(\.openAddTracks) private var openAddTracks
+    @Environment(\.openDownload) private var openDownload
 
     private var availability: TrackActionAvailability {
         .init(track: track, configuration: bootstrapStore?.configuration, contextSource: contextSource)
@@ -200,6 +201,8 @@ struct TrackRowMenu: View {
                 .disabled(!playback.canToggleFavorite(track))
         case .detail:
             Button { openTrackDetail(.init(track: track, contextSource: contextSource)) } label: { TrackMenuLabel(action: action) }
+        case .download:
+            Button { openDownload([track]) } label: { TrackMenuLabel(action: action) }
         default:
             Button {
                 postMessage(.init("\(action.title)功能将在后续版本开放", tone: .info))

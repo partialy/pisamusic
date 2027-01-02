@@ -11,6 +11,7 @@ struct LibraryShortcutCards: View {
     @Environment(AppRouter.self) private var router
     @Environment(PlaybackStore.self) private var playback
     @Environment(LocalMusicStore.self) private var localMusic
+    @Environment(DownloadManager.self) private var downloadManager: DownloadManager?
     @Environment(ThirdPartyAccountStore.self) private var thirdPartyAccounts
     @Environment(\.openAccountFeature) private var openAccountFeature
 
@@ -112,6 +113,15 @@ struct LibraryShortcutCards: View {
         }
     }
 
+    private var downloadSubtitle: String {
+        guard let downloadManager else {
+            return accountLibrary.isActive ? "本机下载" : "\(library.downloads.tracks.count) 首"
+        }
+        let active = downloadManager.activeCount
+        if active > 0 { return "\(active) 首下载中" }
+        return "\(downloadManager.completedCount) 首"
+    }
+
     private var recentFavorite: String {
         guard let track = (accountLibrary.isActive ? accountLibrary.favorites.tracks : library.favorites.tracks).first else { return "收藏喜欢的歌曲" }
         return "最近喜欢 · \(track.title) - \(track.artist)"
@@ -170,7 +180,7 @@ struct LibraryShortcutCards: View {
             LibraryShortcutCard(title: "我的音乐", subtitle: "\(localMusic.tracks.count) 首", symbol: "music.note", tone: .sky) {
                 router.open(.localMusic)
             }
-            LibraryShortcutCard(title: "下载管理", subtitle: accountLibrary.isActive ? "本机下载" : "\(library.downloads.tracks.count) 首", symbol: "arrow.down.circle", tone: .emerald) {
+            LibraryShortcutCard(title: "下载管理", subtitle: downloadSubtitle, symbol: "arrow.down.circle", tone: .emerald) {
                 router.open(.downloads)
             }
         }
