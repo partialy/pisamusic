@@ -1,4 +1,3 @@
-import CoreImage
 import SwiftUI
 import UIKit
 
@@ -56,8 +55,9 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
     private var activeGap: PlayerLyricInterlude?
     private let motion = PlayerLyricScrollMotion()
     private let renderer = PlayerLyricCanvasRenderer()
-    private let blurContext = CIContext(options: [.cacheIntermediates: false])
     private let blurCache = NSCache<NSString, UIImage>()
+    private var blurLayoutID = UUID()
+    private var blurTasks: [String: Task<Void, Never>] = [:]
     private var hits: [HitRow] = []
     private var drawnCenters: [Int: CGFloat] = [:]
     private var drawingTime = 0.0
@@ -85,7 +85,8 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
     private var rawScroll = 0.0
     private var velocity = 0.0
     private var browseCenters: [Double] = []
-    private var browseHeights: [Double] = []
+    private var measuredBrowseHeights: [(normal: CGFloat, active: CGFloat)]?
+    private var browseMeasurementTask: Task<Void, Never>?
     private var browseSelected = -1
     private var resumeAt = 0.0
     private var blurFactor = 1.0
@@ -139,6 +140,10 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
         let styleChanged = self.style != style
         let layoutChanged = self.style?.hasSameLayout(as: style) != true
         let playChanged = self.playing != playing
+        let renderChanged = renderingActive != active
+        if self.style?.untimed != style.untimed || self.style?.activeExtraHeight != style.activeExtraHeight {
+            browseSelected = -1
+        }
         readPosition = position
         seek = onSeek
         interaction = onInteraction
@@ -173,7 +178,7 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
         }
         if linesChanged || layoutChanged { invalidateLayout() }
         let now = readPosition()
-        if linesChanged || styleChanged || playChanged || abs(now - drawingTime) > 0.18 {
+        if linesChanged || styleChanged || playChanged || renderChanged || abs(now - drawingTime) > 0.18 {
             refreshFocus(at: now, animated: !linesChanged && !style.reduceMotion)
             drawingTime = now
             setNeedsDisplay()
@@ -210,23 +215,33 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
         wakeTimer = nil
         configuredFPS = 0
         lastTick = 0
+        cancelBackgroundDrawing()
     }
 
     private func invalidateLayout() {
+        cancelBackgroundDrawing()
+        measuredBrowseHeights = nil
+        blurLayoutID = UUID()
+        blurCache.removeAllObjects()
         guard let style, bounds.width > 0 else {
             layout = nil
             return
         }
         let anchor = browseAnchor()
         layout = PlayerLyricCanvasLayout(lyrics: lyrics, style: style, width: bounds.width)
-        blurCache.removeAllObjects()
         browseSelected = -1
         if let anchor {
             ensureBrowseLayout(anchor: anchor)
         } else {
             browseCenters.removeAll(keepingCapacity: true)
-            browseHeights.removeAll(keepingCapacity: true)
         }
+    }
+
+    private func cancelBackgroundDrawing() {
+        for task in blurTasks.values { task.cancel() }
+        blurTasks.removeAll(keepingCapacity: true)
+        browseMeasurementTask?.cancel()
+        browseMeasurementTask = nil
     }
 
     private func buildTimeline() {
@@ -570,19 +585,17 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
                     style.inactiveBlur && !style.reduceMotion && !style.untimed && distance > 0
                     ? (0.7 + (strength - 1) * 0.45) * dist * (1 - e) * blurFactor : 0
             }
-            if blur > 0.4, let image = blurredMask(index: index, block: block, radius: min(24, blur)) {
+            if blur > 0.4, let mask = blurredMask(index: index, block: block, radius: min(24, blur)) {
                 let pad: CGFloat = 14
                 let target = CGRect(
                     x: 0, y: -block.height / 2 - pad, width: bounds.width, height: block.height + pad * 2)
                 ctx.saveGState()
-                if let mask = image.cgImage {
-                    ctx.translateBy(x: 0, y: target.maxY)
-                    ctx.scaleBy(x: 1, y: -1)
-                    let maskRect = CGRect(x: 0, y: 0, width: target.width, height: target.height)
-                    ctx.clip(to: maskRect, mask: mask)
-                    ctx.setFillColor(tint.cgColor)
-                    ctx.fill(maskRect)
-                }
+                ctx.translateBy(x: 0, y: target.maxY)
+                ctx.scaleBy(x: 1, y: -1)
+                let maskRect = CGRect(x: 0, y: 0, width: target.width, height: target.height)
+                ctx.clip(to: maskRect, mask: mask)
+                ctx.setFillColor(tint.cgColor)
+                ctx.fill(maskRect)
                 ctx.restoreGState()
             } else {
                 for row in block.main { row.text.draw(in: ctx, x: row.x, baseline: row.baseline, color: tint) }
@@ -592,30 +605,37 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
         ctx.restoreGState()
     }
 
-    private func blurredMask(index: Int, block: LyricCanvasBlock, radius: Double) -> UIImage? {
+    private func blurredMask(index: Int, block: LyricCanvasBlock, radius: Double) -> CGImage? {
         let quantized = (radius * 2).rounded() / 2
-        let key = "\(index)-\(quantized)" as NSString
-        if let cached = blurCache.object(forKey: key) { return cached }
-        let pad: CGFloat = 14
-        let size = CGSize(width: bounds.width, height: block.height + pad * 2)
-        guard size.width > 0, size.height > 0, size.width * size.height < 2_000_000 else { return nil }
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = min(2, window?.screen.scale ?? 2)
-        format.opaque = false
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { result in
-            let g = result.cgContext
-            g.translateBy(x: 0, y: block.height / 2 + pad)
-            for row in block.main + block.secondary {
-                row.text.draw(in: g, x: row.x, baseline: row.baseline, color: .white)
+        let key = "\(index)-\(quantized)"
+        if let cached = blurCache.object(forKey: key as NSString) { return cached.cgImage }
+        let size = CGSize(width: bounds.width, height: block.height + 28)
+        if renderingActive, blurTasks[key] == nil, blurTasks.count < 4, let layout,
+           size.width > 0, size.width * size.height < 2_000_000,
+           !block.main.isEmpty || !block.secondary.isEmpty
+        {
+            let scale = min(2, window?.screen.scale ?? 2)
+            let input = PlayerLyricBlurRenderer.Input(
+                key: "\(blurLayoutID)-\(index)", size: size, scale: scale,
+                rows: block.main.map { .init(text: $0.text.text, font: block.font, x: $0.x, baseline: $0.baseline) }
+                    + block.secondary.map {
+                        .init(text: $0.text.text, font: layout.typography.normalSecondary, x: $0.x, baseline: $0.baseline)
+                    })
+            blurTasks[key] = Task { [weak self] in
+                let blurred = await PlayerLyricBlurRenderer.shared.render(input, radius: quantized)
+                guard !Task.isCancelled, let self else { return }
+                blurTasks[key] = nil
+                if let blurred {
+                    blurCache.setObject(
+                        UIImage(cgImage: blurred, scale: scale, orientation: .up),
+                        forKey: key as NSString, cost: blurred.bytesPerRow * blurred.height)
+                    if renderingActive { setNeedsDisplay() }
+                }
             }
         }
-        guard let ci = CIImage(image: image) else { return nil }
-        let blurred = ci.applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: quantized * format.scale])
-            .cropped(to: ci.extent)
-        guard let cg = blurContext.createCGImage(blurred, from: ci.extent) else { return nil }
-        let result = UIImage(cgImage: cg, scale: format.scale, orientation: .up)
-        blurCache.setObject(result, forKey: key, cost: cg.bytesPerRow * cg.height)
-        return result
+        // 切句的中间半径复用相邻档位，当前帧不等待滤镜结果。
+        return blurCache.object(forKey: "\(index)-\(quantized - 0.5)" as NSString)?.cgImage
+            ?? blurCache.object(forKey: "\(index)-\(quantized + 0.5)" as NSString)?.cgImage
     }
 
     private func gapVisibility(_ gap: PlayerLyricInterlude, style: PlayerLyricCanvasStyle) -> Double {
@@ -662,20 +682,37 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
 
     private func ensureBrowseLayout(anchor: (index: Int, offset: Double)? = nil) {
         guard let layout, let style else { return }
+        if measuredBrowseHeights == nil, browseMeasurementTask == nil, renderingActive,
+           lyrics.count > visibleRadius * 2
+        {
+            measureBrowseHeights(using: layout)
+        }
         if browseCenters.count == lyrics.count && browseSelected == activeIndex { return }
         let previous = anchor ?? browseAnchor()
-        browseCenters = []
-        browseHeights = []
+        browseCenters.removeAll(keepingCapacity: true)
+        let typography = layout.typography
+        let normalHeight = typography.metrics(main: 1, secondary: 0, active: false).height
+        let normalHeightWithSecondary = typography.metrics(main: 1, secondary: 1, active: false).height
+        let requiresEstimate = measuredBrowseHeights == nil && lyrics.count > visibleRadius * 2
+        var lastHeight = 0.0
         for i in lyrics.indices {
             let selected = (!style.untimed && i == activeIndex)
-            let height = layout.height(i, active: selected) + (selected ? style.activeExtraHeight : 0)
+            let rowHeight: Double
+            if let measurement = measuredBrowseHeights?[i] {
+                rowHeight = selected ? measurement.active : measurement.normal
+            } else if requiresEstimate && abs(i - activeIndex) > visibleRadius {
+                rowHeight = layout.cachedHeight(i, active: false)
+                    ?? (style.secondary.text(in: lyrics[i])?.isEmpty == false ? normalHeightWithSecondary : normalHeight)
+            } else {
+                rowHeight = layout.height(i, active: selected)
+            }
+            let height = rowHeight + (selected ? style.activeExtraHeight : 0)
             if i == 0 {
                 browseCenters.append(style.untimed ? height / 2 : 0)
             } else {
-                browseCenters.append(
-                    browseCenters[i - 1] + (browseHeights[i - 1] + Double(height)) / 2 + Double(style.rowGap))
+                browseCenters.append(browseCenters[i - 1] + (lastHeight + height) / 2 + style.rowGap)
             }
-            browseHeights.append(height)
+            lastHeight = height
         }
         if let previous, browseCenters.indices.contains(previous.index) {
             let next = browseCenters[previous.index] + previous.offset
@@ -683,6 +720,28 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
             manualScroll = next
         }
         browseSelected = activeIndex
+    }
+
+    private func measureBrowseHeights(using layout: PlayerLyricCanvasLayout) {
+        let typography = layout.typography
+        let lines = lyrics
+        let measurement = Task.detached(priority: .userInitiated) { typography.measure(lines) }
+        browseMeasurementTask = Task { [weak self, weak layout] in
+            let heights = await withTaskCancellationHandler {
+                await measurement.value
+            } onCancel: {
+                measurement.cancel()
+            }
+            guard !Task.isCancelled, let self, self.layout === layout else { return }
+            browseMeasurementTask = nil
+            guard heights.count == lyrics.count else { return }
+            measuredBrowseHeights = heights
+            browseSelected = -1
+            if renderingActive, browsing || style?.untimed == true {
+                ensureBrowseLayout()
+                setNeedsDisplay()
+            }
+        }
     }
 
     private func firstBrowseIndex(at value: Double) -> Int {

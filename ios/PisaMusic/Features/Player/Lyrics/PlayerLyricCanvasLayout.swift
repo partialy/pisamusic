@@ -1,7 +1,7 @@
 import CoreText
 import UIKit
 
-enum PlayerLyricSecondaryMode: Equatable {
+nonisolated enum PlayerLyricSecondaryMode: Equatable, Sendable {
     case off, translation, romanization
 
     func text(in line: LyricLine) -> String? {
@@ -220,11 +220,6 @@ struct LyricCanvasBlock {
     var font: UIFont
 }
 
-private struct LyricCanvasSegment {
-    let text: String
-    let range: NSRange
-}
-
 /// 折行始终按激活字号计算，普通行与当前行共享断行位置，与 Android RowDualLayout 一致。
 final class PlayerLyricCanvasLayout {
     private struct Pair {
@@ -235,6 +230,7 @@ final class PlayerLyricCanvasLayout {
     let lyrics: [LyricLine]
     let style: PlayerLyricCanvasStyle
     let width: CGFloat
+    let typography: PlayerLyricTypography
     private var pairs: [Int: Pair] = [:]
     private var pairOrder: [Int] = []
     private var heights: [Int: (normal: CGFloat, active: CGFloat)] = [:]
@@ -245,6 +241,11 @@ final class PlayerLyricCanvasLayout {
         self.lyrics = lyrics
         self.style = style
         self.width = width
+        typography = .init(
+            normal: .systemFont(ofSize: style.normalSize, weight: style.fontWeight),
+            active: .systemFont(ofSize: style.activeSize, weight: style.fontWeight),
+            weight: style.fontWeight, secondary: style.secondary, wrappedGap: style.wrappedGap,
+            textWidth: max(1, width - 2 * style.horizontalPadding))
     }
 
     var pivotX: CGFloat {
@@ -254,8 +255,6 @@ final class PlayerLyricCanvasLayout {
         case .trailing: width - style.horizontalPadding
         }
     }
-
-    var maxTextWidth: CGFloat { max(1, width - 2 * style.horizontalPadding) }
 
     func font(_ size: CGFloat) -> UIFont {
         .systemFont(ofSize: size, weight: style.fontWeight)
@@ -270,13 +269,9 @@ final class PlayerLyricCanvasLayout {
     func block(_ index: Int, active: Bool) -> LyricCanvasBlock {
         if let pair = pairs[index] { return active ? pair.active : pair.normal }
         let line = lyrics[index]
-        let activeFont = font(style.activeSize)
-        let mainSegments = wrap(line.text, font: activeFont)
-        let secondary = style.secondary.text(in: line) ?? ""
-        let secondarySegments = wrap(secondary, font: font(max(11, style.activeSize - 1)))
+        let rows = typography.rows(for: line)
         let pair = Pair(
-            normal: makeBlock(mainSegments, secondarySegments, size: style.normalSize),
-            active: makeBlock(mainSegments, secondarySegments, size: style.activeSize))
+            normal: makeBlock(rows, active: false), active: makeBlock(rows, active: true))
         pairs[index] = pair
         heights[index] = (pair.normal.height, pair.active.height)
         pairOrder.append(index)
@@ -287,6 +282,11 @@ final class PlayerLyricCanvasLayout {
     func height(_ index: Int, active: Bool) -> CGFloat {
         if let height = heights[index] { return active ? height.active : height.normal }
         return block(index, active: active).height
+    }
+
+    func cachedHeight(_ index: Int, active: Bool) -> CGFloat? {
+        guard let height = heights[index] else { return nil }
+        return active ? height.active : height.normal
     }
 
     func effect(_ index: Int) -> LyricCanvasEffectLayout {
@@ -404,16 +404,104 @@ final class PlayerLyricCanvasLayout {
         return result
     }
 
-    private func wrap(_ text: String, font: UIFont) -> [LyricCanvasSegment] {
+    private func makeBlock(_ rows: PlayerLyricTypography.Rows, active: Bool) -> LyricCanvasBlock {
+        let mainFont = active ? typography.active : typography.normal
+        let subFont = active ? typography.activeSecondary : typography.normalSecondary
+        let metrics = typography.metrics(main: rows.main.count, secondary: rows.secondary.count, active: active)
+        func drawRows(_ ranges: [NSRange], source: NSString, font: UIFont, top: CGFloat, gap: CGFloat)
+            -> [LyricCanvasWrappedRow]
+        {
+            ranges.enumerated().map { i, range in
+                let text = LyricCanvasText(source.substring(with: range), font: font)
+                let x: CGFloat
+                switch style.alignment {
+                case .leading: x = style.horizontalPadding
+                case .center: x = (width - text.width) / 2
+                case .trailing: x = width - style.horizontalPadding - text.width
+                }
+                return .init(
+                    text: text, range: range, x: x,
+                    baseline: top + font.ascender + CGFloat(i) * (font.ascender - font.descender + gap))
+            }
+        }
+        let top = -metrics.height / 2
+        return .init(
+            main: drawRows(rows.main, source: rows.mainText, font: mainFont, top: top, gap: metrics.mainGap),
+            secondary: drawRows(
+                rows.secondary, source: rows.secondaryText, font: subFont,
+                top: top + metrics.secondaryOffset, gap: metrics.subGap),
+            height: metrics.height, font: mainFont)
+    }
+}
+
+/// 浏览预排版只测量行高，和画布共用折行及间距计算。
+nonisolated struct PlayerLyricTypography: Sendable {
+    struct Rows {
+        let mainText: NSString
+        let secondaryText: NSString
+        let main: [NSRange]
+        let secondary: [NSRange]
+    }
+
+    struct Metrics {
+        let height: CGFloat
+        let secondaryOffset: CGFloat
+        let mainGap: CGFloat
+        let subGap: CGFloat
+    }
+
+    let normal: UIFont
+    let active: UIFont
+    let normalSecondary: UIFont
+    let activeSecondary: UIFont
+    let secondary: PlayerLyricSecondaryMode
+    let wrappedGap: CGFloat
+    let textWidth: CGFloat
+
+    init(
+        normal: UIFont, active: UIFont, weight: UIFont.Weight, secondary: PlayerLyricSecondaryMode,
+        wrappedGap: CGFloat, textWidth: CGFloat
+    ) {
+        self.normal = normal
+        self.active = active
+        normalSecondary = .systemFont(ofSize: max(11, normal.pointSize - 1), weight: weight)
+        activeSecondary = .systemFont(ofSize: max(11, active.pointSize - 1), weight: weight)
+        self.secondary = secondary
+        self.wrappedGap = wrappedGap
+        self.textWidth = textWidth
+    }
+
+    func measure(_ lyrics: [LyricLine]) -> [(normal: CGFloat, active: CGFloat)] {
+        var heights: [(normal: CGFloat, active: CGFloat)] = []
+        heights.reserveCapacity(lyrics.count)
+        for lyric in lyrics {
+            if Task.isCancelled { return [] }
+            let rows = rows(for: lyric)
+            heights.append((
+                metrics(main: rows.main.count, secondary: rows.secondary.count, active: false).height,
+                metrics(main: rows.main.count, secondary: rows.secondary.count, active: true).height
+            ))
+        }
+        return heights
+    }
+
+    func rows(for line: LyricLine) -> Rows {
+        let secondaryText = secondary.text(in: line) ?? ""
+        return .init(
+            mainText: line.text as NSString, secondaryText: secondaryText as NSString,
+            main: wrap(line.text, font: active), secondary: wrap(secondaryText, font: activeSecondary))
+    }
+
+    private func wrap(_ text: String, font: UIFont) -> [NSRange] {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
         let ns = text as NSString
         let typesetter = CTTypesetterCreateWithAttributedString(
             NSAttributedString(string: text, attributes: [.font: font]))
         var offset = 0
-        var result: [LyricCanvasSegment] = []
+        var result: [NSRange] = []
         let boundaries = CharacterSet(charactersIn: "，。！？、；：,.!?;:)]）】》").union(.whitespacesAndNewlines)
         while offset < ns.length {
-            let count = max(1, CTTypesetterSuggestClusterBreak(typesetter, offset, maxTextWidth))
+            let count = max(1, CTTypesetterSuggestClusterBreak(typesetter, offset, textWidth))
             let rawEnd = min(ns.length, offset + count)
             var end = rawEnd
             if rawEnd < ns.length {
@@ -426,7 +514,7 @@ final class PlayerLyricCanvasLayout {
             }
             let range = ns.rangeOfComposedCharacterSequences(
                 for: NSRange(location: offset, length: max(1, end - offset)))
-            result.append(.init(text: ns.substring(with: range), range: range))
+            result.append(range)
             offset = NSMaxRange(range)
             while offset < ns.length, let scalar = UnicodeScalar(ns.character(at: offset)),
                 CharacterSet.whitespacesAndNewlines.contains(scalar)
@@ -435,39 +523,18 @@ final class PlayerLyricCanvasLayout {
         return result
     }
 
-    private func makeBlock(_ main: [LyricCanvasSegment], _ secondary: [LyricCanvasSegment], size: CGFloat)
-        -> LyricCanvasBlock
-    {
-        let mainFont = font(size)
-        let subFont = font(max(11, size - 1))
-        let ratio = size / max(1, style.activeSize)
+    func metrics(main: Int, secondary: Int, active selected: Bool) -> Metrics {
+        let mainFont = selected ? active : normal
+        let subFont = selected ? activeSecondary : normalSecondary
+        let ratio = mainFont.pointSize / max(1, active.pointSize)
         let mainH = mainFont.ascender - mainFont.descender
-        let mainGap = style.wrappedGap * ratio
+        let mainGap = wrappedGap * ratio
         let subH = subFont.ascender - subFont.descender
-        let subGap = style.wrappedGap * 0.65 * ratio
-        let mainBlock = mainH * CGFloat(max(1, main.count)) + mainGap * CGFloat(max(0, main.count - 1))
-        let subBlock =
-            secondary.isEmpty ? 0 : subH * CGFloat(secondary.count) + subGap * CGFloat(max(0, secondary.count - 1))
-        let gap = secondary.isEmpty ? 0 : max(8, size * 0.36)
-        let total = mainBlock + gap + subBlock
-        func rows(_ segments: [LyricCanvasSegment], font: UIFont, top: CGFloat, gap: CGFloat) -> [LyricCanvasWrappedRow]
-        {
-            segments.enumerated().map { i, segment in
-                let text = LyricCanvasText(segment.text, font: font)
-                let x: CGFloat
-                switch style.alignment {
-                case .leading: x = style.horizontalPadding
-                case .center: x = (width - text.width) / 2
-                case .trailing: x = width - style.horizontalPadding - text.width
-                }
-                return .init(
-                    text: text, range: segment.range, x: x,
-                    baseline: top + font.ascender + CGFloat(i) * (font.ascender - font.descender + gap))
-            }
-        }
+        let subGap = wrappedGap * 0.65 * ratio
+        let mainBlock = mainH * CGFloat(max(1, main)) + mainGap * CGFloat(max(0, main - 1))
+        let subBlock = subH * CGFloat(secondary) + subGap * CGFloat(max(0, secondary - 1))
+        let offset = mainBlock + (secondary > 0 ? max(8, mainFont.pointSize * 0.36) : 0)
         return .init(
-            main: rows(main, font: mainFont, top: -total / 2, gap: mainGap),
-            secondary: rows(secondary, font: subFont, top: -total / 2 + mainBlock + gap, gap: subGap),
-            height: total, font: mainFont)
+            height: offset + subBlock, secondaryOffset: offset, mainGap: mainGap, subGap: subGap)
     }
 }
