@@ -1,6 +1,6 @@
 import Foundation
 
-enum APIError: LocalizedError {
+nonisolated enum APIError: LocalizedError, Sendable {
     case invalidRequest
     case network
     case invalidResponse

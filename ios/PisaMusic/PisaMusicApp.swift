@@ -6,6 +6,7 @@ struct PisaMusicApp: App {
     @State private var localMusic: LocalMusicStore
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     private let catalog: any MusicCatalogRepository
+    private let bootstrapStore: AppBootstrapStore?
     private let homeRepository: HomeCatalogRepository?
     private let searchRepository: MusicSearchRepository?
 
@@ -14,6 +15,7 @@ struct PisaMusicApp: App {
         self.catalog = catalog
         #if DEBUG
         if PreviewLaunchTarget.selected != nil {
+            bootstrapStore = nil
             homeRepository = nil
             searchRepository = nil
             _localMusic = State(initialValue: LocalMusicStore(library: catalog.library))
@@ -22,6 +24,7 @@ struct PisaMusicApp: App {
         }
         #endif
         let services = PisaNetworkServices.shared
+        bootstrapStore = services.bootstrap
         homeRepository = services.home
         searchRepository = services.search
         _localMusic = State(initialValue: LocalMusicStore(library: catalog.library, repository: LocalMusicLibrary()))
@@ -30,7 +33,7 @@ struct PisaMusicApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(catalog: catalog, homeRepository: homeRepository, searchRepository: searchRepository, localMusicStore: localMusic)
+            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, searchRepository: searchRepository, localMusicStore: localMusic)
                 .environment(playback)
                 .preferredColorScheme(appearance.colorScheme)
         }

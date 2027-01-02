@@ -4,6 +4,7 @@ import UIKit
 extension EnvironmentValues {
     @Entry var usesSearchTab = false
     @Entry var dockScrollMargin: CGFloat = 76
+    @Entry var bootstrapStore: AppBootstrapStore? = nil
     @Entry var homeCatalog: HomeCatalogStore? = nil
     @Entry var searchRepository: (any MusicSearchLoading)? = nil
     @Entry var openAccount: () -> Void = {}
@@ -12,6 +13,7 @@ extension EnvironmentValues {
 
 struct ContentView: View {
     let catalog: any MusicCatalogRepository
+    private let bootstrapStore: AppBootstrapStore?
     private let searchRepository: (any MusicSearchLoading)?
     @State private var router = AppRouter()
     @State private var presentation = PlayerPresentationCoordinator(
@@ -38,8 +40,9 @@ struct ContentView: View {
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(catalog: any MusicCatalogRepository, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil) {
+    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil) {
         self.catalog = catalog
+        self.bootstrapStore = bootstrapStore
         self.searchRepository = searchRepository
         _homeCatalog = State(initialValue: homeRepository.map { HomeCatalogStore(repository: $0) })
         _rootSidebar = State(initialValue: RootSidebarStore())
@@ -77,6 +80,7 @@ struct ContentView: View {
         .environment(\.openAccount, openAccount)
         .environment(\.openAccountFeature, openAccountFeature)
         .environment(\.isPhoneLayoutPreview, isPhonePreviewActive)
+        .environment(\.bootstrapStore, bootstrapStore)
         .environment(\.homeCatalog, homeCatalog)
         .environment(\.searchRepository, searchRepository)
         .environment(\.postMessage, { message = $0 })
@@ -95,7 +99,9 @@ struct ContentView: View {
         .environment(contactAuthor)
         .task { await localMusic.restore() }
         .task {
-            await accountSession.restore()
+            async let bootstrapTask: Void? = bootstrapStore?.load()
+            async let accountTask: Void = accountSession.restore()
+            _ = await (bootstrapTask, accountTask)
         }
         .task(id: accountSession.identityGeneration) {
             playback.configureAccountLibrary(accountLibrary, playbackFeedback: { text, success in

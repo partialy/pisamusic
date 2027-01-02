@@ -1,6 +1,6 @@
 import Foundation
 
-enum HTTPMethod: String {
+nonisolated enum HTTPMethod: String, Sendable {
     case get = "GET"
     case post = "POST"
     case put = "PUT"
@@ -18,7 +18,7 @@ nonisolated private final class NoRedirectDelegate: NSObject, URLSessionTaskDele
     }
 }
 
-final class APITransport {
+nonisolated final class APITransport: Sendable {
     private let session: URLSession
 
     init() {

@@ -11,6 +11,7 @@ final class PisaNetworkServices {
     let system: SystemAPIClient
     let device: DeviceIdentityService
     let gateway: MusicGatewayClient
+    let bootstrap: AppBootstrapStore
     let account: AccountAPI
     let profile: AccountProfileAPI
     let library: AccountLibraryAPI
@@ -22,14 +23,16 @@ final class PisaNetworkServices {
 
     init(environment: APIEnvironment, metadata: DeviceMetadata, signingMaterial: SystemSigningMaterial? = nil) {
         self.environment = environment
+        let transport = APITransport()
         let vault = CredentialVault(environment: environment)
-        let system = SystemAPIClient(environment: environment, deviceModel: metadata.model, signingMaterial: signingMaterial)
+        let system = SystemAPIClient(environment: environment, deviceModel: metadata.model, transport: transport, signingMaterial: signingMaterial)
         let device = DeviceIdentityService(api: system, metadata: metadata, vault: vault)
         self.vault = vault
         self.system = system
         self.device = device
-        let gateway = MusicGatewayClient(system: system)
+        let gateway = MusicGatewayClient(system: system, transport: transport)
         self.gateway = gateway
+        bootstrap = AppBootstrapStore(gateway: gateway)
         account = AccountAPI(system: system, device: device)
         profile = AccountProfileAPI(system: system, device: device)
         library = AccountLibraryAPI(system: system, device: device)
