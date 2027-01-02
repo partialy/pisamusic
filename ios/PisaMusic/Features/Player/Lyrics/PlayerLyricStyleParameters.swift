@@ -80,6 +80,7 @@ struct PlayerLyricStyleParameters: Codable, Equatable {
 struct PlayerLyricStyleParameterSection: View {
     let style: PlayerLyricStyle
     @Binding var parameters: PlayerLyricStyleParameters
+    let onEditingChanged: (Bool) -> Void
 
     var body: some View {
         if style != .standard {
@@ -141,11 +142,9 @@ struct PlayerLyricStyleParameterSection: View {
 
     private func slider(_ label: String, _ key: WritableKeyPath<PlayerLyricStyleParameters, Double>,
                         _ range: ClosedRange<Double>, step: Double, unit: String = "") -> some View {
-        VStack(alignment: .leading) {
-            LabeledContent(label, value: parameters[keyPath: key].formatted(.number.precision(.fractionLength(0...2))) + unit)
-            Slider(value: Binding(get: { parameters[keyPath: key] }, set: { parameters[keyPath: key] = $0 }),
-                   in: range, step: step)
-                .accessibilityLabel(label)
-        }
+        SettingsSliderRow(
+            title: label,
+            valueText: parameters[keyPath: key].formatted(.number.precision(.fractionLength(0...2))) + unit,
+            value: $parameters[dynamicMember: key], range: range, step: step, onEditingChanged: onEditingChanged)
     }
 }

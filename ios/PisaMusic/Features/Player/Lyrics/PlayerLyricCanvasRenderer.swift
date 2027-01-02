@@ -14,12 +14,6 @@ final class PlayerLyricCanvasRenderer {
         let p = style.parameters
         let wordMode = style.wordTiming && line.words?.isEmpty == false
         let elapsed = max(0, time - line.time)
-        guard !style.reduceMotion else {
-            for row in layout.rows {
-                row.row.text.draw(in: context, x: row.row.x, baseline: row.row.baseline, color: style.highlightColor)
-            }
-            return
-        }
         switch style.style {
         case .standard, .accompanist:
             drawDefault(context, layout, time, wordMode, style)
@@ -465,7 +459,7 @@ final class PlayerLyricCanvasRenderer {
         line: LyricLine, end: Double, time: Double, style: PlayerLyricCanvasStyle
     ) {
         guard !rows.isEmpty else { return }
-        if style.style == .standard || style.style == .accompanist || style.reduceMotion {
+        if style.style == .standard || style.style == .accompanist {
             for row in rows {
                 row.text.draw(in: context, x: row.x, baseline: row.baseline, color: alpha(style.highlightColor, 0.88))
             }

@@ -37,6 +37,8 @@ enum PlayerLyricAlignment: String, Codable, CaseIterable, Identifiable {
 }
 
 struct PlayerLyricPreferences: DynamicProperty {
+    static let fontSizeRange = 18.0...48.0
+
     @AppStorage("pisa.player.lyrics.style") var style = PlayerLyricStyle.standard
     @AppStorage("pisa.player.lyrics.inactiveOpacity") var inactiveOpacity = 0.38
     @AppStorage("pisa.player.lyrics.inactiveBlur") var inactiveBlur = true
@@ -49,8 +51,11 @@ struct PlayerLyricPreferences: DynamicProperty {
     @AppStorage("pisa.player.lyrics.fps") var framesPerSecond = 0
     @AppStorage("pisa.player.lyrics.parameters") private var parameterData = Data()
 
-    func canvasStyle(secondary: PlayerLyricSecondaryMode, reduceMotion: Bool, untimed: Bool = false) -> PlayerLyricCanvasStyle {
-        let parameters = parameters(for: style)
+    func canvasStyle(
+        secondary: PlayerLyricSecondaryMode, reduceMotion: Bool, untimed: Bool = false,
+        parameters override: PlayerLyricStyleParameters? = nil
+    ) -> PlayerLyricCanvasStyle {
+        let parameters = override ?? parameters(for: style)
         return .init(style: style, parameters: parameters, fontSize: fontSize,
                      alignment: style == .accompanist ? parameters.accompanistAlignment : alignment,
                      inactiveOpacity: inactiveOpacity, inactiveBlur: inactiveBlur,

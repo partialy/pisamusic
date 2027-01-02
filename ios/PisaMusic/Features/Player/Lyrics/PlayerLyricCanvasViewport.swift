@@ -137,6 +137,7 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
     ) {
         let linesChanged = sourceLyrics != lines || self.outro != outro
         let styleChanged = self.style != style
+        let layoutChanged = self.style?.hasSameLayout(as: style) != true
         let playChanged = self.playing != playing
         readPosition = position
         seek = onSeek
@@ -170,7 +171,7 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
             accessibilityElements = nil
             blurFactor = 1
         }
-        if linesChanged || styleChanged { invalidateLayout() }
+        if linesChanged || layoutChanged { invalidateLayout() }
         let now = readPosition()
         if linesChanged || styleChanged || playChanged || abs(now - drawingTime) > 0.18 {
             refreshFocus(at: now, animated: !linesChanged && !style.reduceMotion)
@@ -538,13 +539,20 @@ final class PlayerLyricCanvasView: UIView, UIGestureRecognizerDelegate {
                 ctx.restoreGState()
                 return
             }
-            let effect = layout.effect(index)
-            renderer.draw(
-                context: ctx, layout: effect, line: lyrics[index], end: layout.endTime(index), time: drawingTime,
-                style: style)
-            renderer.secondary(
-                context: ctx, rows: block.secondary, effect: effect, line: lyrics[index], end: layout.endTime(index),
-                time: drawingTime, style: style)
+            if style.reduceMotion {
+                let color = style.highlightColor
+                let secondary = LyricCanvasColor.alpha(color, 0.88)
+                for row in block.main { row.text.draw(in: ctx, x: row.x, baseline: row.baseline, color: color) }
+                for row in block.secondary { row.text.draw(in: ctx, x: row.x, baseline: row.baseline, color: secondary) }
+            } else {
+                let effect = layout.effect(index)
+                let end = layout.endTime(index)
+                renderer.draw(
+                    context: ctx, layout: effect, line: lyrics[index], end: end, time: drawingTime, style: style)
+                renderer.secondary(
+                    context: ctx, rows: block.secondary, effect: effect, line: lyrics[index], end: end,
+                    time: drawingTime, style: style)
+            }
         } else {
             let e = PlayerLyricMotionMath.clamp(emphasis)
             let tint =

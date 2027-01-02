@@ -32,6 +32,7 @@ struct PlayerLyricCanvasStyle: Equatable {
     var normalSize: CGFloat { accompanist ? parameters.accompanistFontSize : fontSize }
     var activeSize: CGFloat { accompanist ? parameters.accompanistFontSize : normalSize + 4 }
     var horizontalPadding: CGFloat { accompanist ? 44 : 26 }
+    var fontWeight: UIFont.Weight { accompanist && !parameters.bold ? .regular : .bold }
     var rowGap: CGFloat { max(28, normalSize * 0.92) * 1.28 }
     var wrappedGap: CGFloat { max(8, normalSize * 0.22) }
     var anchor: CGFloat { accompanist ? parameters.accompanistPosition.fraction : 0.5 }
@@ -54,6 +55,11 @@ struct PlayerLyricCanvasStyle: Equatable {
         case .spotlight: max(0, activeSize * (parameters.scale - 1)) + parameters.blur * 1.5
         default: 0
         }
+    }
+
+    func hasSameLayout(as other: Self) -> Bool {
+        normalSize == other.normalSize && activeSize == other.activeSize && fontWeight == other.fontWeight
+            && alignment == other.alignment && horizontalPadding == other.horizontalPadding && secondary == other.secondary
     }
 }
 
@@ -252,7 +258,7 @@ final class PlayerLyricCanvasLayout {
     var maxTextWidth: CGFloat { max(1, width - 2 * style.horizontalPadding) }
 
     func font(_ size: CGFloat) -> UIFont {
-        .systemFont(ofSize: size, weight: style.accompanist && !style.parameters.bold ? .regular : .bold)
+        .systemFont(ofSize: size, weight: style.fontWeight)
     }
 
     func endTime(_ index: Int) -> Double {

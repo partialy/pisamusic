@@ -105,6 +105,8 @@ struct SettingsSliderRow: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var step: Double = 0.05
+    var onEditingChanged: (Bool) -> Void = { _ in }
+    @State private var isEditing = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -115,9 +117,18 @@ struct SettingsSliderRow: View {
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(PisaTheme.secondary)
             }
-            Slider(value: $value, in: range, step: step)
+            Slider(value: $value, in: range, step: step) { editing in
+                isEditing = editing
+                onEditingChanged(editing)
+            }
                 .accessibilityLabel(title)
         }
         .padding(.vertical, 4)
+        .onDisappear {
+            if isEditing {
+                isEditing = false
+                onEditingChanged(false)
+            }
+        }
     }
 }
