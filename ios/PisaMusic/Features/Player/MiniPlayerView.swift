@@ -22,6 +22,8 @@ struct MiniPlayerView: View {
     let onControlsFrame: (CGRect) -> Void
     let onMoreAction: (PlayerMoreAction) -> Void
 
+    @Environment(\.openAddTracks) private var openAddTracks
+    @Environment(\.postMessage) private var postMessage
     @StoredPreference(PreferenceKeys.showTranslation) private var showTranslation
     @State private var isQueuePresented = false
     @State private var queueTab: PlaybackQueueTab = .queue
@@ -159,6 +161,10 @@ struct MiniPlayerView: View {
     private func handleMoreAction(_ action: PlayerMoreAction) {
         switch action {
         case .favorite: playback.toggleFavoriteCurrent()
+        case .addToPlaylist:
+            if let track = playback.currentTrack { openAddTracks(.init(tracks: [track])) }
+        case .appendQueue:
+            if let track = playback.currentTrack { postMessage(playback.appendToQueue([track]).message(target: "播放队列")) }
         case .toggleTranslation: showTranslation.toggle()
         default: onMoreAction(action)
         }

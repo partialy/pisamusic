@@ -159,6 +159,15 @@ final class PlaybackStore {
         return config.supports(source: source, capability: "play")
     }
 
+    @discardableResult
+    func appendToQueue(_ tracks: [TrackSummary]) -> TrackAddResult {
+        let available = tracks.filter { canPlay($0) }
+        var result = service.appendToQueue(available)
+        result.unavailable += tracks.count - available.count
+        if result.added > 0 { accept(service.snapshot) }
+        return result
+    }
+
     func canEnqueueNext(_ track: TrackSummary) -> Bool {
         canPlay(track) && track.id != currentTrack?.id
     }

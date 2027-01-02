@@ -10,6 +10,10 @@ struct CollectionTrackActions: View {
     @FocusState.Binding var searchFocused: Bool
     var libraryStyle = false
     var remove: (([TrackSummary]) -> Void)? = nil
+    var excludedPlaylist: MusicCollectionReference? = nil
+    @Environment(PlaybackStore.self) private var playback
+    @Environment(\.openAddTracks) private var openAddTracks
+    @Environment(\.postMessage) private var postMessage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var selected: [TrackSummary] { state.selectedTracks(in: tracks) }
@@ -161,6 +165,12 @@ struct CollectionTrackActions: View {
                 Button { perform(enqueue) } label: {
                     Label { Text("下一首播放") } icon: { PisaIcon.image(for: "text.line.first.and.arrowtriangle.forward") }
                 }
+                Button {
+                    perform { postMessage(playback.appendToQueue($0).message(target: "播放队列")) }
+                } label: { TrackMenuLabel(action: .appendQueue) }
+                Button {
+                    perform { openAddTracks(.init(tracks: $0, excludedPlaylist: excludedPlaylist)) }
+                } label: { TrackMenuLabel(action: .addToPlaylist) }
                 Button { perform(favorite) } label: {
                     Label { Text("收藏选中") } icon: { PisaIcon.image(for: "heart") }
                 }

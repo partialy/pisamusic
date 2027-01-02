@@ -24,7 +24,7 @@ struct LibraryView: View {
     }
 
     private var totalPlaylistCount: Int? {
-        if accountLibrary.isActive { return accountLibrary.current.map { $0.owned.count + $0.collected.count } }
+        if accountLibrary.isActive { return localPlaylists.summaries.count + accountLibrary.owned.count + accountLibrary.collected.count }
         return collectionFavorites.merged(with: localPlaylists.collections(in: library.playlists)).count
     }
 

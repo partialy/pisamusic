@@ -9,6 +9,8 @@ struct ThirdPartyPlaylistImportView: View {
     @State private var selected: Set<String> = []
     @State private var filter: ThirdPartyProvider?
     @State private var search = ""
+    @State private var isImporting = false
+    @State private var error: PisaMessage?
 
     private struct Sample: Identifiable {
         let provider: ThirdPartyProvider
@@ -38,7 +40,7 @@ struct ThirdPartyPlaylistImportView: View {
             PisaModalHeader(title: "导入歌单", titleIdentifier: "accountFeature.title", backIdentifier: "accountFeature.back", onBack: dismiss.callAsFunction) {
                 Button("导入 (\(selected.count))", action: importSelected)
                     .font(.subheadline.weight(.semibold))
-                    .disabled(selected.isEmpty)
+                    .disabled(selected.isEmpty || isImporting)
                     .accessibilityIdentifier("thirdParty.import.confirm")
             }
             Text("模拟三方歌单 · 共 \(samples.count) 个")
@@ -46,6 +48,7 @@ struct ThirdPartyPlaylistImportView: View {
                 .foregroundStyle(PisaTheme.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 22)
+            if let error { PisaMessageText(message: error).padding(.horizontal, 22) }
             HStack {
                 TextField("搜索歌单", text: $search)
                     .padding(12)
@@ -93,7 +96,7 @@ struct ThirdPartyPlaylistImportView: View {
                             .padding(.vertical, 7)
                         }
                         .buttonStyle(.plain)
-                        .disabled(imported)
+                        .disabled(imported || isImporting)
                         .accessibilityIdentifier("thirdParty.import.item.\(sample.id)")
                     }
                 }
@@ -105,14 +108,26 @@ struct ThirdPartyPlaylistImportView: View {
     }
 
     private func importSelected() {
-        var count = 0
-        for sample in samples where selected.contains(sample.id) && !accounts.importedPlaylistIDs.contains(sample.id) {
-            if playlists.create(title: sample.title, tracks: sample.tracks) != nil {
-                accounts.markImported(sample.id)
-                count += 1
+        guard !isImporting else { return }
+        let pending = samples.filter { selected.contains($0.id) && !accounts.importedPlaylistIDs.contains($0.id) }
+        isImporting = true
+        error = nil
+        Task {
+            defer { isImporting = false }
+            var count = 0
+            for sample in pending {
+                do {
+                    _ = try await playlists.create(title: sample.title, tracks: sample.tracks)
+                    accounts.markImported(sample.id)
+                    selected.remove(sample.id)
+                    count += 1
+                } catch {
+                    self.error = .init(error.localizedDescription, tone: .error)
+                    return
+                }
             }
+            onImport(count)
+            dismiss()
         }
-        onImport(count)
-        dismiss()
     }
 }

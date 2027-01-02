@@ -2,10 +2,10 @@ import SwiftUI
 
 /// 单曲操作的名称、图标和可用性共用同一份定义。
 enum TrackMenuAction: String, CaseIterable {
-    case play, playNext, favorite, addToPlaylist, download, listenTogether, artist, comments, detail, share, nfc
+    case play, playNext, appendQueue, favorite, addToPlaylist, download, listenTogether, artist, comments, detail, share, nfc
 
     static let sections: [[Self]] = [
-        [.play, .playNext, .favorite],
+        [.play, .playNext, .appendQueue, .favorite],
         [.addToPlaylist, .download, .listenTogether],
         [.artist, .comments, .detail, .share, .nfc]
     ]
@@ -14,6 +14,7 @@ enum TrackMenuAction: String, CaseIterable {
         switch self {
         case .play: "播放"
         case .playNext: "下一首播放"
+        case .appendQueue: "添加到播放队列"
         case .favorite: "收藏"
         case .addToPlaylist: "添加到歌单"
         case .download: "下载"
@@ -30,6 +31,7 @@ enum TrackMenuAction: String, CaseIterable {
         switch self {
         case .play: "play.fill"
         case .playNext: "text.line.first.and.arrowtriangle.forward"
+        case .appendQueue: "list.bullet"
         case .favorite: "heart"
         case .addToPlaylist: "text.badge.plus"
         case .download: "arrow.down.circle"
@@ -124,12 +126,14 @@ struct TrackRowMenu: View {
     var queueTitle: String? = nil
     var options: TrackMenuOptions = .standard
     var contextSource: MusicSourceBadgeIdentity? = nil
+    var excludedPlaylist: MusicCollectionReference? = nil
     var extraActions: [TrackMenuExtraAction] = []
 
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.bootstrapStore) private var bootstrapStore
     @Environment(\.postMessage) private var postMessage
     @Environment(\.openTrackDetail) private var openTrackDetail
+    @Environment(\.openAddTracks) private var openAddTracks
 
     private var availability: TrackActionAvailability {
         .init(track: track, configuration: bootstrapStore?.configuration, contextSource: contextSource)
@@ -181,6 +185,16 @@ struct TrackRowMenu: View {
                 postMessage(.init(changed ? "已添加到下一首播放" : "歌曲已在下一首播放的位置", tone: changed ? .success : .info))
             } label: { TrackMenuLabel(action: action) }
                 .disabled(!availability.canPlay || !playback.canEnqueueNext(track))
+        case .appendQueue:
+            Button {
+                postMessage(playback.appendToQueue([track]).message(target: "播放队列"))
+            } label: { TrackMenuLabel(action: action) }
+            .disabled(!availability.canPlay)
+        case .addToPlaylist:
+            Button {
+                openAddTracks(.init(tracks: [track], excludedPlaylist: excludedPlaylist))
+            } label: { TrackMenuLabel(action: action) }
+            .disabled(!availability.supports("playlist"))
         case .favorite:
             Button { playback.toggleFavorite(track) } label: { TrackMenuLabel(action: action, favorite: playback.isFavorite(track)) }
                 .disabled(!playback.canToggleFavorite(track))
@@ -190,7 +204,7 @@ struct TrackRowMenu: View {
             Button {
                 postMessage(.init("\(action.title)功能将在后续版本开放", tone: .info))
             } label: { TrackMenuLabel(action: action) }
-                .disabled(action == .addToPlaylist && !availability.supports("playlist"))
+
         }
     }
 }

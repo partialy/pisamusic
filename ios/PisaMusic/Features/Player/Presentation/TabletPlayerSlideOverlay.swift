@@ -40,12 +40,15 @@ private struct TabletPlayerSlideHost: UIViewControllerRepresentable {
     let layout: TabletPlayerWindowLayout
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(PlaybackStore.self) private var playback
+    @Environment(LibraryPlaylistStore.self) private var playlists: LibraryPlaylistStore?
+    @Environment(\.bootstrapStore) private var bootstrapStore
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
     private var settings: TabletPlayerHostedContent.Settings {
-        .init(layout: layout, dynamicTypeSize: dynamicTypeSize, reduceMotion: reduceMotion, scenePhase: scenePhase)
+        .init(layout: layout, dynamicTypeSize: dynamicTypeSize, reduceMotion: reduceMotion, scenePhase: scenePhase,
+              playlists: playlists, bootstrapStore: bootstrapStore)
     }
 
     func makeUIViewController(context: Context) -> TabletPlayerSlideController {
@@ -67,6 +70,14 @@ private struct TabletPlayerHostedContent: View {
         let dynamicTypeSize: DynamicTypeSize
         let reduceMotion: Bool
         let scenePhase: ScenePhase
+        let playlists: LibraryPlaylistStore?
+        let bootstrapStore: AppBootstrapStore?
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.layout == rhs.layout && lhs.dynamicTypeSize == rhs.dynamicTypeSize &&
+            lhs.reduceMotion == rhs.reduceMotion && lhs.scenePhase == rhs.scenePhase &&
+            lhs.playlists === rhs.playlists && lhs.bootstrapStore === rhs.bootstrapStore
+        }
     }
 
     let settings: Settings
@@ -89,6 +100,8 @@ private struct TabletPlayerHostedContent: View {
         .coordinateSpace(name: PlayerPresentationHostCoordinateSpace.name)
         .environment(presentation)
         .environment(playback)
+        .environment(settings.playlists)
+        .environment(\.bootstrapStore, settings.bootstrapStore)
         .environment(\.dynamicTypeSize, settings.dynamicTypeSize)
         .environment(\.scenePhase, settings.scenePhase)
     }

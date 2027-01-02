@@ -26,6 +26,10 @@ nonisolated struct TrackSummary: Identifiable, Hashable, Codable, Sendable {
         return "\(source):\(id)"
     }
 
+    var collectionKey: String {
+        favoriteSyncKey.map { "source:" + $0 } ?? "track:" + id
+    }
+
     var sourceBadge: MusicSourceBadgeIdentity? { .init(serviceKey: syncSource, legacyTag: sourceTag) }
 }
 

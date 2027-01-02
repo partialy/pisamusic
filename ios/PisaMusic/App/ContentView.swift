@@ -22,7 +22,7 @@ struct ContentView: View {
     @State private var homeCatalog: HomeCatalogStore?
     @State private var searchHistory = SearchHistoryStore()
     @State private var collectionFavorites = CollectionFavoritesStore()
-    @State private var libraryPlaylists = LibraryPlaylistStore()
+    @State private var libraryPlaylists: LibraryPlaylistStore
     @State private var localMusic: LocalMusicStore
     @State private var rootSidebar: RootSidebarStore
     @State private var accountSession: AccountSessionStore
@@ -35,6 +35,7 @@ struct ContentView: View {
     @State private var contactAuthor = ContactAuthorStore()
     @State private var startupAnnouncement: StartupAnnouncement?
     @State private var trackDetail: TrackDetailPresentation?
+    @State private var addTracks: AddTracksRequest?
     @State private var tabSearch: SearchViewModel
     @StoredPreference(PreferenceKeys.phonePreviewEnabled) private var phonePreviewEnabled
     #if DEBUG
@@ -43,7 +44,7 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
 
-    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, account: AccountSessionStore? = nil) {
+    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, libraryPlaylistStore: LibraryPlaylistStore? = nil, account: AccountSessionStore? = nil) {
         self.catalog = catalog
         self.bootstrapStore = bootstrapStore
         self.searchRepository = searchRepository
@@ -54,6 +55,7 @@ struct ContentView: View {
         _accountLibrary = State(initialValue: AccountLibraryStore(account: account))
         _searchHistory = State(initialValue: SearchHistoryStore(persistent: searchRepository != nil))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog, repository: searchRepository))
+        _libraryPlaylists = State(initialValue: libraryPlaylistStore ?? LibraryPlaylistStore())
         _localMusic = State(initialValue: localMusicStore ?? LocalMusicStore(library: catalog.library))
     }
 
@@ -89,6 +91,7 @@ struct ContentView: View {
         .environment(\.searchRepository, searchRepository)
         .environment(\.postMessage, { message = $0 })
         .environment(\.openTrackDetail, { trackDetail = $0 })
+        .environment(\.openAddTracks, { addTracks = $0 })
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
@@ -118,6 +121,14 @@ struct ContentView: View {
                     }
                 }
                 .interactiveDismissDisabled()
+            }
+        }
+        .sheet(item: $addTracks) { request in
+            PisaModal(size: .compact, phoneDetents: [.medium, .large], tabletIdealHeight: 460) {
+                AddTracksSheet(request: request)
+                    .environment(playback)
+                    .environment(libraryPlaylists)
+                    .environment(\.postMessage, { message = $0 })
             }
         }
         .sheet(item: $trackDetail) { detail in
@@ -154,6 +165,7 @@ struct ContentView: View {
             }
         }
         .task { await localMusic.restore() }
+        .task { await libraryPlaylists.restore() }
         .task {
             bootstrapStore?.bind(accountSession)
             await bootstrapStore?.load()

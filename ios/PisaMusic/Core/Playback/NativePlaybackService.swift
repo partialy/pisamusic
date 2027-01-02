@@ -159,6 +159,16 @@ final class NativePlaybackService: PlaybackService {
         else { seekRevision += 1; publish(position: target) }
         persistQueue()
     }
+    func appendToQueue(_ tracks: [TrackSummary]) -> TrackAddResult {
+        let hadTrack = snapshot.currentTrack != nil
+        let result = queueState.appendToQueue(tracks)
+        guard result.added > 0 else { return result }
+        if !hadTrack, let track = snapshot.currentTrack { startLyricsSession(track) }
+        publish()
+        persistQueue(replaceTracks: true)
+        return result
+    }
+
     @discardableResult
     func enqueueNext(_ tracks: [TrackSummary]) -> Bool {
         let hadTrack = snapshot.currentTrack != nil

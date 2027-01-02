@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum PlayerMoreAction {
-    case favorite, addToPlaylist, listenTogether, sleepTimer, download
+    case favorite, addToPlaylist, appendQueue, listenTogether, sleepTimer, download
     case tuning, effects, quality, detail, toggleTranslation, lyricSettings, flowBackground
 }
 
@@ -42,6 +42,8 @@ struct PlayerMoreMenu: View {
                 }
 
                 Section {
+                    Button { onAction(.appendQueue) } label: { TrackMenuLabel(action: .appendQueue) }
+                        .disabled(!availability.canPlay)
                     action("音质 · \(playback.qualityBadgeText)", "hifispeaker", .quality)
                     action("倍速调音", "speedometer", .tuning)
                     action(playback.sleepTimerMinutes.map { "定时关闭 · \($0) 分钟" } ?? "定时关闭", "alarm", .sleepTimer)

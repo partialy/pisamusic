@@ -4,6 +4,18 @@ struct MusicCollectionView: View {
     let detail: MusicCollectionDetail
     var onClose: (() -> Void)? = nil
     var nextPage: TrackListNextPage? = nil
+    var localPlaylist: MusicCollectionReference? = nil
+    private enum ManagementSheet: String, Identifiable {
+        case reorder, localSongs
+        var id: Self { self }
+    }
+    @Environment(LibraryPlaylistStore.self) private var localPlaylists: LibraryPlaylistStore?
+    @Environment(LocalMusicStore.self) private var localMusic: LocalMusicStore?
+    @Environment(\.openAddTracks) private var openAddTracks
+    @State private var removalDialog: PisaDialog?
+    @State private var managementSheet: ManagementSheet?
+    @State private var renamePresented = false
+    @State private var newTitle = ""
     @Environment(PlaybackStore.self) private var playback
     @Environment(AccountLibraryStore.self) private var accountLibrary
     @Environment(\.postMessage) private var postMessage
@@ -75,6 +87,33 @@ struct MusicCollectionView: View {
         }
         .background(PisaTheme.canvas)
         .foregroundStyle(PisaTheme.text)
+        .pisaDialog($removalDialog)
+        .pisaTextPrompt("重命名歌单", isPresented: $renamePresented, text: $newTitle, placeholder: "歌单名称", confirmTitle: "保存") { title in
+            guard let localPlaylist, let localPlaylists else { return }
+            Task { await updateLocal { try await localPlaylists.rename(localPlaylist, title: title) } }
+        }
+        .sheet(item: $managementSheet) { sheet in
+            PisaModal(size: .form, phoneDetents: [.medium, .large]) {
+                switch sheet {
+                case .reorder:
+                    LocalPlaylistOrderSheet(tracks: detail.tracks) { songs in
+                        guard let localPlaylist, let localPlaylists else { return }
+                        try await localPlaylists.reorder(songs, in: localPlaylist)
+                    }
+                case .localSongs:
+                    LocalMusicSelectionSheet(title: "添加本地歌曲", subtitle: detail.summary.title,
+                        tracks: localMusic?.tracks ?? [], actionTitle: "添加") { songs in
+                        guard let localPlaylist, let localPlaylists else { return }
+                        Task {
+                            await updateLocal {
+                                let result = try await localPlaylists.append(songs, to: localPlaylist)
+                                postMessage(result.message(target: "歌单"))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private func immersiveBackdrop(totalHeight: CGFloat, viewportHeight: CGFloat) -> some View {
@@ -103,6 +142,7 @@ struct MusicCollectionView: View {
         }) {
             collectionContent(heroHeight: heroHeight)
         }
+        .onChange(of: detail.summary.trackCount) { _, _ in state.updateSelection(in: tracks) }
         .onChange(of: state.query) { _, _ in
             state.updateSelection(in: tracks)
         }
@@ -123,7 +163,7 @@ struct MusicCollectionView: View {
             CollectionDetailHeader(
                 summary: detail.summary, artworkHeight: heroHeight, scrollOffset: scrollOffset,
                 usesArtworkBackdrop: usesImmersiveHero,
-                isCollectible: isPlaylist && detail.summary.syncItemType != "user_playlist", isCollected: isCollected,
+                isCollectible: isPlaylist && localPlaylist == nil && detail.summary.syncItemType != "user_playlist", isCollected: isCollected,
                 canPlay: !visibleTracks.isEmpty, onPlay: { play(visibleTracks) }, onCollect: toggleCollection
             )
             .id("collection.header")
@@ -140,9 +180,7 @@ struct MusicCollectionView: View {
                 .padding(.vertical, 28)
             } else {
                 ForEach(visibleTracks) { track in
-                    CompactTrackRow(track: track, queue: visibleTracks, selection: selection(for: track), queueTitle: detail.summary.title)
-                        .padding(.horizontal, 16)
-                        .accessibilityIdentifier("collection.track.\(track.id)")
+                    collectionRow(track, queue: visibleTracks)
                 }
             }
             if let nextPage, state.query.isEmpty, !state.isSelecting {
@@ -150,13 +188,27 @@ struct MusicCollectionView: View {
                     .id(nextPage.offset)
             }
         } header: {
-            CollectionTrackActions(
-                state: $state, tracks: visibleTracks,
-                play: play, enqueue: enqueue, favorite: favorite,
-                closeSearch: closeSearch, searchFocused: $searchFocused
-            )
-            .id("collection.actions")
+            trackActions(visibleTracks)
+                .id("collection.actions")
         }
+    }
+
+    private func collectionRow(_ track: TrackSummary, queue: [TrackSummary]) -> some View {
+        let actions: [TrackMenuExtraAction] = localPlaylist == nil ? [] : [
+            TrackMenuExtraAction(id: "remove", title: "从歌单移除", symbol: "trash", role: .destructive, action: {
+                confirmRemove([track])
+            })
+        ]
+        return CompactTrackRow(track: track, queue: queue, selection: selection(for: track),
+            queueTitle: detail.summary.title, excludedPlaylist: localPlaylist, extraMenuActions: actions)
+            .padding(.horizontal, 16)
+            .accessibilityIdentifier("collection.track.\(track.id)")
+    }
+
+    private func trackActions(_ tracks: [TrackSummary]) -> some View {
+        let removal: (([TrackSummary]) -> Void)? = localPlaylist == nil ? nil : { confirmRemove($0) }
+        return CollectionTrackActions(state: $state, tracks: tracks, play: play, enqueue: enqueue, favorite: favorite,
+            closeSearch: closeSearch, searchFocused: $searchFocused, remove: removal, excludedPlaylist: localPlaylist)
     }
 
     @ToolbarContentBuilder
@@ -179,7 +231,28 @@ struct MusicCollectionView: View {
                     Label { Text("下一首播放全部") } icon: { PisaIcon.image(for: "text.line.first.and.arrowtriangle.forward") }
                 }
                 .disabled(tracks.isEmpty)
-                if isPlaylist && detail.summary.syncItemType != "user_playlist" {
+                Button { postMessage(playback.appendToQueue(tracks).message(target: "播放队列")) } label: {
+                    TrackMenuLabel(action: .appendQueue)
+                }
+                .disabled(tracks.isEmpty)
+                Button { openAddTracks(.init(tracks: tracks, excludedPlaylist: localPlaylist)) } label: {
+                    TrackMenuLabel(action: .addToPlaylist)
+                }
+                .disabled(tracks.isEmpty)
+                if localPlaylist != nil {
+                    Button { managementSheet = .localSongs } label: {
+                        Label("添加本地歌曲", systemImage: "plus")
+                    }
+                    Button {
+                        newTitle = detail.summary.title
+                        renamePresented = true
+                    } label: { Label("重命名", systemImage: "pencil") }
+                    Button { managementSheet = .reorder } label: {
+                        Label("调整歌曲顺序", systemImage: "arrow.up.arrow.down")
+                    }
+                    .disabled(detail.tracks.count < 2)
+                }
+                if isPlaylist && localPlaylist == nil && detail.summary.syncItemType != "user_playlist" {
                     Button(action: toggleCollection) {
                         Label { Text(isCollected ? "取消收藏" : "收藏歌单") } icon: {
                             PisaIcon.image(for: isCollected ? "heart.fill" : "heart")
@@ -191,10 +264,31 @@ struct MusicCollectionView: View {
         }
     }
 
+    private func confirmRemove(_ songs: [TrackSummary]) {
+        guard let localPlaylist, let localPlaylists, !songs.isEmpty else { return }
+        removalDialog = .init(title: "从歌单移除", message: "移除选中的 \(songs.count) 首歌曲？", confirmTitle: "移除", destructive: true) {
+            Task {
+                await updateLocal {
+                    try await localPlaylists.removeTracks(songs, from: localPlaylist)
+                    state.finishSelection()
+                }
+            }
+        }
+    }
+
+    private func updateLocal(_ operation: () async throws -> Void) async {
+        do { try await operation() }
+        catch { postMessage(.init(error.localizedDescription, tone: .error)) }
+    }
+
     private func play(_ tracks: [TrackSummary]) {
-        guard let first = tracks.first else { return }
+        let playable = tracks.filter { playback.canPlay($0) }
+        guard let first = playable.first else {
+            if !tracks.isEmpty { postMessage(.init("没有可播放的歌曲", tone: .info)) }
+            return
+        }
         searchFocused = false
-        playback.play(first, queue: tracks, queueTitle: detail.summary.title)
+        playback.play(first, queue: playable, queueTitle: detail.summary.title)
     }
 
     private func enqueue(_ tracks: [TrackSummary]) {

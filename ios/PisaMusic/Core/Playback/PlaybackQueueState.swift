@@ -105,6 +105,27 @@ struct PlaybackQueueState: PlaybackService {
         snapshot.updatedAt = Date()
     }
 
+    /// 歌单添加面板的「播放队列」目标始终追加队尾，保持当前曲目和播放状态。
+    mutating func appendToQueue(_ tracks: [TrackSummary]) -> TrackAddResult {
+        var result = TrackAddResult()
+        var keys = Set(snapshot.queue.map(\.collectionKey))
+        let added = tracks.filter { track in
+            guard track.playable != false else { result.unavailable += 1; return false }
+            guard keys.insert(track.collectionKey).inserted else { result.existing += 1; return false }
+            return true
+        }
+        guard let first = added.first else { return result }
+        result.added = added.count
+        if snapshot.currentTrack == nil {
+            play(first, queue: added, queueTitle: nil)
+            snapshot.isPlaying = false
+            snapshot.wantsPlayback = false
+        } else {
+            snapshot.queue.append(contentsOf: added)
+        }
+        return result
+    }
+
     @discardableResult
     mutating func enqueueNext(_ tracks: [TrackSummary]) -> Bool {
         let currentID = snapshot.currentTrack?.id

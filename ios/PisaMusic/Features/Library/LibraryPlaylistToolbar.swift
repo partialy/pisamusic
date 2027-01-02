@@ -3,6 +3,7 @@ import SwiftUI
 enum LibraryPlaylistTab: String, CaseIterable, Identifiable {
     case local = "本地歌单"
     case favorites = "收藏歌单"
+    case synced = "同步歌单"
 
     var id: Self { self }
 }
@@ -18,6 +19,7 @@ struct LibraryPlaylistToolbar: View {
     @Binding var managing: Bool
     let localCount: Int
     let favoriteCount: Int
+    var syncedCount: Int? = nil
     let selectedCount: Int
     let onCreate: () -> Void
     let onRemove: () -> Void
@@ -68,8 +70,8 @@ struct LibraryPlaylistToolbar: View {
     }
 
     private var tabs: some View {
-        HStack(spacing: 22) {
-            ForEach(LibraryPlaylistTab.allCases) { item in
+        HStack(spacing: syncedCount == nil ? 22 : 12) {
+            ForEach(LibraryPlaylistTab.allCases.filter { $0 != .synced || syncedCount != nil }) { item in
                 Button {
                     withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { tab = item }
                 } label: {
@@ -78,7 +80,7 @@ struct LibraryPlaylistToolbar: View {
                             Text(item.rawValue)
                                 .font(.headline.weight(tab == item ? .bold : .medium))
                                 .foregroundStyle(tab == item ? PisaTheme.text : PisaTheme.tertiary)
-                            Text((item == .local ? localCount : favoriteCount).formatted())
+                            Text(count(for: item).formatted())
                                 .font(.caption.weight(.semibold).monospacedDigit())
                                 .foregroundStyle(PisaTheme.secondary)
                         }
@@ -98,6 +100,14 @@ struct LibraryPlaylistToolbar: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(tab == item ? .isSelected : [])
             }
+        }
+    }
+
+    private func count(for tab: LibraryPlaylistTab) -> Int {
+        switch tab {
+        case .local: localCount
+        case .favorites: favoriteCount
+        case .synced: syncedCount ?? 0
         }
     }
 
@@ -172,7 +182,7 @@ struct LibraryPlaylistToolbar: View {
             .buttonStyle(.plain)
             .disabled(selectedCount == 0)
             .fixedSize()
-        } else if tab == .local {
+        } else if tab != .favorites {
             Button(action: onCreate) {
                 Label("新建歌单", systemImage: "plus")
                     .font(.subheadline.weight(.semibold))

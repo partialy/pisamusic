@@ -7,6 +7,7 @@ struct CompactTrackRow: View {
     var queueTitle: String? = nil
     var librarySource: MusicSourceBadgeIdentity? = nil
     var menuOptions: TrackMenuOptions = .standard
+    var excludedPlaylist: MusicCollectionReference? = nil
     var extraMenuActions: [TrackMenuExtraAction] = []
     @Environment(PlaybackStore.self) private var playback
 
@@ -81,6 +82,7 @@ struct CompactTrackRow: View {
                     queueTitle: queueTitle,
                     options: menuOptions,
                     contextSource: librarySource,
+                    excludedPlaylist: excludedPlaylist,
                     extraActions: extraMenuActions
                 )
             }

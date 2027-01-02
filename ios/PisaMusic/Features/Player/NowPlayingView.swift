@@ -14,7 +14,7 @@ struct NowPlayingView: View {
 
     private enum Sheet: Hashable, Identifiable {
         case quality, tuning, sleepTimer, flowSettings, lyricSettings
-        case detail(TrackSummary)
+        case detail(TrackSummary), addToPlaylist(TrackSummary)
 
         var id: Self { self }
     }
@@ -204,6 +204,9 @@ struct NowPlayingView: View {
                     PlayerLyricSettingsSheet()
                 case .detail(let track):
                     TrackDetailContent(track: track)
+                case .addToPlaylist(let track):
+                    AddTracksSheet(request: .init(tracks: [track]))
+                        .environment(\.postMessage, { toastMessage = $0 })
                 }
             }
             .environment(playback)
@@ -498,7 +501,11 @@ struct NowPlayingView: View {
         case .listenTogether:
             showToast("一起听房间将在后续版本开放")
         case .addToPlaylist:
-            showToast("添加到歌单功能将在后续版本开放")
+            if let track = activeTrack { activeSheet = .addToPlaylist(track) }
+        case .appendQueue:
+            if let track = activeTrack {
+                toastMessage = playback.appendToQueue([track]).message(target: "播放队列")
+            }
         case .sleepTimer:
             activeSheet = .sleepTimer
         case .download:

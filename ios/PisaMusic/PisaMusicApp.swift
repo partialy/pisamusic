@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct PisaMusicApp: App {
     @State private var playback: PlaybackStore
+    @State private var localPlaylists: LibraryPlaylistStore
     @State private var localMusic: LocalMusicStore
     @StoredPreference(PreferenceKeys.appearance) private var appearance
     private let account: AccountSessionStore?
@@ -20,6 +21,7 @@ struct PisaMusicApp: App {
             bootstrapStore = nil
             homeRepository = nil
             searchRepository = nil
+            _localPlaylists = State(initialValue: LibraryPlaylistStore())
             _localMusic = State(initialValue: LocalMusicStore(library: catalog.library))
             _playback = State(initialValue: PlaybackStore.mock(tracks: catalog.home.tracks))
             return
@@ -32,13 +34,14 @@ struct PisaMusicApp: App {
         bootstrapStore = services.bootstrap
         homeRepository = services.home
         searchRepository = services.search
+        _localPlaylists = State(initialValue: LibraryPlaylistStore(database: .init()))
         _localMusic = State(initialValue: LocalMusicStore(library: catalog.library, repository: LocalMusicLibrary()))
         _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics, initialIdentity: account.playbackIdentity), qualityRepository: services.qualities, bootstrapStore: services.bootstrap))
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, searchRepository: searchRepository, localMusicStore: localMusic, account: account)
+            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, searchRepository: searchRepository, localMusicStore: localMusic, libraryPlaylistStore: localPlaylists, account: account)
                 .environment(playback)
                 .preferredColorScheme(appearance.colorScheme)
         }

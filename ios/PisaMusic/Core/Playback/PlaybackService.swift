@@ -72,6 +72,7 @@ protocol PlaybackService {
     mutating func togglePlayback()
     mutating func skip(by offset: Int)
     mutating func seek(to position: TimeInterval)
+    mutating func appendToQueue(_ tracks: [TrackSummary]) -> TrackAddResult
     @discardableResult mutating func enqueueNext(_ tracks: [TrackSummary]) -> Bool
     mutating func moveQueueTracks(from offsets: IndexSet, to destination: Int)
     mutating func restoreQueueHistory(id: UUID)

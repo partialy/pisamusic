@@ -22,11 +22,20 @@ nonisolated final class SQLiteStateDatabase: @unchecked Sendable {
         }
     }
 
+    func perform<Value: Sendable>(_ operation: @escaping @Sendable (SQLiteConnection) throws -> Value) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                do { continuation.resume(returning: try operation(self.open())) }
+                catch { continuation.resume(throwing: error) }
+            }
+        }
+    }
+
     private func open() throws -> SQLiteConnection {
         if let connection { return connection }
         let database = try SQLiteConnection(url: url)
         let version = try database.query("PRAGMA user_version").first?.first?.integer ?? 0
-        guard version <= 1 else { throw SQLiteFailure(code: 1) }
+        guard version <= 2 else { throw SQLiteFailure(code: 1) }
         try database.transaction {
             try database.execute("""
                 CREATE TABLE IF NOT EXISTS playback_queues (
@@ -53,7 +62,20 @@ nonisolated final class SQLiteStateDatabase: @unchecked Sendable {
                 )
                 """)
             try database.execute("CREATE TABLE IF NOT EXISTS local_music_excluded (path TEXT PRIMARY KEY)")
-            try database.execute("PRAGMA user_version=1")
+            try database.execute("""
+                CREATE TABLE IF NOT EXISTS local_playlists (
+                    id TEXT PRIMARY KEY NOT NULL, title TEXT NOT NULL, created_at REAL NOT NULL
+                )
+                """)
+            try database.execute("""
+                CREATE TABLE IF NOT EXISTS local_playlist_items (
+                    playlist_id TEXT NOT NULL REFERENCES local_playlists(id) ON DELETE CASCADE,
+                    track_key TEXT NOT NULL, sort_index INTEGER NOT NULL, song_json BLOB NOT NULL,
+                    PRIMARY KEY(playlist_id,track_key)
+                )
+                """)
+            try database.execute("CREATE INDEX IF NOT EXISTS local_playlist_order ON local_playlist_items(playlist_id,sort_index)")
+            try database.execute("PRAGMA user_version=2")
         }
         connection = database
         return database
