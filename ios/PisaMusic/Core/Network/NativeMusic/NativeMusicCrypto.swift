@@ -29,7 +29,23 @@ nonisolated enum KGProtocolProfile: Sendable {
         }
     }
 
+    var srcAppID: String { "2919" }
+    var sourceKey: String { isLite ? "kg-lite" : "kg" }
     var isLite: Bool { self == .kl }
+
+    var rsaPublicKeySPKIBase64: String {
+        switch self {
+        case .kg:
+            "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/gbjDJX51HBNnEl5HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+UR4tvOGOqp94TJtQ1EPnWGWXngpeIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE5E221wf/4WLFxwAtRQIDAQAB"
+        case .kl:
+            "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDECi0Np2UR87scwrvTr72L6oO01rBbbBPriSDFPxr3Z5syug0O24QyQO8bg27+0+4kBzTBTBOZ/WWU0WryL1JSXRTXLgFVxtzIY41Pe7lPOgsfTCn5kZcvKhYKJesKnnJDNr5/abvTGf+rHG3YRwsCHcQ08/q6ifSioBszvb3QiwIDAQAB"
+        }
+    }
+
+    static let liteT1Key = "5e4ef500e9597fe004bd09a46d8add98"
+    static let liteT1IV = "04bd09a46d8add98"
+    static let liteT2Key = "fd14b35e3f81af3817a20ae7adae7020"
+    static let liteT2IV = "17a20ae7adae7020"
 }
 
 /// 酷狗 / 网易云 / QQ 官方直连协议共享加密、编码与零正则校验原语。
@@ -38,6 +54,7 @@ nonisolated enum NativeMusicCrypto {
     static let kgAppID = KGProtocolProfile.kg.appID
     static let kgClientVer = KGProtocolProfile.kg.clientVer
     static let kgAndroidSalt = KGProtocolProfile.kg.androidSalt
+    static let kgWebSalt = "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt"
 
     private static let wyRSAPublicKeySPKIBase64 = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB"
     private static let wyWeapiAESKey = Data("0CoJUm6Qyw8W8jud".utf8)
@@ -79,6 +96,77 @@ nonisolated enum NativeMusicCrypto {
         try aes128(data, key: key, iv: iv)
     }
 
+    /// 通用 AES-128/256-CBC（PKCS7），供酷狗短信 params/secu_params/t1/t2 与 V3 设备注册加解密复用。
+    static func aesCBC(_ data: Data, key: Data, iv: Data, decrypt: Bool = false) throws -> Data {
+        guard key.count == kCCKeySizeAES128 || key.count == kCCKeySizeAES256,
+              iv.count == kCCBlockSizeAES128 else { throw APIError.encryption }
+        let operation = CCOperation(decrypt ? kCCDecrypt : kCCEncrypt)
+        let options = CCOptions(kCCOptionPKCS7Padding)
+        let bufferSize = data.count + kCCBlockSizeAES128
+        var buffer = Data(count: bufferSize)
+        var outLength = 0
+        let status = buffer.withUnsafeMutableBytes { outBytes in
+            data.withUnsafeBytes { inBytes in
+                key.withUnsafeBytes { keyBytes in
+                    iv.withUnsafeBytes { ivBytes in
+                        CCCrypt(
+                            operation,
+                            CCAlgorithm(kCCAlgorithmAES),
+                            options,
+                            keyBytes.baseAddress, key.count,
+                            ivBytes.baseAddress,
+                            inBytes.baseAddress, data.count,
+                            outBytes.baseAddress, bufferSize,
+                            &outLength
+                        )
+                    }
+                }
+            }
+        }
+        guard status == kCCSuccess else { throw APIError.encryption }
+        buffer.removeSubrange(outLength..<buffer.count)
+        return buffer
+    }
+
+    /// 128 字节右补 0x00 的 RSA NoPadding 加密（与 Android `KgProtocolCrypto.rsaEncryptNoPadding` 一致）。
+    static func rsaEncryptNoPaddingRightZero(_ data: Data, key: SecKey) throws -> Data {
+        guard data.count <= 128 else { throw APIError.encryption }
+        var block = [UInt8](repeating: 0, count: 128)
+        block.replaceSubrange(0..<data.count, with: data)
+        var error: Unmanaged<CFError>?
+        guard let encrypted = SecKeyCreateEncryptedData(
+            key,
+            .rsaEncryptionRaw,
+            Data(block) as CFData,
+            &error
+        ) as Data? else {
+            _ = error?.takeRetainedValue()
+            throw APIError.encryption
+        }
+        return encrypted
+    }
+
+    static func hexDecode(_ hex: String) -> Data? {
+        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count.isMultiple(of: 2) else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(trimmed.count / 2)
+        let utf8 = Array(trimmed.utf8)
+        func nibble(_ byte: UInt8) -> UInt8? {
+            switch byte {
+            case 48...57: byte - 48
+            case 65...70: byte - 55
+            case 97...102: byte - 87
+            default: nil
+            }
+        }
+        for i in stride(from: 0, to: utf8.count, by: 2) {
+            guard let hi = nibble(utf8[i]), let lo = nibble(utf8[i + 1]) else { return nil }
+            bytes.append((hi << 4) | lo)
+        }
+        return Data(bytes)
+    }
+
     static func md5Hex(_ string: String) -> String {
         md5Hex(Data(string.utf8))
     }
@@ -113,6 +201,14 @@ nonisolated enum NativeMusicCrypto {
     }
 
     static func kgSignAndroid(params: [String: String], body: Data = Data(), profile: KGProtocolProfile = .kg) -> String {
+        kgSign(params: params, body: body, salt: profile.androidSalt)
+    }
+
+    static func kgSignWeb(params: [String: String], body: Data = Data()) -> String {
+        kgSign(params: params, body: body, salt: kgWebSalt)
+    }
+
+    private static func kgSign(params: [String: String], body: Data, salt: String) -> String {
         let sortedKeys = params.keys
             .filter { $0 != "signature" }
             .sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
@@ -123,12 +219,12 @@ nonisolated enum NativeMusicCrypto {
             canonical.append("=")
             canonical.append(params[key] ?? "")
         }
-        let salt = Data(profile.androidSalt.utf8)
+        let saltData = Data(salt.utf8)
         var hasher = Insecure.MD5()
-        hasher.update(data: salt)
+        hasher.update(data: saltData)
         hasher.update(data: Data(canonical.utf8))
         hasher.update(data: body)
-        hasher.update(data: salt)
+        hasher.update(data: saltData)
         return hexLower(hasher.finalize())
     }
 

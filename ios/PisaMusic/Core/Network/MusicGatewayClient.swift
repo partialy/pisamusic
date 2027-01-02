@@ -60,6 +60,34 @@ final class MusicGatewayClient {
         return try await request(.get, url: url, snapshot: snapshot)
     }
 
+    func buildURL(base: URL, path: String, query: [URLQueryItem]) throws -> URL {
+        try target(base: base, path: path, query: query)
+    }
+
+    /// 供三方账号登录与校验复用网关签名，保留原始 HTTP 状态与 Set-Cookie 响应头。
+    func sendSigned(
+        _ method: HTTPMethod,
+        url: URL,
+        body: Data? = nil,
+        extraHeaders: [String: String] = [:],
+        snapshot: GatewayBootstrap
+    ) async throws -> (Data, HTTPURLResponse) {
+        guard snapshot.permits(url, environment: system.environment),
+              let signing = snapshot.gatewaySign else { throw APIError.invalidRequest }
+        var request = try GatewaySigner.signedRequest(url: url, method: method, body: body, config: signing)
+        if method == .post && body == nil {
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        }
+        request.setValue("no-store, no-cache, max-age=0", forHTTPHeaderField: "Cache-Control")
+        request.setValue("no-cache", forHTTPHeaderField: "Pragma")
+        request.setValue("1", forHTTPHeaderField: "X-ApiCache-Bypass")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        for (key, value) in extraHeaders {
+            request.setValue(value, forHTTPHeaderField: key)
+        }
+        return try await transport.send(request)
+    }
+
     private func target(base: URL, path: String, query: [URLQueryItem]) throws -> URL {
         guard var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else { throw APIError.invalidRequest }
         components.queryItems = query.isEmpty ? nil : query

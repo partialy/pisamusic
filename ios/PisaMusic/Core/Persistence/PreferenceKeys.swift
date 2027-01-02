@@ -33,6 +33,9 @@ enum PreferenceKeys {
     static let imageCacheMB = PreferenceKey("pisa.cache.images.limitMB", 500)
     static let audioCacheMB = PreferenceKey("pisa.cache.audio.limitMB", 1024)
     static let audioCacheEnabled = PreferenceKey("pisa.cache.audio.enabled", true)
+    static let thirdPartyAutoRefresh = PreferenceKey("pisa.thirdParty.autoRefresh", false)
+    static let thirdPartyLastRefreshAt = PreferenceKey("pisa.thirdParty.lastRefreshAt", 0.0)
+    static let thirdPartyLastResult = PreferenceKey("pisa.thirdParty.lastResult", "暂无")
     static func searchHistory(_ environment: APIEnvironment) -> PreferenceKey<[String]> {
         .init("pisa.search.history.\(environment.rawValue)", [])
     }
