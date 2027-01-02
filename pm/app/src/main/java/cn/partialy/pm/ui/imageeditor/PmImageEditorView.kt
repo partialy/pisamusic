@@ -60,16 +60,31 @@ class PmImageEditorView @JvmOverloads constructor(
     private val strokes = mutableListOf<NormalizedStroke>()
     private val undoStack = ArrayDeque<UndoStep>()
 
+    var lockedCropAspect: Float? = null
+        set(value) {
+            field = value?.takeIf { it > 0f }
+            if (toolMode == PmEditorToolMode.CROP) {
+                cropRect = PmImageEditorMath.initialCropRect(currentImageAspect, field)
+                invalidate()
+            }
+        }
+
     var toolMode: PmEditorToolMode = PmEditorToolMode.NONE
         set(value) {
             if (field == value) return
             field = value
             if (value == PmEditorToolMode.CROP) {
-                cropRect = NormalizedCropRect()
+                cropRect = PmImageEditorMath.initialCropRect(currentImageAspect, lockedCropAspect)
             }
             activePoints.clear()
             activeCropHandle = CropDragHandle.NONE
             invalidate()
+        }
+
+    private val currentImageAspect: Float
+        get() {
+            val bmp = workingBitmap ?: return 1f
+            return if (bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else 1f
         }
 
     var doodleColor: Int = Color.parseColor("#FF3B30")
@@ -134,7 +149,7 @@ class PmImageEditorView @JvmOverloads constructor(
         strokes.clear()
         strokes.addAll(snapshot.strokes)
         undoStack.clear()
-        cropRect = NormalizedCropRect()
+        cropRect = PmImageEditorMath.initialCropRect(currentImageAspect, lockedCropAspect)
         activePoints.clear()
         activeCropHandle = CropDragHandle.NONE
         rebuildMosaicBitmap()
@@ -173,7 +188,7 @@ class PmImageEditorView @JvmOverloads constructor(
                 computeImageRect()
             }
         }
-        cropRect = NormalizedCropRect()
+        cropRect = PmImageEditorMath.initialCropRect(currentImageAspect, lockedCropAspect)
         invalidate()
         onStateChanged?.invoke()
         return true
@@ -191,7 +206,7 @@ class PmImageEditorView @JvmOverloads constructor(
         hasBaseChanges = false
         strokes.clear()
         undoStack.clear()
-        cropRect = NormalizedCropRect()
+        cropRect = PmImageEditorMath.initialCropRect(currentImageAspect, lockedCropAspect)
         rebuildMosaicBitmap()
         computeImageRect()
         invalidate()
@@ -200,7 +215,7 @@ class PmImageEditorView @JvmOverloads constructor(
     }
 
     fun resetCropBox() {
-        cropRect = NormalizedCropRect()
+        cropRect = PmImageEditorMath.initialCropRect(currentImageAspect, lockedCropAspect)
         invalidate()
     }
 
@@ -230,9 +245,24 @@ class PmImageEditorView @JvmOverloads constructor(
         return true
     }
 
+    private fun pushUndoStep(step: UndoStep) {
+        undoStack.addLast(step)
+        if (undoStack.size > MAX_UNDO_STEPS) {
+            val dropped = undoStack.removeFirst()
+            if (dropped is UndoStep.BaseReplaced) {
+                val bmp = dropped.previousBitmap
+                val stillReferenced = bmp === initialBitmap || bmp === workingBitmap ||
+                    undoStack.any { it is UndoStep.BaseReplaced && it.previousBitmap === bmp }
+                if (!stillReferenced && !bmp.isRecycled) {
+                    bmp.recycle()
+                }
+            }
+        }
+    }
+
     private fun pushBaseReplacement(newBase: Bitmap) {
         val prevWork = workingBitmap ?: return
-        undoStack.addLast(
+        pushUndoStep(
             UndoStep.BaseReplaced(
                 previousBitmap = prevWork,
                 previousStrokes = strokes.toList(),
@@ -242,7 +272,7 @@ class PmImageEditorView @JvmOverloads constructor(
         workingBitmap = newBase
         strokes.clear()
         hasBaseChanges = true
-        cropRect = NormalizedCropRect()
+        cropRect = PmImageEditorMath.initialCropRect(currentImageAspect, lockedCropAspect)
         rebuildMosaicBitmap()
         computeImageRect()
         invalidate()
@@ -439,7 +469,7 @@ class PmImageEditorView @JvmOverloads constructor(
                             points = activePoints.toList(),
                         ),
                     )
-                    undoStack.addLast(UndoStep.StrokeAdded)
+                    pushUndoStep(UndoStep.StrokeAdded)
                     activePoints.clear()
                     invalidate()
                     onStateChanged?.invoke()
@@ -465,7 +495,14 @@ class PmImageEditorView @JvmOverloads constructor(
                 if (activeCropHandle == CropDragHandle.NONE) return false
                 val dxNorm = (event.x - dragStartX) / imageRect.width().coerceAtLeast(1f)
                 val dyNorm = (event.y - dragStartY) / imageRect.height().coerceAtLeast(1f)
-                cropRect = PmImageEditorMath.adjustCropRect(cropDragStartRect, activeCropHandle, dxNorm, dyNorm)
+                cropRect = PmImageEditorMath.adjustCropRect(
+                    start = cropDragStartRect,
+                    handle = activeCropHandle,
+                    dxNorm = dxNorm,
+                    dyNorm = dyNorm,
+                    imageAspect = currentImageAspect,
+                    lockedAspect = lockedCropAspect,
+                )
                 invalidate()
                 return true
             }
@@ -531,6 +568,8 @@ class PmImageEditorView @JvmOverloads constructor(
     }
 
     companion object {
+        private const val MAX_UNDO_STEPS = 20
+
         fun createPixelatedBitmap(source: Bitmap): Bitmap {
             val shortSide = min(source.width, source.height).coerceAtLeast(1)
             val blocksOnShortSide = 26f

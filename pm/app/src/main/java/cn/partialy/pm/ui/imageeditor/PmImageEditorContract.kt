@@ -21,6 +21,8 @@ data class PmImageEditorRequest(
     val enableDoodle: Boolean = true,
     val enableMosaic: Boolean = true,
     val validateUploadSources: Boolean = false,
+    val cropAspectRatio: Float? = null,
+    val initialTool: PmEditorToolMode = PmEditorToolMode.NONE,
 )
 
 data class PmEditedImageItem(
@@ -48,6 +50,8 @@ class PmImageEditorContract : ActivityResultContract<PmImageEditorRequest, PmIma
             putExtra(EXTRA_ENABLE_DOODLE, input.enableDoodle)
             putExtra(EXTRA_ENABLE_MOSAIC, input.enableMosaic)
             putExtra(EXTRA_VALIDATE_UPLOAD_SOURCES, input.validateUploadSources)
+            input.cropAspectRatio?.takeIf { it > 0f }?.let { putExtra(EXTRA_CROP_ASPECT_RATIO, it) }
+            putExtra(EXTRA_INITIAL_TOOL, input.initialTool.name)
             if (input.uris.isNotEmpty()) {
                 val clip = ClipData.newRawUri("pm_editor_uris", input.uris.first())
                 for (i in 1 until input.uris.size) {
@@ -92,6 +96,8 @@ class PmImageEditorContract : ActivityResultContract<PmImageEditorRequest, PmIma
         const val EXTRA_ENABLE_DOODLE = "pm_editor_enable_doodle"
         const val EXTRA_ENABLE_MOSAIC = "pm_editor_enable_mosaic"
         const val EXTRA_VALIDATE_UPLOAD_SOURCES = "pm_editor_validate_upload_sources"
+        const val EXTRA_CROP_ASPECT_RATIO = "pm_editor_crop_aspect_ratio"
+        const val EXTRA_INITIAL_TOOL = "pm_editor_initial_tool"
 
         const val RESULT_SOURCE_URIS = "pm_editor_result_source_uris"
         const val RESULT_OUTPUT_URIS = "pm_editor_result_output_uris"

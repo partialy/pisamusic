@@ -46,4 +46,52 @@ class PmImageEditorMathTest {
         assertEquals(500, bounds[2])
         assertEquals(400, bounds[3])
     }
+
+    @Test
+    fun initialCropRect_centeredWithLockedAspectRatio() {
+        val squareOnWide = PmImageEditorMath.initialCropRect(imageAspect = 2f, targetAspect = 1f)
+        assertEquals(0.25f, squareOnWide.left, 0.0001f)
+        assertEquals(0.75f, squareOnWide.right, 0.0001f)
+        assertEquals(0f, squareOnWide.top, 0.0001f)
+        assertEquals(1f, squareOnWide.bottom, 0.0001f)
+
+        val wideOnPortrait = PmImageEditorMath.initialCropRect(imageAspect = 0.5f, targetAspect = 16f / 9f)
+        assertEquals(0f, wideOnPortrait.left, 0.0001f)
+        assertEquals(1f, wideOnPortrait.right, 0.0001f)
+        val pixelRatio = (wideOnPortrait.width * 0.5f) / wideOnPortrait.height
+        assertEquals(16f / 9f, pixelRatio, 0.001f)
+    }
+
+    @Test
+    fun adjustCropRect_lockedAspectMaintainsRatioAcrossCornerAndEdgeDrags() {
+        val imageAspect = 2f
+        val targetAspect = 1f
+        val start = PmImageEditorMath.initialCropRect(imageAspect, targetAspect)
+        val cornerResized = PmImageEditorMath.adjustCropRect(
+            start = start,
+            handle = CropDragHandle.BOTTOM_RIGHT,
+            dxNorm = -0.15f,
+            dyNorm = -0.05f,
+            imageAspect = imageAspect,
+            lockedAspect = targetAspect,
+        )
+        assertEquals(targetAspect, (cornerResized.width * imageAspect) / cornerResized.height, 0.001f)
+
+        val edgeResized = PmImageEditorMath.adjustCropRect(
+            start = start,
+            handle = CropDragHandle.RIGHT,
+            dxNorm = -0.1f,
+            dyNorm = 0f,
+            imageAspect = imageAspect,
+            lockedAspect = targetAspect,
+        )
+        assertEquals(targetAspect, (edgeResized.width * imageAspect) / edgeResized.height, 0.001f)
+
+        val ultraWide = PmImageEditorMath.initialCropRect(imageAspect = 4000f / 300f, targetAspect = 1f)
+        val moved = PmImageEditorMath.adjustCropRect(ultraWide, CropDragHandle.MOVE, dxNorm = 0.2f, dyNorm = 0f)
+        assertEquals(ultraWide.width, moved.width, 0.0001f)
+        val bounds = PmImageEditorMath.toPixelCropBounds(moved, bitmapWidth = 4000, bitmapHeight = 300)
+        assertEquals(300, bounds[2])
+        assertEquals(300, bounds[3])
+    }
 }

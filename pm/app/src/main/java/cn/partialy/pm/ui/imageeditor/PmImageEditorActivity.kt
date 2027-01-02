@@ -55,6 +55,9 @@ class PmImageEditorActivity : BaseActivity() {
     private var enableDoodle: Boolean = true
     private var enableMosaic: Boolean = true
     private var validateUploadSources: Boolean = false
+    private var cropAspectRatio: Float? = null
+    private var initialTool: PmEditorToolMode = PmEditorToolMode.NONE
+    private var initialToolApplied: Boolean = false
     private var exporting: Boolean = false
 
     private val paletteColors = listOf(
@@ -91,6 +94,11 @@ class PmImageEditorActivity : BaseActivity() {
         enableDoodle = intent.getBooleanExtra(PmImageEditorContract.EXTRA_ENABLE_DOODLE, true)
         enableMosaic = intent.getBooleanExtra(PmImageEditorContract.EXTRA_ENABLE_MOSAIC, true)
         validateUploadSources = intent.getBooleanExtra(PmImageEditorContract.EXTRA_VALIDATE_UPLOAD_SOURCES, false)
+        cropAspectRatio = intent.getFloatExtra(PmImageEditorContract.EXTRA_CROP_ASPECT_RATIO, 0f)
+            .takeIf { it > 0f }
+        initialTool = intent.getStringExtra(PmImageEditorContract.EXTRA_INITIAL_TOOL)
+            ?.let { raw -> PmEditorToolMode.entries.firstOrNull { it.name == raw } }
+            ?: PmEditorToolMode.NONE
 
         binding = ActivityPmImageEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -159,6 +167,7 @@ class PmImageEditorActivity : BaseActivity() {
             }
         }
 
+        binding.editorCanvasView.lockedCropAspect = cropAspectRatio
         binding.editorToolDoodleBtn.isVisible = enableDoodle
         binding.editorToolMosaicBtn.isVisible = enableMosaic
         binding.editorToolCropBtn.isVisible = enableCrop
@@ -487,6 +496,22 @@ class PmImageEditorActivity : BaseActivity() {
             snapshots[index] = initialSnap
             boundIndex = index
             binding.editorCanvasView.bindSnapshot(initialSnap)
+            applyInitialToolIfNeeded()
+        }
+    }
+
+    private fun applyInitialToolIfNeeded() {
+        if (initialToolApplied) return
+        initialToolApplied = true
+        when (initialTool) {
+            PmEditorToolMode.CROP -> if (enableCrop) setToolMode(PmEditorToolMode.CROP)
+            PmEditorToolMode.DOODLE -> if (enableDoodle) setToolMode(PmEditorToolMode.DOODLE)
+            PmEditorToolMode.MOSAIC -> if (enableMosaic) setToolMode(PmEditorToolMode.MOSAIC)
+            PmEditorToolMode.NONE -> {
+                if (cropAspectRatio != null && enableCrop && !enableDoodle && !enableMosaic) {
+                    setToolMode(PmEditorToolMode.CROP)
+                }
+            }
         }
     }
 

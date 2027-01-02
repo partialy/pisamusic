@@ -49,6 +49,26 @@ enum class CropDragHandle {
 
 object PmImageEditorMath {
     const val MIN_CROP_FRACTION = 0.12f
+    const val MIN_LOCKED_EDGE_FRACTION = 0.02f
+
+    fun initialCropRect(imageAspect: Float, targetAspect: Float?): NormalizedCropRect {
+        if (targetAspect == null || targetAspect <= 0f || imageAspect <= 0f) {
+            return NormalizedCropRect()
+        }
+        val normRatio = targetAspect / imageAspect
+        val w: Float
+        val h: Float
+        if (normRatio >= 1f) {
+            w = 1f
+            h = (1f / normRatio).coerceIn(MIN_LOCKED_EDGE_FRACTION, 1f)
+        } else {
+            h = 1f
+            w = normRatio.coerceIn(MIN_LOCKED_EDGE_FRACTION, 1f)
+        }
+        val left = (1f - w) * 0.5f
+        val top = (1f - h) * 0.5f
+        return NormalizedCropRect(left, top, left + w, top + h)
+    }
 
     fun clampCropRect(rect: NormalizedCropRect): NormalizedCropRect {
         val l = rect.left.coerceIn(0f, 1f - MIN_CROP_FRACTION)
@@ -63,16 +83,28 @@ object PmImageEditorMath {
         handle: CropDragHandle,
         dxNorm: Float,
         dyNorm: Float,
+        imageAspect: Float = 1f,
+        lockedAspect: Float? = null,
     ): NormalizedCropRect {
+        if (handle == CropDragHandle.NONE) return start
+        if (handle == CropDragHandle.MOVE) {
+            val w = start.width.coerceIn(MIN_LOCKED_EDGE_FRACTION, 1f)
+            val h = start.height.coerceIn(MIN_LOCKED_EDGE_FRACTION, 1f)
+            val newLeft = (start.left + dxNorm).coerceIn(0f, 1f - w)
+            val newTop = (start.top + dyNorm).coerceIn(0f, 1f - h)
+            return NormalizedCropRect(newLeft, newTop, newLeft + w, newTop + h)
+        }
+        if (lockedAspect != null && lockedAspect > 0f && imageAspect > 0f) {
+            return adjustLockedCropRect(
+                start = start,
+                handle = handle,
+                dxNorm = dxNorm,
+                dyNorm = dyNorm,
+                normRatio = lockedAspect / imageAspect,
+            )
+        }
         return when (handle) {
-            CropDragHandle.NONE -> start
-            CropDragHandle.MOVE -> {
-                val w = start.width.coerceAtLeast(MIN_CROP_FRACTION)
-                val h = start.height.coerceAtLeast(MIN_CROP_FRACTION)
-                val newLeft = (start.left + dxNorm).coerceIn(0f, 1f - w)
-                val newTop = (start.top + dyNorm).coerceIn(0f, 1f - h)
-                NormalizedCropRect(newLeft, newTop, newLeft + w, newTop + h)
-            }
+            CropDragHandle.NONE, CropDragHandle.MOVE -> start
             CropDragHandle.LEFT -> {
                 val newLeft = (start.left + dxNorm).coerceIn(0f, start.right - MIN_CROP_FRACTION)
                 start.copy(left = newLeft)
@@ -112,7 +144,84 @@ object PmImageEditorMath {
         }
     }
 
-    /** 将裁剪矩形映射为像素范围 [x, y, width, height]（保证至少 1×1 且不越界）。 */
+    private fun adjustLockedCropRect(
+        start: NormalizedCropRect,
+        handle: CropDragHandle,
+        dxNorm: Float,
+        dyNorm: Float,
+        normRatio: Float,
+    ): NormalizedCropRect {
+        val minW = maxOf(MIN_CROP_FRACTION, MIN_CROP_FRACTION * normRatio)
+        val minH = minW / normRatio
+        return when (handle) {
+            CropDragHandle.TOP_LEFT,
+            CropDragHandle.TOP_RIGHT,
+            CropDragHandle.BOTTOM_LEFT,
+            CropDragHandle.BOTTOM_RIGHT,
+            -> {
+                val leftEdge = handle == CropDragHandle.TOP_LEFT || handle == CropDragHandle.BOTTOM_LEFT
+                val topEdge = handle == CropDragHandle.TOP_LEFT || handle == CropDragHandle.TOP_RIGHT
+                val anchorX = if (leftEdge) start.right else start.left
+                val anchorY = if (topEdge) start.bottom else start.top
+                val signX = if (leftEdge) -1f else 1f
+                val signY = if (topEdge) -1f else 1f
+                val maxWByX = if (signX < 0f) anchorX else 1f - anchorX
+                val maxHByY = if (signY < 0f) anchorY else 1f - anchorY
+                val maxW = minOf(maxWByX, maxHByY * normRatio)
+                val safeMinW = minOf(minW, maxW)
+                val candidateW = start.width + signX * dxNorm
+                val candidateWFromY = (start.height + signY * dyNorm) * normRatio
+                val rawW = if (kotlin.math.abs(dxNorm) >= kotlin.math.abs(dyNorm)) candidateW else candidateWFromY
+                val w = rawW.coerceIn(safeMinW, maxW)
+                val h = w / normRatio
+                NormalizedCropRect(
+                    left = if (signX < 0f) anchorX - w else anchorX,
+                    top = if (signY < 0f) anchorY - h else anchorY,
+                    right = if (signX < 0f) anchorX else anchorX + w,
+                    bottom = if (signY < 0f) anchorY else anchorY + h,
+                )
+            }
+            CropDragHandle.LEFT, CropDragHandle.RIGHT -> {
+                val leftEdge = handle == CropDragHandle.LEFT
+                val anchorX = if (leftEdge) start.right else start.left
+                val signX = if (leftEdge) -1f else 1f
+                val centerY = (start.top + start.bottom) * 0.5f
+                val maxH = minOf(centerY * 2f, (1f - centerY) * 2f)
+                val maxWByX = if (signX < 0f) anchorX else 1f - anchorX
+                val maxW = minOf(maxWByX, maxH * normRatio)
+                val safeMinW = minOf(minW, maxW)
+                val w = (start.width + signX * dxNorm).coerceIn(safeMinW, maxW)
+                val h = w / normRatio
+                NormalizedCropRect(
+                    left = if (signX < 0f) anchorX - w else anchorX,
+                    top = centerY - h * 0.5f,
+                    right = if (signX < 0f) anchorX else anchorX + w,
+                    bottom = centerY + h * 0.5f,
+                )
+            }
+            CropDragHandle.TOP, CropDragHandle.BOTTOM -> {
+                val topEdge = handle == CropDragHandle.TOP
+                val anchorY = if (topEdge) start.bottom else start.top
+                val signY = if (topEdge) -1f else 1f
+                val centerX = (start.left + start.right) * 0.5f
+                val maxW = minOf(centerX * 2f, (1f - centerX) * 2f)
+                val maxHByY = if (signY < 0f) anchorY else 1f - anchorY
+                val maxH = minOf(maxHByY, maxW / normRatio)
+                val safeMinH = minOf(minH, maxH)
+                val h = (start.height + signY * dyNorm).coerceIn(safeMinH, maxH)
+                val w = h * normRatio
+                NormalizedCropRect(
+                    left = centerX - w * 0.5f,
+                    top = if (signY < 0f) anchorY - h else anchorY,
+                    right = centerX + w * 0.5f,
+                    bottom = if (signY < 0f) anchorY else anchorY + h,
+                )
+            }
+            CropDragHandle.NONE, CropDragHandle.MOVE -> start
+        }
+    }
+
+    /** 将裁剪矩形映射为像素范围 [x, y, width, height]（保证至少 1×1 且不越界，不破坏窄比例锁定框）。 */
     fun toPixelCropBounds(
         rect: NormalizedCropRect,
         bitmapWidth: Int,
@@ -120,11 +229,14 @@ object PmImageEditorMath {
     ): IntArray {
         val w = bitmapWidth.coerceAtLeast(1)
         val h = bitmapHeight.coerceAtLeast(1)
-        val c = clampCropRect(rect)
-        val left = (c.left * w).toInt().coerceIn(0, w - 1)
-        val top = (c.top * h).toInt().coerceIn(0, h - 1)
-        val right = (c.right * w).toInt().coerceIn(left + 1, w)
-        val bottom = (c.bottom * h).toInt().coerceIn(top + 1, h)
+        val l = rect.left.coerceIn(0f, 1f)
+        val t = rect.top.coerceIn(0f, 1f)
+        val r = rect.right.coerceIn(l, 1f)
+        val b = rect.bottom.coerceIn(t, 1f)
+        val left = (l * w).toInt().coerceIn(0, w - 1)
+        val top = (t * h).toInt().coerceIn(0, h - 1)
+        val right = (r * w).toInt().coerceIn(left + 1, w)
+        val bottom = (b * h).toInt().coerceIn(top + 1, h)
         return intArrayOf(left, top, right - left, bottom - top)
     }
 }
