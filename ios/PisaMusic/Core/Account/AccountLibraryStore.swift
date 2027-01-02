@@ -17,7 +17,7 @@ struct AccountLibrarySnapshot {
             ($0.payload?.favoritedAt ?? $0.serverUpdatedAt ?? $0.version) > ($1.payload?.favoritedAt ?? $1.serverUpdatedAt ?? $1.version)
         }.compactMap(Self.track)
         favoriteKeys = Set(favoriteTracks.compactMap(\.favoriteSyncKey))
-        favorites = Self.detail(.favorites, title: "我的收藏", artwork: "FavoritesCover", tracks: Self.ordered(favoriteTracks, policy: sorts["favorites"] ?? nil))
+        favorites = .favorites(Self.ordered(favoriteTracks, policy: sorts["favorites"] ?? nil))
         self.recent = Self.detail(.history, title: "听歌足迹", artwork: "HomeRadarFeature", tracks: recent.map { item in
             TrackSummary.catalogTrack(source: item.source, id: item.songId, name: item.title, singer: item.artist, album: item.album, cover: item.coverUrl, duration: (item.durationMs ?? 0) / 1000)
         })
@@ -100,7 +100,7 @@ final class AccountLibraryStore {
     var isActive: Bool { account.hasRealSession }
     var playbackIdentity: PlaybackIdentity { account.playbackIdentity }
     var current: AccountLibrarySnapshot? { loadedGeneration == account.identityGeneration ? snapshot : nil }
-    var favorites: MusicCollectionDetail { current?.favorites ?? AccountLibrarySnapshot.detail(.favorites, title: "我的收藏", artwork: "FavoritesCover", tracks: []) }
+    var favorites: MusicCollectionDetail { current?.favorites ?? .favorites([]) }
     var recent: MusicCollectionDetail { current?.recent ?? AccountLibrarySnapshot.detail(.history, title: "听歌足迹", artwork: "HomeRadarFeature", tracks: []) }
     var owned: [MusicCollectionSummary] { current?.owned.map(\.summary) ?? [] }
     var collected: [MusicCollectionSummary] { current?.collected.map(\.summary) ?? [] }

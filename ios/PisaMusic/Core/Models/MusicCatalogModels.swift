@@ -34,6 +34,16 @@ struct MusicCollectionDetail {
     let tracks: [TrackSummary]
 }
 
+extension MusicCollectionDetail {
+    static func favorites(_ tracks: [TrackSummary]) -> Self {
+        let cover = tracks.first
+        return .init(summary: .init(reference: .favorites, title: "我的收藏", subtitle: "\(tracks.count) 首",
+                                   artwork: cover?.artwork ?? "FavoritesCover", trackCount: tracks.count,
+                                   remoteArtworkURL: cover?.remoteArtworkURL, artworkReference: cover?.artworkReference),
+                     tracks: tracks)
+    }
+}
+
 struct HomeRecommendationFeed {
     let playlists: [MusicCollectionSummary]
     let tracks: [TrackSummary]

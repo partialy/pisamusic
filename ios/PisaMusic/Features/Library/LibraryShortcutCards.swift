@@ -35,14 +35,18 @@ struct LibraryShortcutCards: View {
     }
 
     private var favoriteCard: some View {
-        let tracks = accountLibrary.isActive ? accountLibrary.favorites.tracks : library.favorites.tracks
+        let favorites = accountLibrary.isActive ? accountLibrary.favorites : library.favorites
+        let tracks = favorites.tracks
+        let artworkSize: CGFloat = layout.isWide ? 52 : 44
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 14) {
                 Button {
                     router.open(.favorites)
                 } label: {
                     HStack(spacing: 12) {
-                        FeatureIcon(symbol: "heart.fill", tone: .rose, size: layout.isWide ? 52 : 44)
+                        MusicArtworkView(asset: favorites.summary.artwork, cornerRadius: 11,
+                            remoteURL: favorites.summary.remoteArtworkURL, reference: favorites.summary.artworkReference)
+                            .frame(width: artworkSize, height: artworkSize)
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text("我的收藏")
@@ -67,8 +71,8 @@ struct LibraryShortcutCards: View {
                 .accessibilityIdentifier("library.favorites.detail")
 
                 Button {
-                    if let track = tracks.first {
-                        playback.play(track, queue: tracks, queueTitle: library.favorites.summary.title)
+                    if let track = tracks.first(where: playback.canPlay) {
+                        playback.play(track, queue: tracks, queueTitle: favorites.summary.title)
                     }
                 } label: {
                     Image(systemName: "play.fill")

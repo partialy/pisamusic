@@ -95,7 +95,7 @@ struct MockMusicCatalog: MusicCatalogRepository {
     }
 
     private var favorites: MusicCollectionDetail {
-        detail(.favorites, title: "我的收藏", subtitle: "红心收藏", artwork: "FavoritesCover", tracks: select(["mock-03", "mock-01", "mock-06", "mock-08"]))
+        .favorites(select(["mock-03", "mock-01", "mock-06", "mock-08"]))
     }
 
     private func thirdPartyFavorites(_ provider: ThirdPartyProvider) -> MusicCollectionDetail? {
