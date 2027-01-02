@@ -127,6 +127,7 @@ final class SongDownloadAPI {
                 body: reqBody,
                 credentials: reqCredentials
             )
+            if response.statusCode == 404 { throw SongDownloadError.batchUnavailable }
             guard (200...299).contains(response.statusCode) else {
                 throw mapDownloadFailure(data: data, response: response, fallbackPermission: "当前账号暂无下载权限")
             }
@@ -155,6 +156,7 @@ final class SongDownloadAPI {
             body: reqBody,
             credentials: reqCredentials
         )
+        if response.statusCode == 404 { throw SongDownloadError.batchUnavailable }
         guard (200...299).contains(response.statusCode) else {
             throw mapDownloadFailure(data: data, response: response, fallbackPermission: "当前账号暂无下载权限")
         }

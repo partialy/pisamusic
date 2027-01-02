@@ -236,6 +236,7 @@ struct ContentView: View {
             }
         }
         .task(id: accountSession.identityGeneration) {
+            downloadManager?.accountDidChange()
             if accountSession.hasRealSession {
                 pendingGuestPlaybackQuota = nil
                 guestPlaybackQuotaDialog = nil

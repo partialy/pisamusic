@@ -75,8 +75,16 @@ final class SystemPlaybackLinkResolver: PlaybackLinkResolving {
         guard let key = track.syncSource, let source = MusicSource(rawValue: key), let id = track.syncID, !id.isEmpty else { throw PlaybackLinkError.missingIdentity }
         if source == .local { throw PlaybackLinkError.noLocalFile }
         guard track.playable != false else { throw PlaybackLinkError.notPlayable }
+        if exactQualityKey == nil, let taskID = track.downloadTaskID {
+            guard let download = try await downloadDatabase.completedTask(id: taskID, source: key, songID: id,
+                                                                          environment: system.environment),
+                  let url = download.fileURL,
+                  let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0,
+                  download.fileSize.map({ $0 == Int64(size) }) ?? true else { throw PlaybackLinkError.noLocalFile }
+            return .init(url: url, qualityKey: download.effectiveQualityKey, qualityLabel: "离线 · \(download.effectiveQualityBadge)")
+        }
         // 离线优先：未显式指定在线音质时，优先命中已下载并与在线身份关联的本地文件，不消耗播放配额。
-        if exactQualityKey == nil, source != .cloud,
+        if exactQualityKey == nil,
            let links = try? await downloadDatabase.findLinks(source: source.rawValue, songID: id) {
             for link in links {
                 if let url = link.fileURL,

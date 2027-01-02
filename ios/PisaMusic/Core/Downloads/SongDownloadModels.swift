@@ -76,6 +76,7 @@ nonisolated struct DownloadTaskRecord: Identifiable, Hashable, Codable, Sendable
     var createdAt: Date
     var updatedAt: Date
     var completedAt: Date?
+    var batchOwner: String? = nil
 
     var effectiveQualityKey: String { actualQualityKey ?? qualityKey }
     var effectiveQualityBadge: String {
@@ -84,6 +85,10 @@ nonisolated struct DownloadTaskRecord: Identifiable, Hashable, Codable, Sendable
 
     var fileURL: URL? {
         relativePath.flatMap { LocalMediaPaths.file($0, under: LocalMediaPaths.documents) }
+    }
+
+    var lyricURL: URL? {
+        lyricRelativePath.flatMap { LocalMediaPaths.file($0, under: LocalMediaPaths.documents) }
     }
 
     mutating func resetResume() {
@@ -97,7 +102,7 @@ nonisolated struct DownloadTaskRecord: Identifiable, Hashable, Codable, Sendable
 
     var toTrackSummary: TrackSummary {
         // 保留在线身份（syncSource + syncID），确保已下载歌曲仍支持云端收藏和加入云端歌单；
-        // 点击播放时由 SystemPlaybackLinkResolver 通过 local_music_links 自动离线优先播放。
+        // 播放使用任务 ID 定位对应的完成记录，收藏和同步保留原音源身份。
         var track = TrackSummary.catalogTrack(
             source: source,
             id: songID,
@@ -107,7 +112,8 @@ nonisolated struct DownloadTaskRecord: Identifiable, Hashable, Codable, Sendable
             cover: coverURL,
             duration: duration,
             extra: extra,
-            playable: true
+            playable: true,
+            downloadTaskID: status == .completed ? id : nil
         )
         track.qualityLabel = effectiveQualityBadge
         return track
@@ -260,6 +266,7 @@ nonisolated enum SongDownloadError: LocalizedError, Sendable {
     case deviceReviewRequired(String)
     case unavailable(String)
     case invalidPayload
+    case batchUnavailable
     case cancelled
 
     var errorDescription: String? {
@@ -270,6 +277,7 @@ nonisolated enum SongDownloadError: LocalizedError, Sendable {
         case .deviceReviewRequired(let msg): msg
         case .unavailable(let msg): msg
         case .invalidPayload: "下载链接响应无效"
+        case .batchUnavailable: "下载批次已失效，请重试"
         case .cancelled: "已取消下载"
         }
     }

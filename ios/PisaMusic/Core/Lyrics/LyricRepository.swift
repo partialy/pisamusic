@@ -21,28 +21,30 @@ final class LyricRepository: LyricLoading {
     func lyrics(for track: TrackSummary) async throws -> LyricDocument? {
         if let media = track.localMedia {
             guard let url = media.lyricURL else { return nil }
-            let text: String? = try await Task.detached(priority: .utility) {
-                let values = try url.resourceValues(forKeys: [.fileSizeKey])
-                guard let size = values.fileSize, size <= 1024 * 1024 else { return nil }
-                let data = try Data(contentsOf: url)
-                return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16)
-            }.value
-            guard let text else { return nil }
-            return await parse(text, format: .lrc)
+            return try await localLyrics(url)
         }
         guard let source = track.syncSource.flatMap(MusicSource.init(rawValue:)),
               let id = track.syncID, !id.isEmpty, track.playable != false else { return nil }
         guard source != .local else { return nil }
+        if let taskID = track.downloadTaskID,
+           let record = try await DownloadTaskDatabase.shared.completedTask(id: taskID, source: source.rawValue,
+                                                                            songID: id, environment: system.environment),
+           let url = record.lyricURL, let local = try? await localLyrics(url) {
+            return local
+        }
         do {
             let configuration = try await gateway.configuration()
             try Task.checkCancellation()
             guard configuration.supports(source: source.rawValue, capability: source == .cloud ? "play" : "lyrics") else {
-                return await offlineSidecarLyrics(source: source, id: id)
+                return await offlineSidecarLyrics(for: track, source: source, id: id)
             }
-            if source == .cloud { return try await cloud(id) }
+            if source == .cloud {
+                if let document = try await cloud(id) { return document }
+                return await offlineSidecarLyrics(for: track, source: source, id: id)
+            }
 
             guard let base = gateway.sourceBaseURL(source, snapshot: configuration) else {
-                return await offlineSidecarLyrics(source: source, id: id)
+                return await offlineSidecarLyrics(for: track, source: source, id: id)
             }
             let extra = source.playbackFields(track.musicServiceExtra) ?? [:]
             let policy = configuration.clientRequestCache
@@ -75,36 +77,39 @@ final class LyricRepository: LyricLoading {
                 }
             }
             if let document { return document }
-            return await offlineSidecarLyrics(source: source, id: id)
+            return await offlineSidecarLyrics(for: track, source: source, id: id)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            if let local = await offlineSidecarLyrics(source: source, id: id) { return local }
+            if let local = await offlineSidecarLyrics(for: track, source: source, id: id) { return local }
             throw error
         }
     }
 
     /// 离线优先播放兜底：当在线歌词不可用时，尝试读取已下载音频同目录的 `.lrc` 旁路文件。
-    private func offlineSidecarLyrics(source: MusicSource, id: String) async -> LyricDocument? {
-        guard source != .local, source != .cloud,
+    private func offlineSidecarLyrics(for track: TrackSummary, source: MusicSource, id: String) async -> LyricDocument? {
+        guard track.downloadTaskID == nil,
               let links = try? await DownloadTaskDatabase.shared.findLinks(source: source.rawValue, songID: id) else {
             return nil
         }
         for link in links {
-            guard let audioURL = link.fileURL else { continue }
+            guard !Task.isCancelled, let audioURL = link.fileURL, FileManager.default.fileExists(atPath: audioURL.path) else { continue }
             let lrcURL = audioURL.deletingPathExtension().appendingPathExtension("lrc")
-            let text: String? = await Task.detached(priority: .utility) {
-                guard FileManager.default.fileExists(atPath: lrcURL.path),
-                      let values = try? lrcURL.resourceValues(forKeys: [.fileSizeKey]),
-                      let size = values.fileSize, size <= 1024 * 1024,
-                      let data = try? Data(contentsOf: lrcURL) else { return nil }
-                return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16)
-            }.value
-            if let text, let document = await parse(text, format: .lrc) {
-                return document
-            }
+            if let document = try? await localLyrics(lrcURL) { return document }
         }
         return nil
+    }
+
+    private func localLyrics(_ url: URL) async throws -> LyricDocument? {
+        let text: String? = try await Task.detached(priority: .utility) {
+            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            guard values.isRegularFile == true, let size = values.fileSize, (1...1024 * 1024).contains(size) else { return nil }
+            let data = try Data(contentsOf: url)
+            return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16)
+        }.value
+        try Task.checkCancellation()
+        guard let text else { return nil }
+        return await parse(text, format: .lrc)
     }
 
     private func kg(_ id: String, base: URL, configuration: GatewayBootstrap) async throws -> LyricDocument? {

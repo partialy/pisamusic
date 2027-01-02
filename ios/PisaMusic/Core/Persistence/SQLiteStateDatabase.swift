@@ -35,7 +35,7 @@ nonisolated final class SQLiteStateDatabase: @unchecked Sendable {
         if let connection { return connection }
         let database = try SQLiteConnection(url: url)
         let version = try database.query("PRAGMA user_version").first?.first?.integer ?? 0
-        guard version <= 3 else { throw SQLiteFailure(code: 1) }
+        guard version <= 4 else { throw SQLiteFailure(code: 1) }
         try database.transaction {
             try database.execute("""
                 CREATE TABLE IF NOT EXISTS playback_queues (
@@ -128,7 +128,10 @@ nonisolated final class SQLiteStateDatabase: @unchecked Sendable {
                 )
                 """)
             try database.execute("CREATE INDEX IF NOT EXISTS idx_local_music_links_identity ON local_music_links(source,song_id)")
-            try database.execute("PRAGMA user_version=3")
+            if version < 4 {
+                try database.execute("ALTER TABLE download_tasks ADD COLUMN batch_owner TEXT")
+            }
+            try database.execute("PRAGMA user_version=4")
         }
         connection = database
         return database

@@ -10,7 +10,7 @@ nonisolated struct DownloadTaskDatabase: Sendable {
         status,progress,downloaded_bytes,total_bytes,error_message,pause_reason,batch_id,protocol_version,
         actual_source,actual_song_id,actual_quality_key,resource_identity,downgraded,
         resume_etag,resume_last_modified,resume_total_bytes,staging_file,relative_path,lyric_relative_path,file_size,
-        created_at,updated_at,completed_at
+        created_at,updated_at,completed_at,batch_owner
         """
 
     func list(environment: String) async throws -> [DownloadTaskRecord] {
@@ -54,7 +54,8 @@ nonisolated struct DownloadTaskDatabase: Sendable {
     func complete(_ task: DownloadTaskRecord, link: LocalMusicLinkRecord) async throws {
         try await database.perform { db in
             try db.transaction {
-                guard try Self.exists(task.id, db: db) else { throw CancellationError() }
+                let status = try db.query("SELECT status FROM download_tasks WHERE id=?", [.text(task.id)]).first?.first?.text
+                guard status == DownloadTaskStatus.processing.rawValue else { throw CancellationError() }
                 try Self.upsertSync(task, db: db)
                 try Self.upsertLink(link, db: db)
             }
@@ -91,6 +92,16 @@ nonisolated struct DownloadTaskDatabase: Sendable {
         }
     }
 
+    func completedTask(id: String, source: String, songID: String, environment: APIEnvironment) async throws -> DownloadTaskRecord? {
+        try await database.perform { db in
+            try db.query("""
+                SELECT \(Self.taskColumns) FROM download_tasks
+                WHERE id=? AND environment=? AND source=? AND song_id=? AND status='completed'
+                """, [.text(id), .text(environment.rawValue), .text(source.lowercased()), .text(songID)])
+                .first.flatMap(Self.task(from:))
+        }
+    }
+
     func deleteLink(relativePath: String) {
         database.write { db in
             try db.execute("DELETE FROM local_music_links WHERE relative_path=?", [.text(relativePath)])
@@ -108,7 +119,7 @@ nonisolated struct DownloadTaskDatabase: Sendable {
         let extraData = task.extra.flatMap { $0.isEmpty ? nil : try? JSONEncoder().encode($0) }
         try db.execute("""
             INSERT INTO download_tasks(\(taskColumns))
-            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(id) DO UPDATE SET
                 title=excluded.title,artist=excluded.artist,album=excluded.album,cover_url=excluded.cover_url,
                 duration=excluded.duration,quality_key=excluded.quality_key,quality_label=excluded.quality_label,
@@ -122,7 +133,7 @@ nonisolated struct DownloadTaskDatabase: Sendable {
                 resume_last_modified=excluded.resume_last_modified,resume_total_bytes=excluded.resume_total_bytes,
                 staging_file=excluded.staging_file,relative_path=excluded.relative_path,
                 lyric_relative_path=excluded.lyric_relative_path,file_size=excluded.file_size,
-                updated_at=excluded.updated_at,completed_at=excluded.completed_at
+                updated_at=excluded.updated_at,completed_at=excluded.completed_at,batch_owner=excluded.batch_owner
             """, [
             .text(task.id), .text(task.environment), .text(task.source), .text(task.songID),
             .text(task.title), .text(task.artist), .text(task.album),
@@ -150,12 +161,13 @@ nonisolated struct DownloadTaskDatabase: Sendable {
             task.fileSize.map(SQLiteValue.integer) ?? .null,
             .real(task.createdAt.timeIntervalSince1970),
             .real(task.updatedAt.timeIntervalSince1970),
-            task.completedAt.map { .real($0.timeIntervalSince1970) } ?? .null
+            task.completedAt.map { .real($0.timeIntervalSince1970) } ?? .null,
+            task.batchOwner.map(SQLiteValue.text) ?? .null
         ])
     }
 
     private static func task(from row: [SQLiteValue]) -> DownloadTaskRecord? {
-        guard row.count >= 35,
+        guard row.count >= 36,
               let id = row[0].text, let env = row[1].text, let source = row[2].text, let songID = row[3].text,
               let title = row[4].text, let artist = row[5].text, let album = row[6].text,
               let duration = row[8].real, let qualityKey = row[9].text,
@@ -178,7 +190,8 @@ nonisolated struct DownloadTaskDatabase: Sendable {
             fileSize: row[31].integer,
             createdAt: Date(timeIntervalSince1970: created),
             updatedAt: Date(timeIntervalSince1970: updated),
-            completedAt: row[34].real.map(Date.init(timeIntervalSince1970:))
+            completedAt: row[34].real.map(Date.init(timeIntervalSince1970:)),
+            batchOwner: row[35].text
         )
     }
 

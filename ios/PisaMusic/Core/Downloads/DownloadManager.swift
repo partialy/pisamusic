@@ -33,6 +33,7 @@ final class DownloadManager {
     private struct Run {
         let attempt: UUID
         let task: Task<Void, Never>
+        let accountGeneration: Int
         var transfer: UUID? = nil
     }
 
@@ -44,6 +45,8 @@ final class DownloadManager {
     @ObservationIgnored private var lastPersistedAt: [String: Date] = [:]
     @ObservationIgnored private var lastPersistedProgress: [String: Double] = [:]
     @ObservationIgnored private var restoreTask: Task<Void, Never>?
+    @ObservationIgnored private var preparingKeys = Set<String>()
+    @ObservationIgnored private var observedAccountGeneration: Int
     @ObservationIgnored private var onMessage: ((PisaMessage) -> Void)?
 
     private var stagingDirectory: URL {
@@ -72,6 +75,7 @@ final class DownloadManager {
         self.account = account
         self.localMusic = localMusic
         self.qualityRepository = qualityRepository
+        observedAccountGeneration = account.identityGeneration
     }
 
     /// 供下载弹层查询任意曲目可用音质，仅校验账号代际，不受当前播放曲目限制。
@@ -127,7 +131,14 @@ final class DownloadManager {
         do {
             var records = try await database.list(environment: environment.rawValue)
             var reset: [DownloadTaskRecord] = []
+            let owner = Self.batchOwner(account.playbackIdentity)
             for index in records.indices {
+                if records[index].status == .queued, let oldOwner = records[index].batchOwner, oldOwner != owner {
+                    records[index].status = .paused
+                    records[index].pauseReason = Self.accountPauseMessage
+                    records[index].updatedAt = .now
+                    reset.append(records[index])
+                }
                 if records[index].status == .preparing || records[index].status == .downloading || records[index].status == .processing {
                     records[index].status = .paused
                     records[index].pauseReason = "应用已重启，可点击继续"
@@ -163,9 +174,16 @@ final class DownloadManager {
     }
 
     func prepareAndEnqueue(selections: [(track: TrackSummary, qualityKey: String, qualityLabel: String?)]) async -> DownloadEnqueueResult {
+        accountDidChange()
+        let identity = account.playbackIdentity
         await restore()
         var result = DownloadEnqueueResult()
-        var seen = Set<String>()
+        guard identity.generation == account.identityGeneration, !Task.isCancelled else {
+            result.failed = selections.count
+            return result
+        }
+        var reserved = Set<String>()
+        defer { preparingKeys.subtract(reserved) }
         var pending: [(track: TrackSummary, taskID: String, qualityKey: String, qualityLabel: String?)] = []
 
         for item in selections {
@@ -175,10 +193,12 @@ final class DownloadManager {
                 continue
             }
             let dedupKey = "\(source)|\(id)|\(item.qualityKey)"
-            guard seen.insert(dedupKey).inserted, !hasActiveOrCompleted(source: source, songID: id, qualityKey: item.qualityKey) else {
+            guard !hasActiveOrCompleted(source: source, songID: id, qualityKey: item.qualityKey),
+                  preparingKeys.insert(dedupKey).inserted else {
                 result.skippedExisting += 1
                 continue
             }
+            reserved.insert(dedupKey)
             pending.append((item.track, UUID().uuidString.lowercased(), item.qualityKey, item.qualityLabel))
         }
 
@@ -188,7 +208,7 @@ final class DownloadManager {
         let batchID = UUID().uuidString.lowercased()
         let prepareItems = pending.compactMap { entry -> SongDownloadPrepareItem? in
             guard let source = entry.track.syncSource, let id = entry.track.syncID else { return nil }
-            let durationMs = entry.track.duration.isFinite && entry.track.duration > 0 ? Int64((entry.track.duration * 1000).rounded()) : nil
+            let durationMs = Self.durationMillis(entry.track.duration)
             return SongDownloadPrepareItem(
                 taskId: entry.taskID,
                 source: source,
@@ -208,8 +228,9 @@ final class DownloadManager {
                 batchID: batchID,
                 items: prepareItems,
                 protocolVersion: protocolVersion,
-                identity: account.playbackIdentity
+                identity: identity
             )
+            guard identity.generation == account.identityGeneration, !Task.isCancelled else { throw CancellationError() }
             guard response.allowed else {
                 quotaAlert = .make(quota: response.quota, reason: response.reason)
                 return result
@@ -254,20 +275,33 @@ final class DownloadManager {
                     fileSize: nil,
                     createdAt: now,
                     updatedAt: now,
-                    completedAt: nil
+                    completedAt: nil,
+                    batchOwner: Self.batchOwner(identity)
                 )
                 newRecords.append(record)
             }
             try await database.upsertMany(newRecords)
+            if identity.generation != account.identityGeneration || Task.isCancelled {
+                for index in newRecords.indices {
+                    newRecords[index].status = .paused
+                    newRecords[index].pauseReason = Self.accountPauseMessage
+                }
+                database.update(newRecords)
+            }
             tasks.insert(contentsOf: newRecords.reversed(), at: 0)
             result.added = newRecords.count
             pumpQueue()
         } catch let error as SongDownloadError {
-            if case .quotaExceeded(let quota, let reason) = error {
+            if identity.generation != account.identityGeneration {
+                result.failed += pending.count
+                return result
+            } else if case .quotaExceeded(let quota, let reason) = error {
                 quotaAlert = .make(quota: quota, reason: reason)
             } else {
                 onMessage?(.init(error.localizedDescription, tone: .error))
             }
+            result.failed += pending.count
+        } catch is CancellationError {
             result.failed += pending.count
         } catch {
             onMessage?(.init(error.localizedDescription, tone: .error))
@@ -277,12 +311,41 @@ final class DownloadManager {
     }
 
     func fetchCurrentQuota() async {
+        let identity = account.playbackIdentity
         do {
-            let snapshot = try await api.quota(identity: account.playbackIdentity)
+            let snapshot = try await api.quota(identity: identity)
+            guard identity.generation == account.identityGeneration else { return }
             quotaAlert = .info(quota: snapshot)
         } catch {
+            guard identity.generation == account.identityGeneration else { return }
             onMessage?(.init(error.localizedDescription, tone: .error))
         }
+    }
+
+    func accountDidChange() {
+        guard observedAccountGeneration != account.identityGeneration else { return }
+        observedAccountGeneration = account.identityGeneration
+        quotaAlert = nil
+        var changed: [DownloadTaskRecord] = []
+        for index in tasks.indices where tasks[index].status.isActive {
+            tasks[index].status = .paused
+            tasks[index].pauseReason = Self.accountPauseMessage
+            tasks[index].updatedAt = .now
+            runningTasks[tasks[index].id]?.task.cancel()
+            changed.append(tasks[index])
+        }
+        database.update(changed)
+    }
+
+    private static let accountPauseMessage = "账号已切换，继续将使用当前账号的配额"
+
+    private static func batchOwner(_ identity: PlaybackIdentity) -> String {
+        identity.userID.map { "user:\($0)" } ?? "guest"
+    }
+
+    private static func durationMillis(_ value: Double) -> Int64? {
+        guard value.isFinite, value > 0, value <= 86_400 else { return nil }
+        return Int64((value * 1000).rounded())
     }
 
     func pause(taskID: String) {
@@ -309,6 +372,7 @@ final class DownloadManager {
     }
 
     func resume(taskID: String) {
+        accountDidChange()
         guard let index = tasks.firstIndex(where: { $0.id == taskID }),
               tasks[index].status == .paused || tasks[index].status == .failed || tasks[index].status == .cancelled else { return }
         tasks[index].status = .queued
@@ -320,6 +384,7 @@ final class DownloadManager {
     }
 
     func resumeAll() {
+        accountDidChange()
         var changed: [DownloadTaskRecord] = []
         for index in tasks.indices where tasks[index].status == .paused || tasks[index].status == .failed {
             tasks[index].status = .queued
@@ -382,6 +447,7 @@ final class DownloadManager {
     }
 
     private func pumpQueue() {
+        accountDidChange()
         guard runningTasks.count < maxConcurrent else { return }
         let candidates = tasks
             .filter { $0.status == .queued && runningTasks[$0.id] == nil }
@@ -397,12 +463,12 @@ final class DownloadManager {
                 self.runningTasks[id] = nil
                 self.pumpQueue()
             }
-            runningTasks[id] = Run(attempt: attempt, task: worker)
+            runningTasks[id] = Run(attempt: attempt, task: worker, accountGeneration: account.identityGeneration)
         }
     }
 
     private func isCurrent(_ id: String, attempt: UUID) -> Bool {
-        guard let run = runningTasks[id], run.attempt == attempt else { return false }
+        guard let run = runningTasks[id], run.attempt == attempt, run.accountGeneration == account.identityGeneration else { return false }
         return !run.task.isCancelled
     }
 
@@ -423,36 +489,11 @@ final class DownloadManager {
 
         var publication: PublishedDownload?
         do {
-            // 旧任务若缺 batchID 先自动补一次预检
-            if task.batchID == nil || task.batchID?.isEmpty == true {
-                let batchID = UUID().uuidString.lowercased()
-                let protocolVersion = bootstrapStore.configuration?.downloadProtocolVersion == 3 ? 3 : 2
-                let item = SongDownloadPrepareItem(
-                    taskId: task.id,
-                    source: task.source,
-                    songId: task.songID,
-                    name: task.title,
-                    singer: task.artist,
-                    album: task.album,
-                    cover: task.coverURL,
-                    durationMs: task.duration.isFinite && task.duration > 0 ? Int64((task.duration * 1000).rounded()) : nil,
-                    qualityKey: task.qualityKey,
-                    extra: task.extra
-                )
-                let resp = try await api.prepare(batchID: batchID, items: [item], protocolVersion: protocolVersion, identity: identity)
-                try verifyRun(taskID, attempt: attempt)
-                guard resp.allowed else {
-                    task.status = .paused
-                    task.pauseReason = resp.reason == "DAILY_DOWNLOAD_LIMIT_EXCEEDED" ? "已达单日下载上限" : "下载配额不足"
-                    task.updatedAt = .now
-                    update(task, forcePersist: true)
-                    pauseQueuedForQuota(reason: resp.reason)
-                    quotaAlert = .make(quota: resp.quota, reason: resp.reason)
-                    return
-                }
-                task.batchID = resp.batchId ?? batchID
-                task.protocolVersion = protocolVersion
-                update(task, forcePersist: true)
+            let owner = Self.batchOwner(identity)
+            var reprepared = false
+            if task.batchID?.isEmpty != false || task.batchOwner.map({ $0 != owner }) == true {
+                task = try await prepareTask(task, identity: identity, attempt: attempt)
+                reprepared = true
             }
 
             try verifyRun(taskID, attempt: attempt)
@@ -464,8 +505,17 @@ final class DownloadManager {
             var resolvedLink: SongDownloadResolvedLink?
             while urlAttempt < 2 {
                 try verifyRun(taskID, attempt: attempt)
-                let link = try await api.resolveLink(task: task, identity: identity)
+                let link: SongDownloadResolvedLink
+                do {
+                    link = try await api.resolveLink(task: task, identity: identity)
+                } catch SongDownloadError.batchUnavailable where !reprepared {
+                    try verifyRun(taskID, attempt: attempt)
+                    task = try await prepareTask(task, identity: identity, attempt: attempt)
+                    reprepared = true
+                    continue
+                }
                 try verifyRun(taskID, attempt: attempt)
+                task.batchOwner = owner
                 if task.actualSource != link.actualSource || task.actualSongID != link.actualSongID ||
                     task.actualQualityKey != link.actualQualityKey || task.resourceIdentity != link.resourceIdentity {
                     task.resetResume()
@@ -568,6 +618,7 @@ final class DownloadManager {
             _ = await localMusic.scan()
         } catch {
             if let publication {
+                database.deleteLinks(relativePaths: [publication.relativePath])
                 await removeFiles(paths: [publication.relativePath], lyrics: [publication.lyricRelativePath].compactMap { $0 })
                 task.relativePath = nil
                 task.lyricRelativePath = nil
@@ -589,6 +640,23 @@ final class DownloadManager {
                 update(task, forcePersist: true)
             }
         }
+    }
+
+    private func prepareTask(_ record: DownloadTaskRecord, identity: PlaybackIdentity, attempt: UUID) async throws -> DownloadTaskRecord {
+        let batch = UUID().uuidString.lowercased()
+        let version = (bootstrapStore.configuration?.downloadProtocolVersion ?? record.protocolVersion) == 3 ? 3 : 2
+        let item = SongDownloadPrepareItem(taskId: record.id, source: record.source, songId: record.songID,
+            name: record.title, singer: record.artist, album: record.album, cover: record.coverURL,
+            durationMs: Self.durationMillis(record.duration), qualityKey: record.qualityKey, extra: record.extra)
+        let result = try await api.prepare(batchID: batch, items: [item], protocolVersion: version, identity: identity)
+        try verifyRun(record.id, attempt: attempt)
+        guard result.allowed else { throw SongDownloadError.quotaExceeded(result.quota, reason: result.reason) }
+        var task = record
+        task.batchID = result.batchId ?? batch
+        task.protocolVersion = version
+        task.batchOwner = Self.batchOwner(identity)
+        update(task, forcePersist: true)
+        return task
     }
 
     private func applyProgress(taskID: String, attempt: UUID, transfer: UUID, progress: DownloadTransferProgress) {

@@ -344,7 +344,8 @@ final class NativePlaybackService: PlaybackService {
         guard let track = snapshot.currentTrack else { return }
         if newSession || playbackSessionID == nil { startLyricsSession(track) }
         cancelMedia(); requested = play; phase = .resolving; pendingSeek = max(0, position); failure = nil; qualityKey = nil; qualityLabel = nil
-        let expected = generation, choice = snapshot.selectedQuality, scope = identityProvider(), exactKey = currentPreferredQuality
+        let expected = generation, choice = snapshot.selectedQuality, scope = identityProvider()
+        let exactKey = track.downloadTaskID == nil ? currentPreferredQuality : nil
         publish(position: pendingSeek)
         resolution = Task { [weak self] in
             guard let self else { return }
