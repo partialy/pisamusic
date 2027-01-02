@@ -4,6 +4,7 @@ import UIKit
 struct HomeView: View {
     let feed: HomeRecommendationFeed
     @Environment(AppRouter.self) private var router
+    @Environment(\.bootstrapStore) private var bootstrapStore
     @Environment(\.homeCatalog) private var homeCatalog
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -80,9 +81,19 @@ struct HomeView: View {
             }
         }
         .task(id: router.homeSection) { await loadSection() }
-        .refreshable { await loadSection(force: true) }
+        .refreshable {
+            await bootstrapStore?.load(force: true)
+            await loadSection(force: true)
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await loadSection() } }
+            if phase == .active {
+                Task {
+                    if bootstrapStore?.isReady == false {
+                        await bootstrapStore?.load()
+                    }
+                    await loadSection()
+                }
+            }
         }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size

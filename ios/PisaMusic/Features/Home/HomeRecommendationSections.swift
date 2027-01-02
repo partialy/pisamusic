@@ -30,10 +30,46 @@ struct HomeRecommendationSections: View {
                         await homeCatalog.loadSongs(force: true)
                     }
                 }
+                HomeTopCardSectionsView(homeCatalog: homeCatalog, layout: layout)
             } else {
                 HomePlaylistStrip(playlists: feed.playlists, layout: layout)
                 HomeSongStrip(tracks: feed.tracks, layout: layout)
             }
+        }
+    }
+}
+
+/// 单独订阅 `topCards`，避免 4 个推荐区块渐进加载连带重绘上方推荐歌单和今日歌曲。
+private struct HomeTopCardSectionsView: View {
+    let homeCatalog: HomeCatalogStore
+    let layout: HomeRecommendationLayout
+
+    var body: some View {
+        ForEach(homeCatalog.topCards) { section in
+            if section.isLoading && section.tracks.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    DashboardSectionHeader(title: "正在加载推荐…", tone: topCardTone(section.cardID))
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 80)
+                }
+            } else if !section.tracks.isEmpty && !section.title.isEmpty {
+                HomeSongStrip(
+                    tracks: section.tracks,
+                    layout: layout,
+                    title: section.title,
+                    tone: topCardTone(section.cardID),
+                    accessibilityID: "home.topCard.\(section.cardID)"
+                )
+            }
+        }
+    }
+
+    private func topCardTone(_ cardID: Int) -> FeatureTone {
+        switch cardID {
+        case 3: .sky
+        case 4: .violet
+        case 5: .emerald
+        default: .amber
         }
     }
 }

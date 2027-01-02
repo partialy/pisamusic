@@ -11,8 +11,9 @@
 | `PisaMusicApp.swift` | 应用入口、全局播放展示状态与外观设置注入 |
 | `App/` | 原生四入口 Tab 导航、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
-| `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、本地模拟目录和模拟素材数据 |
+| `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、首页酷狗/网易多源推荐与歌单分页 `HomeCatalogRepository` / `HomeCatalogStore`、本地模拟目录和模拟素材数据 |
 | `Core/LocalMusic/` | 文档目录扫描、文件授权导入、音频元数据、封面及持久化本地索引 |
+| `Core/Network/` | 系统 V2 加密与设备身份、完整启动配置 `BootstrapConfig` / `AppBootstrapStore`、音乐网关与 `NativeMusic/` 官方直连底座 |
 | `Core/Search/` | 搜索音源能力、签名请求、元数据映射及远程集合曲目 |
 | `Core/Playback/` | 播放服务接口、AVPlayer 原生引擎、统一取链、播放 Session、媒体时钟、共享可观察播放状态、队列顺序与本地历史快照 |
 | `Core/Playback/Quality/` | 音源档位及逐曲音质、权限和文件元数据查询 |
@@ -30,8 +31,8 @@
 
 - 主导航采用首页 / FM / 发现 / 我的四个入口，紧凑窗口从顶栏进入当前导航栈的搜索页，iPad 宽窗口使用独立搜索 Tab。第一版 FM、发现展示明确占位，首页包含推荐、云盘、歌单，随听空间入口保留注释，供后续恢复。「我的」、FM、发现的左上角共用 `RootTitleToolbarItem` 原生工具栏按钮与系统共享背景，随原生返回按钮过渡；我的标题支持回到页面顶部。
 - 首页推荐 / 云盘 / 歌单在顶部导航栏左侧共用 `AppRouter` 保存的窗口级栏目状态，宽窄导航容器切换时保留选择。手机和平板空间足够时均复用 `Shared/SectionTabs.swift` 的 SwiftUI 原生等宽分段器（`Picker(.segmented)`），空间不足或使用辅助字号时使用原生下拉菜单，iPad 窄窗口为系统窗口管理按钮预留空间。三张推荐卡片并排时，每日推荐优先分配宽度，窄窗口将每日推荐单列展示。每日推荐通过 `DailyLottieArtwork` 使用 Swift Package Manager 固定版本的原生 Lottie 4.6.1，复用 Android `pm/app/src/main/res/raw[-night]/pisa_daily_*.json` 的七日深浅色主题（800×250、30fps、4 秒循环）；主题资源随应用打包至 `Resources/DailyRecommendation/`，右侧品牌图案等比显示，静态图用于加载失败和减少动态效果，离开视口、后台或打开全屏播放器时暂停。
-- 歌单详情的普通页头和沉浸侧拉背景复用同一远程封面引用；推荐歌单曲目及公共云盘滚到列表末尾自动分页，失败时在列表内提供重试。
-- 首页正式运行由 `HomeCatalogRepository` 使用启动配置中的自有网关获取公开推荐歌曲、歌单及分页曲目，公共云盘读取当前环境的 V2 分页接口。每日推荐的窗口数据于上海时间零点失效，回前台或重新进入栏目时补拉；上一个日期的迟到响应不覆盖新数据。`HomeCatalogStore` 统一管理加载、下拉刷新、失败重试和分页，Debug 指定页预览保留现有模拟目录。
+- 歌单详情的普通页头和沉浸侧拉背景复用同一远程封面引用；推荐歌单（网易与酷狗）曲目及公共云盘滚到列表末尾自动分页，失败时在列表内提供重试。
+- 首页正式运行由 `HomeCatalogRepository` 按启动配置的 `musicSources.apiRouteMode`（默认 `direct`）接入多源推荐：网易推荐歌单、网易推荐新歌、酷狗推荐歌单、酷狗/网易歌单详情分页及酷狗主题推荐卡（`card_id` 3–5）通过 `Core/Network/NativeMusic/NativeMusicClient` 直连官方 HTTPS 接口；酷狗「今日推荐歌曲」（`everyday/recommend`）与 `card_id` 6 沿用自有酷狗网关，`proxy` 模式下其余接口同步回退自有网关；公共云盘读取当前环境的 V2 分页接口。今日推荐歌单与歌曲采用酷狗+网易交替混排（歌曲取前 30 首），主推荐加载后顺序加载 `card_id` 3–6 多推荐区块。每日推荐与主题推荐卡的窗口数据于上海时间零点失效，回前台或重新进入栏目时补拉；上一个日期的迟到响应不覆盖新数据。`HomeCatalogStore` 统一管理加载、下拉刷新、失败重试和分页，Debug 指定页预览保留现有模拟目录。
 - 首页推荐区通过 `Features/Home/HomeRecommendationLayout.swift` 按实际视口计算横滑网格。`HomePlaylistStrip` 采用两行正方形封面（低高度横屏单行），`HomeSongStrip` 采用竖屏六行、横屏三行，辅助字号减少行数并放宽卡片；两者使用 SwiftUI 原生 `ScrollView` 与 `LazyHGrid`。推荐歌曲支持播放全部、收藏及更多操作，播放队列由 `PlaybackStore` 统一管理。首页推荐末尾保留歌曲推荐区域。`Core/Catalog/MockHomeRecommendationData.swift` 扩充推荐目录，个人歌单维持独立数据。
 - 「我的」页面由 `Features/Library/LibraryDashboardLayout.swift` 根据实际内容宽度适配：宽窗口采用横向个人资料与统计、左侧收藏概览和右侧四个资产入口、最多五列正方形歌单网格；紧凑窗口自动折行与减少列数。歌单区由 `LibraryPlaylistSection` 管理本地/收藏筛选、网格/列表模式和管理选择，复用窗口级 `CollectionFavoritesStore`；`Core/Catalog/LibraryPlaylistStore.swift` 提供窗口内模拟新增、移除及详情目录，未接入持久化或后端。页面仍使用原生顶部工具栏及共享迷你播放器布局。
 - 首页、FM、发现、我的及 iPad 搜索浏览态的 `RootToolbar` 共用 `Shared/RootSidebar/RootSidebarMenu.swift`，使用 SwiftUI 原生锚点 Popover（紧凑窗口保持浮动呈现），由系统负责展开和外部点按关闭；无 Metal 的模拟器使用圆角色面降级，保证列表文字可读。`RootSidebarPanel` 对照 Android `main_drawer_content.xml` 排列账号、四列快捷入口、功能行和底部工具，按视口限制弹层宽高，低高度及辅助字号支持滚动。图标沿用工作台及 Android 原始矢量、深浅色着色。选择后先关闭弹层再通过 `AppRouter` 进入既有页面或 `RootSidebarFeature` 模拟占位，导航保留发起菜单的 Tab 返回栈。各入口通过窗口级 `RootSidebarStore` 共享快捷入口模拟红点，通过 `AccountSessionStore` 共享账号展示资料；`TabNavigationStack` 统一提供根页面视口尺寸。
@@ -73,7 +74,7 @@
 
 ## 网络与鉴权
 
-- `Core/Network/PisaNetworkServices.swift` 集中组装系统 API、设备身份、账号 API 与音乐网关。`SystemAPIClient` 对自有业务实施 V2 全请求 HMAC-SHA256、AES-128-GCM AAD、时间戳和随机 Nonce 校验；`DeviceIdentityService` 使用 P-256 两阶段挑战签名及单飞续期，兼容现有设备上报字段。`MusicGatewayClient` 通过加密 `/api/config/v2/bootstrap` 获取启动配置，复用 `GatewaySigner` 对配置授权的音源路径签名。系统 JWT 仅传至自有服务，网关请求独立签名。协议见 [Server V2 文档](../server/apidoc/common/overview.md)。
+- `Core/Network/PisaNetworkServices.swift` 集中组装系统 API、设备身份、账号 API、音乐网关、启动配置仓库与官方直连客户端。`SystemAPIClient` 对自有业务实施 V2 全请求 HMAC-SHA256、AES-128-GCM AAD、时间戳和随机 Nonce 校验；`DeviceIdentityService` 使用 P-256 两阶段挑战签名及单飞续期，兼容现有设备上报字段。`MusicGatewayClient` 通过加密 `/api/config/v2/bootstrap` 获取完整启动配置并同步写入 `AppBootstrapStore`（应用启动时预拉取，首页下拉刷新支持强制更新）；`GatewayBootstrap` 映射 `musicSources`、`userPermissions`、`playbackQuality`、`playbackSourceFallback`、`loggingPolicy`、`clientRequestCache`、`batchDownload`、`updater` 等已知字段，并通过 `rawFields` 无损保留顶层全部原始键值对。`GatewaySigner` 负责对配置授权的网关路径签名；`NativeMusic/` 封装匿名 HTTPS 官方直连（酷狗 Android MD5 签名、网易 weapi/eapi），不携带账号凭据或系统 JWT。协议见 [Server V2 文档](../server/apidoc/common/overview.md)。
 - Debug 与 Release 使用独立派生密钥、Bundle ID 和凭据命名空间。Debug 默认使用 Mac 本地 `http://127.0.0.1:53380`，真机通过构建配置注入 Mac 局域网地址，Release 固定线上 `https://pm.hs.partialy.cn`。仅 Debug 允许局域网 HTTP。V2 需要服务端启用 `ios` 平台及对应密钥；缺少配置时禁止发送受保护业务请求。
 - 构建前在本地受管配置中提供 `ENC_V2_IOS_DEBUG_PEPPER`、`ENC_V2_IOS_PEPPER`（各自独立随机 32 字节 HEX），执行 `python3 ios/scripts/configure-signing.py <配置文件> --debug-url http://<Mac局域网IP>:53380`，生成 `ios/build/signing/` 下的忽略配置。应用仅内置掩码形式的派生主密钥，该材料可随 IPA 被提取；服务端 Pepper 与真实账号凭据不进入版本库或 IPA。线上仅部署 Release Pepper。本地 SQLite 联调和验证码测试数据隔离于线上数据库。
 

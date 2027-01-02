@@ -53,7 +53,7 @@ struct HomeRemoteCollectionView: View {
     static func supports(_ reference: MusicCollectionReference) -> Bool {
         switch reference {
         case .daily, .cloud: true
-        case .playlist(let id): id.hasPrefix("home-wy:")
+        case .playlist: HomePlaylistSource.parse(reference) != nil
         default: false
         }
     }
@@ -66,21 +66,24 @@ struct HomeRemoteCollectionView: View {
                 else { feedback(failed: home.songs.failed) { await home.loadSongs(force: true) } }
             case .cloud:
                 paginated(resource: home.cloud, load: { await home.loadCloud(force: true) }, more: home.loadMoreCloud)
-            case .playlist(let key):
-                let id = String(key.dropFirst("home-wy:".count))
-                paginated(
-                    resource: playlist,
-                    load: { await loadPlaylist(id: id, force: true) },
-                    more: { await loadPlaylistPage(id: id) })
-            default: EmptyView()
+            default:
+                if let target = HomePlaylistSource.parse(summary.reference) {
+                    paginated(
+                        resource: playlist,
+                        load: { await loadPlaylist(source: target.source, id: target.id, force: true) },
+                        more: { await loadPlaylistPage(source: target.source, id: target.id) }
+                    )
+                }
             }
         }
         .task(id: summary.reference) {
             switch summary.reference {
             case .daily: await home.loadSongs()
             case .cloud: await home.loadCloud()
-            case .playlist(let key): await loadPlaylist(id: String(key.dropFirst("home-wy:".count)))
-            default: break
+            default:
+                if let target = HomePlaylistSource.parse(summary.reference) {
+                    await loadPlaylist(source: target.source, id: target.id)
+                }
             }
         }
     }
@@ -110,14 +113,16 @@ struct HomeRemoteCollectionView: View {
             .pisaDetailNavigation(title: summary.title, onClose: onClose)
     }
 
-    private func loadPlaylist(id: String, force: Bool = false) async {
-        await playlist.load(force: force) { try await home.repository.playlistTracks(id: id, offset: 0) }
+    private func loadPlaylist(source: HomePlaylistSource, id: String, force: Bool = false) async {
+        await playlist.load(force: force) {
+            try await home.repository.playlistTracks(source: source, id: id, offset: 0)
+        }
     }
 
-    private func loadPlaylistPage(id: String) async {
+    private func loadPlaylistPage(source: HomePlaylistSource, id: String) async {
         guard let page = playlist.value, let offset = page.nextOffset else { return }
         await playlist.load(force: true) {
-            try await page.appending(home.repository.playlistTracks(id: id, offset: offset))
+            try await page.appending(home.repository.playlistTracks(source: source, id: id, offset: offset))
         }
     }
 }
