@@ -37,7 +37,7 @@ enum PlayerLyricAlignment: String, Codable, CaseIterable, Identifiable {
 }
 
 struct PlayerLyricPreferences: DynamicProperty {
-    static let fontSizeRange = 18.0...48.0
+    static let fontSizeRange = 18.0...64.0
 
     @AppStorage("pisa.player.lyrics.style") var style = PlayerLyricStyle.standard
     @AppStorage("pisa.player.lyrics.inactiveOpacity") var inactiveOpacity = 0.38

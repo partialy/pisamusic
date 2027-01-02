@@ -53,14 +53,15 @@ struct AppleTransportControlsView: View {
         return HStack(alignment: .center, spacing: 0) {
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                playback.togglePlayMode()
+                playback.toggleFavoriteCurrent()
             } label: {
-                PisaIcon(playback.playMode.symbol, size: 22, weight: .semibold)
-                    .foregroundStyle(playback.playMode == .order ? .white.opacity(0.76) : .white)
+                PisaIcon(isLiked ? "heart.fill" : "heart", size: 24, weight: .semibold)
+                    .foregroundStyle(isLiked ? Color(red: 1.0, green: 0.36, blue: 0.42) : .white.opacity(0.76))
+                    .contentTransition(.opacity)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(PressScaleButtonStyle(pressedScale: 0.86))
-            .accessibilityLabel("播放模式：\(playback.playMode.title)")
+            .accessibilityLabel(isLiked ? "取消收藏" : "收藏")
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -108,15 +109,14 @@ struct AppleTransportControlsView: View {
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                playback.toggleFavoriteCurrent()
+                playback.togglePlayMode()
             } label: {
-                PisaIcon(isLiked ? "heart.fill" : "heart", size: 24, weight: .semibold)
-                    .foregroundStyle(isLiked ? Color(red: 1.0, green: 0.36, blue: 0.42) : .white.opacity(0.76))
-                    .contentTransition(.opacity)
+                PisaIcon(playback.playMode.symbol, size: 22, weight: .semibold)
+                    .foregroundStyle(playback.playMode == .order ? .white.opacity(0.76) : .white)
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(PressScaleButtonStyle(pressedScale: 0.86))
-            .accessibilityLabel(isLiked ? "取消收藏" : "收藏")
+            .accessibilityLabel("播放模式：\(playback.playMode.title)")
         }
         .frame(height: roomyTransport ? 66 : 62)
     }

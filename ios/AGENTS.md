@@ -59,7 +59,7 @@
 - 横竖屏歌词由 `AppleLyricsListView` 托管原生歌词画布，独立处理纵向浏览和播放器下拉手势。右下角的音译／译文线框药丸按 Android 互斥切换，单副行使用圆形按钮。竖屏无操作五秒后播控滑出，点歌词恢复控件；横屏持续显示播控。
 - `PlayerLyricCanvasLayout` 对照 Android `KaraokeLyricLayoutEngine`，按高亮字号确定折行断点，普通行与当前行共享折行，逐字逻辑以字素分割对齐音源时间戳。默认歌词根据行级软边扫光时间表计算高亮，700ms 二次缓出上浮，1s 长字素放大，1.2s 起增加辉光。副歌词默认使用整行透明度，其他特效分别按主行加权进度绘制。超过五秒的间奏使用 Android 的渐入、渐出和呼吸曲线。满足片尾时间窗时，`PlayerLyricOutro` 用当前排版采样歌名粒子，随播放时间从左往右消散。
 - `PlayerLyricMotion` 移植 Android `LyricV2ScrollController` 的 700ms FastOutSlowIn 领跑曲线、连续切句速度继承、240Hz 耦合弹簧链及强调度弹簧。画布内手指跟随、惯性、边界回弹、三秒回跟和点按跳播按像素坐标计算。进度和音量条按下只做视觉反馈，水平拖动才调整数值。
-- `Features/Player/Components/PlayerTransportIcons.swift` 统一迷你播放器、全屏播控、横屏布局和果冻转场的播放暂停图标，按 PM 矢量顶点连续弹簧插值，跟随播放状态可反向接续；上一首 / 下一首使用 Android 播放主题专用 `ic_apple_prev_24` / `ic_apple_next_24` 实心双三角 SVG。复用原有按压缩放、禁用态及长按倍速入口。
+- `Features/Player/Components/PlayerTransportIcons.swift` 统一迷你播放器、全屏播控、横屏布局和果冻转场的播放暂停图标，按 PM 矢量顶点连续弹簧插值，跟随播放状态可反向接续；上一首 / 下一首使用 Android 播放主题专用 `ic_apple_prev_24` / `ic_apple_next_24` 实心双三角 SVG。五键播放行左侧为收藏，右侧为播放模式，共用于横竖屏。复用原有按压缩放、禁用态及长按倍速入口。
 - 正常启动使用原生播放引擎，账号收藏及自建歌单的真实曲目可取链播放；首页和搜索仍使用 `MockMusicCatalog` 模拟目录，预览使用共享队列状态机提供模拟播放。搜索页由 `SearchViewModel` 管理查询和分类，`SearchHistoryStore` 管理窗口级历史，支持热搜、联想、固定单行搜索头、单曲 / 歌单 / 歌手分类、模拟音源切换及结果歌曲收藏。`Core/Models/MusicSearchSource.swift` 定义音源与歌手分类能力，目录协议接收音源参数，当前所有选项共享本地模拟曲库，仅用于展示与交互。我的页面展示真实登录账号资料与模拟曲库快照。播放器由原生音频引擎发布实际状态及进度。
 - `Shared/TrackPlaybackArtwork.swift` 统一普通、紧凑歌曲行及播放队列的当前曲目封面蒙层、三线频谱和歌名／歌手高亮，播放时仅当前曲目驱动 700ms 错相动画，暂停或减少动态效果时静止。通过 `MusicCatalogRepository` 与 `PlaybackService` 约束数据读取和播放命令，业务组件不直接依赖模拟数据实现。后续按需替换成真实服务，将 URLSession 请求、DTO、鉴权、缓存和持久化归入 Core 或业务数据层。Server 接口以[接口文档](../server/apidoc/index.md)为准；账号、播放、下载等跨端业务阅读[跨模块契约](../agents/CROSS_MODULE.md)对应章节。
 - 用户 Token、设备凭证及 P-256 安装私钥使用 Keychain 管理，普通外观偏好使用 AppStorage。图片上传接入时按根规范实现统一压缩策略。
@@ -78,7 +78,7 @@
 - `Core/Lyrics/LyricRepository.swift` 复用加密启动配置及音乐网关签名，按音源能力获取 KG/KL 的 KRC/LRC、WY 的 YRC/LRC 及各自副歌词、QQ QRC/LRC 结构化响应、其他已启用微服务歌词、云盘受管歌词文本。解析在后台任务完成，`LyricParser` 统一秒级绝对时间、LRC 偏移/多时间戳、KRC 内嵌语言、QQ XML、50ms 精确及 800ms 近邻副行匹配；只缓存当前能力允许的公开歌词文档（16 条/30 分钟），云盘临时地址及歌词不写公共缓存、队列历史或账号数据。
 - 原生播放每次选择曲目或自然重复建立独立 UUID Session，暂停、跳播、倍速及音质重载保留 Session，账号切换立即取消旧取链及歌词任务。AVPlayer 每 200ms 校准实际播放位置，使用单调系统时钟限幅 320ms 外推，缓冲和暂停时停止外推。高频时钟样本独立于可观察 UI 快照，歌词视口仅在当前行或间奏变化时更新跟随，高帧率动画限于活跃行，副歌词和间奏独立限帧。锁屏、控制中心和后台通过原生 AVAudioSession / MPRemoteCommandCenter 共用播放状态；当前 Session UUID 可供后续听歌片段上报使用。
 - 八种歌词样式共用 `PlayerLyricCanvasViewport` 和 `PlayerLyricCanvasRenderer`。Android 色板、逐字开关、字号、透明度、对齐、模糊强度和帧率设置保存在 `PlayerLyricPreferences`，各样式特效参数由 `PlayerLyricStyleParameters` 管理。设置中心及播放器弹层与实际歌词共用渲染器。画布缓存折行、字素与模糊位图，仅绘制可见窗口，静态区间按下一时间边界唤醒，隐藏或后台时暂停渲染。无时间轴纯文本支持手动阅读，加载失败可重试。
-- 通用歌词字号可调 18–48 pt。设置滑块拖动时将调整保留在本地预览，模糊和动效暂时停用，松手提交偏好并恢复动画。预览离开滚动视口时暂停，颜色和透明度变化复用已缓存的歌词排版。
+- 通用歌词字号可调 18–64 pt。设置滑块拖动时将调整保留在本地预览，模糊和动效暂时停用，松手提交偏好并恢复动画。预览离开滚动视口时暂停，颜色和透明度变化复用已缓存的歌词排版。
 - 非当前行的遮罩和模糊由 `PlayerLyricBlurRenderer` 在后台串行生成并复用位图。长歌词开始浏览时先使用可视行和已有行高，`PlayerLyricTypography` 在后台补齐行高，并保留当前浏览锚点。播放面板覆盖或场景失活时暂停画布及流光动画。
 - 进度及音量控件各自更新。AVPlayer 的 200ms 时钟采样仅在连续播放时每两秒校准系统媒体信息，播停、切歌、跳播及倍速变更即时更新。
 - `Shared/TrackSourceBadge.swift` 与 `TrackSourcePalette.swift` 共用 Android `SongSourceTagBinder` 的 15 种音源浅色、深色列表及播放页三组边框、背景、文字色。真实曲目优先使用同步音源键，历史及模拟短标统一解析；列表、搜索音源按钮及横竖屏播放标题复用。
