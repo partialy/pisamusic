@@ -19,9 +19,9 @@ nonisolated struct CompressedUserImage: Sendable {
 /// - 验证真实图像格式，修正 EXIF 方向，等比缩小且不放大，去除附带元数据；
 /// - 歌单封面强制 JPEG（仅接受 JPG/PNG/WebP 输入），其余优先 WebP（无编码器自动回退 JPEG）。
 nonisolated enum UserImageCompression {
-    static let maxSourceBytes = 32 * 1024 * 1024
-    static let maxSourceEdge = 16_384
-    static let maxSourcePixels = 32_000_000
+    static let maxSourceBytes = ImageThumbnailDecoder.maxSourceBytes
+    static let maxSourceEdge = ImageThumbnailDecoder.maxSourceDimension
+    static let maxSourcePixels = ImageThumbnailDecoder.maxSourcePixels
 
     private static let readChunkBytes = 64 * 1024
     private static let qualityLadder: [Double] = [0.90, 0.82, 0.74, 0.65, 0.55, 0.44, 0.33]
@@ -84,17 +84,17 @@ nonisolated enum UserImageCompression {
 
     /// 校验源图尺寸是否在安全解码边界内。
     static func validateSourceDimensions(width: Int, height: Int) throws {
-        guard width > 0, height > 0,
-              width <= maxSourceEdge, height <= maxSourceEdge,
-              Int64(width) * Int64(height) <= Int64(maxSourcePixels) else {
-            throw APIError.imageInvalid
-        }
+        try ImageThumbnailDecoder.validateDimensions(width: width, height: height)
     }
 
     /// 有界分块读取本地文件（不信任外部报告的文件大小），支持取消检测。
     static func readBoundedData(from url: URL, maxBytes: Int = maxSourceBytes) throws -> Data {
-        guard url.isFileURL else { throw APIError.imageInvalid }
+        try Task.checkCancellation()
+        guard url.isFileURL, maxBytes > 0 else { throw APIError.imageInvalid }
         do {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                  let size = values.fileSize, (1...maxBytes).contains(size) else { throw APIError.imageInvalid }
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
             var result = Data()
@@ -107,6 +107,7 @@ nonisolated enum UserImageCompression {
                 }
                 result.append(chunk)
             }
+            try Task.checkCancellation()
             guard !result.isEmpty else { throw APIError.imageInvalid }
             return result
         } catch is CancellationError {
@@ -120,7 +121,7 @@ nonisolated enum UserImageCompression {
 
     /// 校验真实格式为 GIF 且帧数 > 1（供后续 IM 动图附件策略直接复用）。
     static func isAnimatedGIF(_ input: Data) -> Bool {
-        guard !input.isEmpty,
+        guard !input.isEmpty, input.count <= maxSourceBytes,
               let source = CGImageSourceCreateWithData(input as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let identifier = CGImageSourceGetType(source),
               UTType(identifier as String) == .gif else {
@@ -130,22 +131,8 @@ nonisolated enum UserImageCompression {
     }
 
     /// 读取并验证图像源元数据（真实格式 + 像素边界），返回 `CGImageSource` 与原始像素尺寸。
-    static func validatedImageSource(from input: Data, acceptedTypes: Set<UTType> = allAcceptedInputTypes) throws -> (source: CGImageSource, width: Int, height: Int) {
-        guard !input.isEmpty, input.count <= maxSourceBytes else {
-            throw APIError.imageInvalid
-        }
-        let sourceOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
-        guard let source = CGImageSourceCreateWithData(input as CFData, sourceOptions as CFDictionary),
-              let identifier = CGImageSourceGetType(source),
-              let type = UTType(identifier as String),
-              acceptedTypes.contains(type),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int else {
-            throw APIError.imageInvalid
-        }
-        try validateSourceDimensions(width: width, height: height)
-        return (source, width, height)
+    static func validatedImageSource(from input: Data, acceptedTypes: Set<UTType> = allAcceptedInputTypes) throws -> ImageThumbnailDecoder.Source {
+        try ImageThumbnailDecoder.validatedSource(input, acceptedTypes: acceptedTypes)
     }
 
     // MARK: - 同步压缩接口
@@ -159,25 +146,17 @@ nonisolated enum UserImageCompression {
         let budget = maxBytesOverride.map { min(policy.targetBytes, $0) } ?? policy.targetBytes
         guard budget > 0 else { throw APIError.imageInvalid }
 
-        let (source, width, height) = try validatedImageSource(from: input, acceptedTypes: policy.acceptedInputTypes)
+        let source = try validatedImageSource(from: input, acceptedTypes: policy.acceptedInputTypes)
         let supportsWebP = (CGImageDestinationCopyTypeIdentifiers() as? [String])?.contains(UTType.webP.identifier) == true
         let formats: [UTType] = policy.forcesJPEG ? [.jpeg] : (supportsWebP ? [.webP, .jpeg] : [.jpeg])
         let baseName = sanitizedBaseName(fileBaseName, defaultPrefix: policy.filePrefix)
 
         for format in formats {
-            var side = min(policy.maxSide, max(width, height))
+            var side = min(policy.maxSide, max(source.width, source.height))
             let minimum = min(side, 64)
             while side >= minimum {
                 try Task.checkCancellation()
-                let thumbOptions: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceThumbnailMaxPixelSize: side,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceShouldCacheImmediately: true
-                ]
-                guard let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary) else {
-                    throw APIError.imageInvalid
-                }
+                let thumbnail = try ImageThumbnailDecoder.thumbnail(source, size: side)
                 let preparedImage = try normalizeSRGB(thumbnail, flattenWhiteForJPEG: format == .jpeg)
                 for quality in qualityLadder {
                     try Task.checkCancellation()
@@ -191,6 +170,7 @@ nonisolated enum UserImageCompression {
                     }
                     CGImageDestinationAddImage(destination, preparedImage, destProps as CFDictionary)
                     if CGImageDestinationFinalize(destination), buffer.length > 0, buffer.length <= budget {
+                        try Task.checkCancellation()
                         let isWebP = format == .webP
                         return CompressedUserImage(
                             data: buffer as Data,
@@ -226,9 +206,9 @@ nonisolated enum UserImageCompression {
         maxBytesOverride: Int? = nil,
         fileBaseName: String? = nil
     ) async throws -> CompressedUserImage {
-        try await Task.detached(priority: .userInitiated) {
+        try await ImageProcessingTask.run {
             try compress(input, policy: policy, maxBytesOverride: maxBytesOverride, fileBaseName: fileBaseName)
-        }.value
+        }
     }
 
     static func compressAsync(
@@ -237,9 +217,9 @@ nonisolated enum UserImageCompression {
         maxBytesOverride: Int? = nil,
         fileBaseName: String? = nil
     ) async throws -> CompressedUserImage {
-        try await Task.detached(priority: .userInitiated) {
+        try await ImageProcessingTask.run {
             try compress(fileURL: fileURL, policy: policy, maxBytesOverride: maxBytesOverride, fileBaseName: fileBaseName)
-        }.value
+        }
     }
 
     /// 完整处理整批 URL；任一项失败或取消即整体抛错，绝不使用原图兜底或静默跳过。
@@ -255,6 +235,7 @@ nonisolated enum UserImageCompression {
             let item = try await compressAsync(fileURL: url, policy: policy, maxBytesOverride: maxBytesOverride)
             outputs.append(item)
         }
+        try Task.checkCancellation()
         return outputs
     }
 
@@ -271,6 +252,7 @@ nonisolated enum UserImageCompression {
             let item = try await compressAsync(data, policy: policy, maxBytesOverride: maxBytesOverride)
             outputs.append(item)
         }
+        try Task.checkCancellation()
         return outputs
     }
 
@@ -302,7 +284,7 @@ nonisolated enum UserImageCompression {
             space: colorSpace,
             bitmapInfo: alphaInfo.rawValue
         ) else {
-            return image
+            throw APIError.imageCompression
         }
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         if needsFlatten {
@@ -310,7 +292,8 @@ nonisolated enum UserImageCompression {
             context.fill(rect)
         }
         context.draw(image, in: rect)
-        return context.makeImage() ?? image
+        guard let normalized = context.makeImage() else { throw APIError.imageCompression }
+        return normalized
     }
 
     private static func sanitizedBaseName(_ custom: String?, defaultPrefix: String) -> String {

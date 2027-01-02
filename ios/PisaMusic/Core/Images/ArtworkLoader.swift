@@ -12,21 +12,18 @@ final class ArtworkLoader {
     }
 
     private let cache = NSCache<NSString, DecodedArtwork>()
-    private let session: URLSession
-    private var rawInFlight: [String: Task<(Data, Date?)?, Never>] = [:]
+    private struct RawRequest {
+        let id = UUID()
+        let task: Task<(Data, Date?)?, Never>
+        var consumers: Set<UUID>
+    }
+
+    private var rawInFlight: [String: RawRequest] = [:]
     private var memoryGeneration = 0
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
 
     private init() {
         cache.totalCostLimit = 64 * 1024 * 1024
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieStorage = nil
-        configuration.urlCredentialStorage = nil
-        configuration.urlCache = nil
-        configuration.timeoutIntervalForRequest = 12
-        configuration.timeoutIntervalForResource = 20
-        session = URLSession(configuration: configuration)
     }
 
     func image(candidates: [URL], size: Int, publicArtwork: Bool = false) async -> UIImage? {
@@ -46,15 +43,14 @@ final class ArtworkLoader {
         if let task = inFlight[key] { return await task.value }
         let task = Task<UIImage?, Never> {
             if url.isFileURL {
-                guard LocalMediaPaths.permitsArtwork(url), let data = try? await Task.detached(priority: .utility, operation: { try Data(contentsOf: url) }).value,
-                      data.count <= 16 * 1024 * 1024,
-                      let image = await Task.detached(priority: .utility, operation: { ImageThumbnailDecoder.decode(data, size: size) }).value else { return nil }
+                guard LocalMediaPaths.permitsArtwork(url), let data = try? await ImageProcessingTask.run({ try UserImageCompression.readBoundedData(from: url, maxBytes: 16 * 1024 * 1024) }),
+                      let image = try? await ImageProcessingTask.run({ ImageThumbnailDecoder.decode(data, size: size) }) else { return nil }
                 let result = UIImage(cgImage: image)
                 if generation == memoryGeneration { cache.setObject(DecodedArtwork(result, expires: .now.addingTimeInterval(600)), forKey: key as NSString, cost: image.width * image.height * 4) }
                 return result
             }
             guard let (data, expires) = await encodedImage(url, eligible: eligible) else { return nil }
-            guard let image = await Task.detached(priority: .utility, operation: { ImageThumbnailDecoder.decode(data, size: size) }).value else {
+            guard let image = try? await ImageProcessingTask.run({ ImageThumbnailDecoder.decode(data, size: size) }) else {
                 if eligible { await MediaCacheStore.shared.remove(MediaCacheKey(.images, url.absoluteString)) }
                 return nil
             }
@@ -90,34 +86,60 @@ final class ArtworkLoader {
         }
     }
 
-    private func encodedImage(_ url: URL, eligible: Bool) async -> (Data, Date?)? {
-        let identity = url.absoluteString
-        let requestKey = "\(eligible)|\(identity)"
-        if let task = rawInFlight[requestKey] { return await task.value }
-        let task = Task<(Data, Date?)?, Never> {
-            let store = MediaCacheStore.shared
-            let key = MediaCacheKey(.images, identity)
-            let generation = await store.generation(.images)
-            if eligible, let saved = await store.entry(for: key) { return (saved.data, saved.expires) }
-            var request = URLRequest(url: url)
-            request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148", forHTTPHeaderField: "User-Agent")
-            request.setValue("image/avif,image/webp,image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
-            if let referer = ArtworkReference.referer(for: url) { request.setValue(referer, forHTTPHeaderField: "Referer") }
-            guard let (data, response) = try? await session.data(for: request),
-                  let response = response as? HTTPURLResponse, (200...299).contains(response.statusCode),
-                  data.count <= 16 * 1024 * 1024 else { return nil }
-            let lifetime = MediaCacheHTTPPolicy.lifetime(response, maximum: MediaCacheKind.images.lifetime)
-            let safe = !Self.hasSensitiveQuery(url) && response.url.map { !Self.hasSensitiveQuery($0) } == true
-            if eligible, safe, response.url.map(Self.isPublicArtwork) == true, let lifetime,
-               await Task.detached(priority: .utility, operation: { ImageThumbnailDecoder.decode(data, size: 32) != nil }).value {
-                await store.put(data, for: key, generation: generation, lifetime: lifetime)
-            }
-            return (data, safe ? lifetime.map { Date.now.addingTimeInterval(min($0, 600)) } : nil)
-        }
-        rawInFlight[requestKey] = task
-        let result = await task.value
-        rawInFlight[requestKey] = nil
-        return result
+    /// 查看器可复用公开封面的原始有界数据，显示尺寸与缓存策略由各自场景决定。
+    func encodedArtwork(_ url: URL) async -> Data? {
+        await encodedImage(url, eligible: Self.isPublicArtwork(url))?.0
     }
 
+    private func encodedImage(_ url: URL, eligible: Bool) async -> (Data, Date?)? {
+        guard !Task.isCancelled else { return nil }
+        let requestKey = "\(eligible)|\(url.absoluteString)"
+        let consumer = UUID()
+        let request: RawRequest
+        if var existing = rawInFlight[requestKey] {
+            existing.consumers.insert(consumer)
+            rawInFlight[requestKey] = existing
+            request = existing
+        } else {
+            let task = Task { await fetchEncodedImage(url, eligible: eligible) }
+            request = RawRequest(task: task, consumers: [consumer])
+            rawInFlight[requestKey] = request
+        }
+        let result = await withTaskCancellationHandler {
+            await request.task.value
+        } onCancel: {
+            Task { @MainActor in releaseRawRequest(requestKey, id: request.id, consumer: consumer) }
+        }
+        releaseRawRequest(requestKey, id: request.id, consumer: consumer)
+        return Task.isCancelled ? nil : result
+    }
+
+    private func releaseRawRequest(_ key: String, id: UUID, consumer: UUID) {
+        guard var request = rawInFlight[key], request.id == id else { return }
+        request.consumers.remove(consumer)
+        if request.consumers.isEmpty {
+            rawInFlight.removeValue(forKey: key)
+            request.task.cancel()
+        } else {
+            rawInFlight[key] = request
+        }
+    }
+
+    private func fetchEncodedImage(_ url: URL, eligible: Bool) async -> (Data, Date?)? {
+        let store = MediaCacheStore.shared
+        let key = MediaCacheKey(.images, url.absoluteString)
+        let generation = await store.generation(.images)
+        if eligible, let saved = await store.entry(for: key) { return (saved.data, saved.expires) }
+        guard !Task.isCancelled,
+              let (data, response) = try? await ImageDataLoader.shared.load(url, maxBytes: 16 * 1024 * 1024) else { return nil }
+        let lifetime = MediaCacheHTTPPolicy.lifetime(response, maximum: MediaCacheKind.images.lifetime)
+        let safe = !Self.hasSensitiveQuery(url) && response.url.map { !Self.hasSensitiveQuery($0) } == true
+        if eligible, safe, response.url.map(Self.isPublicArtwork) == true, let lifetime,
+           (try? await ImageProcessingTask.run({ ImageThumbnailDecoder.decode(data, size: 32) != nil })) == true,
+           !Task.isCancelled {
+            await store.put(data, for: key, generation: generation, lifetime: lifetime)
+        }
+        guard !Task.isCancelled else { return nil }
+        return (data, safe ? lifetime.map { Date.now.addingTimeInterval(min($0, 600)) } : nil)
+    }
 }

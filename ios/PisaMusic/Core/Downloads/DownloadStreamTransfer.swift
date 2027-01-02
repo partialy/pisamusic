@@ -90,7 +90,7 @@ nonisolated enum DownloadStreamTransfer {
             request.setValue(validator, forHTTPHeaderField: "If-Range")
         }
 
-        let box = SessionBox()
+        let box = URLSessionTaskHandle()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 let delegate = Delegate(
@@ -143,28 +143,6 @@ nonisolated enum DownloadStreamTransfer {
         let data = Data(header.utf8)
         guard data.count <= 4096 else { return }
         data.withUnsafeBytes { _ = fsetxattr(handle.fileDescriptor, checkpoint, $0.baseAddress, $0.count, 0, 0) }
-    }
-
-    private nonisolated final class SessionBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var task: URLSessionDataTask?
-        private var cancelled = false
-
-        func start(_ task: URLSessionDataTask) {
-            lock.lock()
-            self.task = task
-            if cancelled { task.cancel() }
-            else { task.resume() }
-            lock.unlock()
-        }
-
-        func cancel() {
-            lock.lock()
-            cancelled = true
-            let current = task
-            lock.unlock()
-            current?.cancel()
-        }
     }
 
     private nonisolated final class Delegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {

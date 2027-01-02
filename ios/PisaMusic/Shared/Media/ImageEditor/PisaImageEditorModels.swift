@@ -17,10 +17,14 @@ nonisolated enum PisaCropAspectRatio: Hashable, Sendable {
 
     var ratio: CGFloat? {
         switch self {
-        case .free: nil
-        case .square: 1.0
+        case .free: return nil
+        case .square: return 1.0
         case .fixed(let width, let height):
-            (width > 0 && height > 0) ? (width / height) : nil
+            if width.isFinite, height.isFinite, width > 0, height > 0 {
+                let value = width / height
+                return value.isFinite && value > 0 ? value : nil
+            }
+            return nil
         }
     }
 }
@@ -81,26 +85,27 @@ nonisolated enum PisaImageEditorPalette {
 /// 纯几何裁剪约束与像素映射计算（对齐 Android `PmImageEditorMath` 并支持固定比例锁定）。
 nonisolated enum PisaImageEditorMath {
     static let minCropFraction: CGFloat = 0.12
-    static let minLockedEdgeFraction: CGFloat = 0.02
 
     static func clamp(_ value: CGFloat, min minValue: CGFloat, max maxValue: CGFloat) -> CGFloat {
         Swift.min(Swift.max(value, minValue), maxValue)
     }
 
     static func initialCropRect(imageAspect: CGFloat, targetAspect: CGFloat?) -> PisaNormalizedCropRect {
-        guard let targetAspect, targetAspect > 0, imageAspect > 0 else {
+        guard let targetAspect, targetAspect.isFinite, targetAspect > 0,
+              imageAspect.isFinite, imageAspect > 0 else {
             return PisaNormalizedCropRect()
         }
         // normRatio = (cropW / cropH) = targetAspect / imageAspect
         let normRatio = targetAspect / imageAspect
+        guard normRatio.isFinite, normRatio > 0 else { return PisaNormalizedCropRect() }
         let w: CGFloat
         let h: CGFloat
         if normRatio >= 1 {
             w = 1
-            h = clamp(1 / normRatio, min: minLockedEdgeFraction, max: 1)
+            h = 1 / normRatio
         } else {
             h = 1
-            w = clamp(normRatio, min: minLockedEdgeFraction, max: 1)
+            w = normRatio
         }
         let left = (1 - w) * 0.5
         let top = (1 - h) * 0.5
@@ -126,14 +131,15 @@ nonisolated enum PisaImageEditorMath {
         if handle == .none { return start }
 
         if handle == .move {
-            let w = min(1, max(start.width, minLockedEdgeFraction))
-            let h = min(1, max(start.height, minLockedEdgeFraction))
+            let w = min(1, start.width)
+            let h = min(1, start.height)
             let newLeft = clamp(start.left + dxNorm, min: 0, max: 1 - w)
             let newTop = clamp(start.top + dyNorm, min: 0, max: 1 - h)
             return PisaNormalizedCropRect(left: newLeft, top: newTop, right: newLeft + w, bottom: newTop + h)
         }
 
-        if let lockedAspect, lockedAspect > 0, imageAspect > 0 {
+        if let lockedAspect, lockedAspect.isFinite, lockedAspect > 0, imageAspect.isFinite, imageAspect > 0,
+           (lockedAspect / imageAspect).isFinite, lockedAspect / imageAspect > 0 {
             return adjustLockedCropRect(
                 start: start,
                 handle: handle,
@@ -178,8 +184,8 @@ nonisolated enum PisaImageEditorMath {
         dyNorm: CGFloat,
         normRatio: CGFloat
     ) -> PisaNormalizedCropRect {
-        let minW = max(minCropFraction, minCropFraction * normRatio)
-        let minH = minW / normRatio
+        let minW = minCropFraction * min(1, normRatio)
+        let minH = minCropFraction * min(1, 1 / normRatio)
 
         switch handle {
         case .topLeft, .topRight, .bottomLeft, .bottomRight:
@@ -244,7 +250,8 @@ nonisolated enum PisaImageEditorMath {
         }
     }
 
-    static func toPixelCropBounds(rect: PisaNormalizedCropRect, pixelWidth: Int, pixelHeight: Int) -> CGRect {
+    static func toPixelCropBounds(rect: PisaNormalizedCropRect, pixelWidth: Int, pixelHeight: Int,
+                                  lockedAspect: CGFloat? = nil) -> CGRect {
         let w = max(1, pixelWidth)
         let h = max(1, pixelHeight)
         let l = clamp(rect.left, min: 0, max: 1)
@@ -255,8 +262,79 @@ nonisolated enum PisaImageEditorMath {
         let top = min(max(0, Int(t * CGFloat(h))), h - 1)
         let right = min(max(left + 1, Int(r * CGFloat(w))), w)
         let bottom = min(max(top + 1, Int(b * CGFloat(h))), h)
-        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+        let cropWidth = right - left
+        let cropHeight = bottom - top
+        guard let lockedAspect, lockedAspect.isFinite, lockedAspect > 0 else {
+            return CGRect(x: left, y: top, width: cropWidth, height: cropHeight)
+        }
+        var finalWidth = cropWidth
+        var finalHeight = cropHeight
+        if CGFloat(cropWidth) / CGFloat(cropHeight) > lockedAspect {
+            finalWidth = max(1, min(cropWidth, Int((CGFloat(cropHeight) * lockedAspect).rounded())))
+        } else {
+            finalHeight = max(1, min(cropHeight, Int((CGFloat(cropWidth) / lockedAspect).rounded())))
+        }
+        return CGRect(x: left + (cropWidth - finalWidth) / 2, y: top + (cropHeight - finalHeight) / 2,
+                      width: finalWidth, height: finalHeight)
     }
+}
+
+/// 编辑历史仅保存矢量笔画与几何操作，换图与撤销不保留每一步的大位图。
+nonisolated enum PisaImageEditOperation: Hashable, Sendable {
+    case stroke(PisaNormalizedStroke)
+    case rotateClockwise90
+    case crop(PisaNormalizedCropRect, aspect: CGFloat?)
+}
+
+nonisolated struct PisaImageEditHistory: Sendable {
+    private(set) var operations: [PisaImageEditOperation] = []
+    private(set) var revision = UUID()
+    private(set) var sourceFingerprint: Data?
+    private var undoFloor = 0
+    private static let maxUndoSteps = 20
+
+    var canUndo: Bool { operations.count > undoFloor }
+    var isEdited: Bool { !operations.isEmpty }
+
+    mutating func bindSource(_ fingerprint: Data) throws {
+        if let sourceFingerprint, sourceFingerprint != fingerprint { throw APIError.imageInvalid }
+        sourceFingerprint = fingerprint
+    }
+
+    mutating func resetEdits() {
+        operations.removeAll()
+        undoFloor = 0
+        revision = UUID()
+    }
+
+    mutating func append(_ operation: PisaImageEditOperation) {
+        operations.append(operation)
+        undoFloor = max(undoFloor, operations.count - Self.maxUndoSteps)
+        revision = UUID()
+    }
+
+    @discardableResult
+    mutating func undo() -> PisaImageEditOperation? {
+        guard canUndo else { return nil }
+        revision = UUID()
+        return operations.removeLast()
+    }
+}
+
+/// 当前画布仅保留原工作图及正在编辑的图像。
+nonisolated struct PisaImageEditSnapshot: Sendable {
+    let initialImage: CGImage
+    var workingImage: CGImage
+    var mosaicImage: CGImage
+    var strokes: [PisaNormalizedStroke]
+    var history: PisaImageEditHistory
+
+    var isEdited: Bool { history.isEdited }
+}
+
+nonisolated struct PisaImageStrokeLayers: Sendable {
+    let mosaic: CGImage?
+    let doodle: CGImage?
 }
 
 /// 编辑器启动请求（支持单图/多图、自由或固定裁剪比例、工具开关与可选原图开关）。

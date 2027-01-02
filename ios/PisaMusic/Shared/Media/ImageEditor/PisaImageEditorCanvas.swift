@@ -2,26 +2,11 @@ import SwiftUI
 import UIKit
 import CoreGraphics
 
-/// 单张图片的编辑快照（便于多图切换时保存/恢复每张图的独立编辑态）。
-nonisolated struct PisaImageEditSnapshot: Sendable {
-    let initialImage: CGImage
-    var workingImage: CGImage
-    var strokes: [PisaNormalizedStroke]
-    var hasBaseChanges: Bool
-
-    var isEdited: Bool {
-        hasBaseChanges || !strokes.isEmpty
-    }
-}
-
-/// 编辑器画布状态控制器，供 SwiftUI 工具栏驱动 UIKit 画布。
+/// 编辑器画布状态控制器，窗口销毁时可明确释放当前工作图。
 @Observable
 final class PisaImageEditorCanvasController {
     var toolMode: PisaImageEditorTool = .none {
-        didSet {
-            guard oldValue != toolMode else { return }
-            canvasView?.setToolMode(toolMode)
-        }
+        didSet { if oldValue != toolMode { canvasView?.setToolMode(toolMode) } }
     }
     var doodleColorHex: UInt32 = PisaImageEditorPalette.doodleColors[PisaImageEditorPalette.defaultDoodleColorIndex] {
         didSet { canvasView?.doodleColorHex = doodleColorHex }
@@ -38,8 +23,8 @@ final class PisaImageEditorCanvasController {
 
     private(set) var canUndo = false
     private(set) var isEdited = false
-    @ObservationIgnored private var pendingSnapshot: PisaImageEditSnapshot?
-    @ObservationIgnored var onStateChanged: (() -> Void)?
+    private(set) var historyRevision: UUID?
+    @ObservationIgnored private var snapshot: PisaImageEditSnapshot?
     @ObservationIgnored weak var canvasView: PisaImageEditorCanvasUIView? {
         didSet {
             guard let canvasView else { return }
@@ -48,65 +33,53 @@ final class PisaImageEditorCanvasController {
             canvasView.mosaicWidthFraction = mosaicWidthFraction
             canvasView.cropAspectRatio = cropAspectRatio
             canvasView.setToolMode(toolMode)
-            canvasView.onStateChanged = { [weak self] canUndo, isEdited in
-                guard let self else { return }
-                self.canUndo = canUndo
-                self.isEdited = isEdited
-                self.onStateChanged?()
+            canvasView.onStateChanged = { [weak self, weak canvasView] in
+                guard let self, self.canvasView === canvasView else { return }
+                self.accept(canvasView?.exportSnapshot())
             }
-            if let pendingSnapshot {
-                self.pendingSnapshot = nil
-                canvasView.bindSnapshot(pendingSnapshot)
-            }
+            if let snapshot { canvasView.bindSnapshot(snapshot) }
         }
+    }
+
+    private func accept(_ next: PisaImageEditSnapshot?) {
+        snapshot = next
+        let nextCanUndo = next?.history.canUndo == true
+        let nextIsEdited = next?.isEdited == true
+        if canUndo != nextCanUndo { canUndo = nextCanUndo }
+        if isEdited != nextIsEdited { isEdited = nextIsEdited }
+        if historyRevision != next?.history.revision { historyRevision = next?.history.revision }
     }
 
     func bindSnapshot(_ snapshot: PisaImageEditSnapshot) {
-        if let canvasView {
-            pendingSnapshot = nil
-            canvasView.bindSnapshot(snapshot)
-        } else {
-            pendingSnapshot = snapshot
-        }
+        accept(snapshot)
+        canvasView?.bindSnapshot(snapshot)
     }
 
-    func exportSnapshot() -> PisaImageEditSnapshot? {
-        canvasView?.exportSnapshot()
-    }
+    func exportHistory() -> PisaImageEditHistory? { snapshot?.history }
 
-    @discardableResult
-    func undo() -> Bool {
-        canvasView?.undo() ?? false
+    func clear() {
+        canvasView?.clear()
+        accept(nil)
     }
 
     @discardableResult
-    func resetToOriginal() -> Bool {
-        canvasView?.resetToOriginal() ?? false
-    }
-
-    func resetCropBox() {
-        canvasView?.resetCropBox()
-    }
+    func undo() async throws -> Bool { try await canvasView?.undo() ?? false }
 
     @discardableResult
-    func rotateClockwise90() -> Bool {
-        canvasView?.rotateClockwise90() ?? false
-    }
+    func resetToOriginal() async throws -> Bool { try await canvasView?.resetToOriginal() ?? false }
+
+    func resetCropBox() { canvasView?.resetCropBox() }
 
     @discardableResult
-    func applyCurrentCrop() -> Bool {
-        canvasView?.applyCurrentCrop() ?? false
-    }
+    func rotateClockwise90() async throws -> Bool { try await canvasView?.rotateClockwise90() ?? false }
+
+    @discardableResult
+    func applyCurrentCrop() async throws -> Bool { try await canvasView?.applyCurrentCrop() ?? false }
 }
 
 /// 通用图片编辑 UIKit 画布：涂鸦、马赛克透明遮罩、自由/固定比例裁剪九宫格与 90° 旋转。
 final class PisaImageEditorCanvasUIView: UIView {
-    private enum UndoStep {
-        case strokeAdded
-        case baseReplaced(previousImage: CGImage, previousStrokes: [PisaNormalizedStroke], previousHasBaseChanges: Bool)
-    }
-
-    var onStateChanged: ((Bool, Bool) -> Void)?
+    var onStateChanged: (() -> Void)?
     var doodleColorHex: UInt32 = PisaImageEditorPalette.doodleColors[PisaImageEditorPalette.defaultDoodleColorIndex]
     var doodleWidthFraction: CGFloat = PisaImageEditorPalette.defaultDoodleWidthFraction
     var mosaicWidthFraction: CGFloat = PisaImageEditorPalette.mosaicWidthFractions[PisaImageEditorPalette.defaultMosaicLevel]
@@ -119,13 +92,14 @@ final class PisaImageEditorCanvasUIView: UIView {
     }
 
     private var toolMode: PisaImageEditorTool = .none
-    private var initialImage: CGImage?
-    private var workingImage: CGImage?
-    private var mosaicImage: CGImage?
-    private var hasBaseChanges = false
+    private var snapshot: PisaImageEditSnapshot?
+    private var workingImage: CGImage? { snapshot?.workingImage }
+    private var mosaicImage: CGImage? { snapshot?.mosaicImage }
+    private var strokes: [PisaNormalizedStroke] { snapshot?.strokes ?? [] }
 
-    private var strokes: [PisaNormalizedStroke] = []
-    private var undoStack: [UndoStep] = []
+    private var previewTask: Task<Void, Never>?
+    private var cachedLayers: PisaImageStrokeLayers?
+    private var cachedStrokeCount = 0
 
     private var cropRect = PisaNormalizedCropRect()
     private var activeCropHandle: PisaCropDragHandle = .none
@@ -147,8 +121,7 @@ final class PisaImageEditorCanvasUIView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    var canUndo: Bool { !undoStack.isEmpty }
-    var isEdited: Bool { hasBaseChanges || !strokes.isEmpty }
+    deinit { previewTask?.cancel() }
 
     private var currentImageAspect: CGFloat {
         guard let img = workingImage, img.height > 0 else { return 1 }
@@ -165,60 +138,61 @@ final class PisaImageEditorCanvasUIView: UIView {
         setNeedsDisplay()
     }
 
-    func bindSnapshot(_ snapshot: PisaImageEditSnapshot) {
-        initialImage = snapshot.initialImage
-        workingImage = snapshot.workingImage
-        hasBaseChanges = snapshot.hasBaseChanges
-        strokes = snapshot.strokes
-        undoStack.removeAll()
+    func bindSnapshot(_ next: PisaImageEditSnapshot) {
+        invalidatePreview()
+        snapshot = next
         cropRect = PisaImageEditorMath.initialCropRect(imageAspect: currentImageAspect, targetAspect: cropAspectRatio.ratio)
         activePoints.removeAll()
         activeCropHandle = .none
-        mosaicImage = PisaImageEditorRenderer.makePixelatedImage(from: snapshot.workingImage)
         computeImageRect()
+        schedulePreview()
         setNeedsDisplay()
-        notifyStateChanged()
+        onStateChanged?()
     }
 
-    func exportSnapshot() -> PisaImageEditSnapshot? {
-        guard let initImg = initialImage, let workImg = workingImage else { return nil }
-        return PisaImageEditSnapshot(
-            initialImage: initImg,
-            workingImage: workImg,
-            strokes: strokes,
-            hasBaseChanges: hasBaseChanges
-        )
+    func clear() {
+        invalidatePreview()
+        snapshot = nil
+        activePoints.removeAll()
+        activeCropHandle = .none
+        imageRect = .zero
+        setNeedsDisplay()
+        onStateChanged?()
     }
 
-    func undo() -> Bool {
-        guard let step = undoStack.popLast() else { return false }
-        switch step {
-        case .strokeAdded:
-            if !strokes.isEmpty { strokes.removeLast() }
-        case .baseReplaced(let prevImg, let prevStrokes, let prevChanged):
-            workingImage = prevImg
-            strokes = prevStrokes
-            hasBaseChanges = prevChanged
-            mosaicImage = PisaImageEditorRenderer.makePixelatedImage(from: prevImg)
-            computeImageRect()
+    func exportSnapshot() -> PisaImageEditSnapshot? { snapshot }
+
+    func undo() async throws -> Bool {
+        guard var current = snapshot else { return false }
+        let revision = current.history.revision
+        guard let operation = current.history.undo() else { return false }
+        switch operation {
+        case .stroke:
+            if !current.strokes.isEmpty { current.strokes.removeLast() }
+            bindSnapshot(current)
+        case .rotateClockwise90, .crop:
+            let history = current.history
+            let initial = current.initialImage
+            let replayed = try await ImageProcessingTask.run {
+                try PisaImageEditorRenderer.replay(initial: initial, history: history)
+            }
+            try requireCurrent(revision)
+            bindSnapshot(replayed)
         }
-        cropRect = PisaImageEditorMath.initialCropRect(imageAspect: currentImageAspect, targetAspect: cropAspectRatio.ratio)
-        setNeedsDisplay()
-        notifyStateChanged()
         return true
     }
 
-    func resetToOriginal() -> Bool {
-        guard let initImg = initialImage, isEdited || !undoStack.isEmpty else { return false }
-        workingImage = initImg
-        hasBaseChanges = false
-        strokes.removeAll()
-        undoStack.removeAll()
-        cropRect = PisaImageEditorMath.initialCropRect(imageAspect: currentImageAspect, targetAspect: cropAspectRatio.ratio)
-        mosaicImage = PisaImageEditorRenderer.makePixelatedImage(from: initImg)
-        computeImageRect()
-        setNeedsDisplay()
-        notifyStateChanged()
+    func resetToOriginal() async throws -> Bool {
+        guard let current = snapshot, current.isEdited else { return false }
+        let initial = current.initialImage
+        var resetHistory = current.history
+        resetHistory.resetEdits()
+        let history = resetHistory
+        let replayed = try await ImageProcessingTask.run {
+            try PisaImageEditorRenderer.replay(initial: initial, history: history)
+        }
+        try requireCurrent(current.history.revision)
+        bindSnapshot(replayed)
         return true
     }
 
@@ -227,50 +201,71 @@ final class PisaImageEditorCanvasUIView: UIView {
         setNeedsDisplay()
     }
 
-    func rotateClockwise90() -> Bool {
-        guard let base = workingImage,
-              let baked = PisaImageEditorRenderer.renderComposite(base: base, strokes: strokes),
-              let rotated = PisaImageEditorRenderer.rotateClockwise90(baked) else {
-            return false
+    func rotateClockwise90() async throws -> Bool {
+        try await applyGeometry(.rotateClockwise90)
+    }
+
+    func applyCurrentCrop() async throws -> Bool {
+        guard let base = workingImage else { return false }
+        let aspect = cropAspectRatio.ratio
+        let bounds = PisaImageEditorMath.toPixelCropBounds(rect: cropRect, pixelWidth: base.width, pixelHeight: base.height,
+                                                           lockedAspect: aspect)
+        if bounds.width == CGFloat(base.width), bounds.height == CGFloat(base.height) { return false }
+        return try await applyGeometry(.crop(cropRect, aspect: aspect))
+    }
+
+    private func applyGeometry(_ operation: PisaImageEditOperation) async throws -> Bool {
+        guard var current = snapshot else { return false }
+        let revision = current.history.revision
+        let base = current.workingImage
+        let strokes = current.strokes
+        let (changed, mosaic) = try await ImageProcessingTask.run {
+            let changed = try PisaImageEditorRenderer.applyGeometry(operation, base: base, strokes: strokes)
+            guard let mosaic = PisaImageEditorRenderer.makePixelatedImage(from: changed) else { throw APIError.imageCompression }
+            return (changed, mosaic)
         }
-        pushBaseReplacement(rotated)
+        try requireCurrent(revision)
+        current.workingImage = changed
+        current.mosaicImage = mosaic
+        current.strokes.removeAll()
+        current.history.append(operation)
+        bindSnapshot(current)
         return true
     }
 
-    func applyCurrentCrop() -> Bool {
-        guard let base = workingImage, !cropRect.isFull,
-              let baked = PisaImageEditorRenderer.renderComposite(base: base, strokes: strokes),
-              let cropped = PisaImageEditorRenderer.crop(baked, rect: cropRect) else {
-            return false
+    private func requireCurrent(_ revision: UUID) throws {
+        try Task.checkCancellation()
+        guard snapshot?.history.revision == revision else { throw CancellationError() }
+    }
+
+    private func invalidatePreview() {
+        previewTask?.cancel()
+        previewTask = nil
+        cachedLayers = nil
+        cachedStrokeCount = 0
+    }
+
+    private func schedulePreview() {
+        previewTask?.cancel()
+        guard let current = snapshot, !current.strokes.isEmpty else { return }
+        let revision = current.history.revision
+        let width = current.workingImage.width
+        let height = current.workingImage.height
+        let mosaic = current.mosaicImage
+        let strokes = current.strokes
+        previewTask = Task { [weak self] in
+            do {
+                let layers = try await ImageProcessingTask.run {
+                    try PisaImageEditorRenderer.previewLayers(width: width, height: height, strokes: strokes, mosaic: mosaic)
+                }
+                guard let self, !Task.isCancelled, self.snapshot?.history.revision == revision else { return }
+                self.cachedLayers = layers
+                self.cachedStrokeCount = strokes.count
+                self.setNeedsDisplay()
+            } catch {
+                // 未缓存的笔画仍由画布绘制。
+            }
         }
-        pushBaseReplacement(cropped)
-        return true
-    }
-
-    private static let maxUndoSteps = 20
-
-    private func pushUndoStep(_ step: UndoStep) {
-        undoStack.append(step)
-        if undoStack.count > Self.maxUndoSteps {
-            undoStack.removeFirst()
-        }
-    }
-
-    private func pushBaseReplacement(_ newBase: CGImage) {
-        guard let prevBase = workingImage else { return }
-        pushUndoStep(.baseReplaced(previousImage: prevBase, previousStrokes: strokes, previousHasBaseChanges: hasBaseChanges))
-        workingImage = newBase
-        strokes.removeAll()
-        hasBaseChanges = true
-        cropRect = PisaImageEditorMath.initialCropRect(imageAspect: currentImageAspect, targetAspect: cropAspectRatio.ratio)
-        mosaicImage = PisaImageEditorRenderer.makePixelatedImage(from: newBase)
-        computeImageRect()
-        setNeedsDisplay()
-        notifyStateChanged()
-    }
-
-    private func notifyStateChanged() {
-        onStateChanged?(canUndo, isEdited)
     }
 
     override func layoutSubviews() {
@@ -308,10 +303,14 @@ final class PisaImageEditorCanvasUIView: UIView {
         drawCGImage(base, in: imageRect, context: ctx, interpolation: .high)
 
         let shortSide = min(imageRect.width, imageRect.height)
+        let pending = strokes.dropFirst(cachedStrokeCount)
 
         // 2. 马赛克透明层
+        if let cached = cachedLayers?.mosaic {
+            drawCGImage(cached, in: imageRect, context: ctx, interpolation: .none)
+        }
         let activeMosaic = toolMode == .mosaic && !activePoints.isEmpty
-        let mosaicStrokes = strokes.filter(\.isMosaic)
+        let mosaicStrokes = pending.filter(\.isMosaic)
         if (activeMosaic || !mosaicStrokes.isEmpty), let mosaic = mosaicImage {
             ctx.saveGState()
             ctx.beginTransparencyLayer(in: imageRect, auxiliaryInfo: nil)
@@ -339,10 +338,13 @@ final class PisaImageEditorCanvasUIView: UIView {
         }
 
         // 3. 涂鸦层
+        if let cached = cachedLayers?.doodle {
+            drawCGImage(cached, in: imageRect, context: ctx, interpolation: .high)
+        }
         ctx.saveGState()
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
-        for stroke in strokes where !stroke.isMosaic {
+        for stroke in pending where !stroke.isMosaic {
             let color = uiColor(fromHex: stroke.colorHex)
             ctx.setStrokeColor(color.cgColor)
             ctx.setFillColor(color.cgColor)
@@ -487,18 +489,18 @@ final class PisaImageEditorCanvasUIView: UIView {
         case .doodle, .mosaic:
             guard !activePoints.isEmpty else { return }
             let isMosaic = toolMode == .mosaic
-            strokes.append(
-                PisaNormalizedStroke(
-                    isMosaic: isMosaic,
-                    colorHex: isMosaic ? 0xFFFFFF : doodleColorHex,
-                    widthFraction: isMosaic ? mosaicWidthFraction : doodleWidthFraction,
-                    points: activePoints
-                )
+            let stroke = PisaNormalizedStroke(
+                isMosaic: isMosaic,
+                colorHex: isMosaic ? 0xFFFFFF : doodleColorHex,
+                widthFraction: isMosaic ? mosaicWidthFraction : doodleWidthFraction,
+                points: activePoints
             )
-            pushUndoStep(.strokeAdded)
+            snapshot?.strokes.append(stroke)
+            snapshot?.history.append(.stroke(stroke))
             activePoints.removeAll()
+            schedulePreview()
             setNeedsDisplay()
-            notifyStateChanged()
+            onStateChanged?()
         case .crop:
             activeCropHandle = .none
         case .none:
@@ -558,5 +560,10 @@ struct PisaImageEditorCanvasRepresentable: UIViewRepresentable {
         if controller.canvasView !== uiView {
             controller.canvasView = uiView
         }
+    }
+
+    static func dismantleUIView(_ uiView: PisaImageEditorCanvasUIView, coordinator: ()) {
+        uiView.onStateChanged = nil
+        uiView.clear()
     }
 }

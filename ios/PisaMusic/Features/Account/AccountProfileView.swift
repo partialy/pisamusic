@@ -318,7 +318,7 @@ private struct AccountProfileContent: View {
         let generation = account.identityGeneration
         run {
             guard let input = try await item.loadTransferable(type: Data.self) else { throw APIError.imageInvalid }
-            let image = try await Task.detached(priority: .userInitiated) { try UserImageCompression.compress(input, policy: .avatar) }.value
+            let image = try await UserImageCompression.compressAsync(input, policy: .avatar)
             try Task.checkCancellation()
             guard account.identityGeneration == generation else { throw CancellationError() }
             try await account.replaceAvatar(image)

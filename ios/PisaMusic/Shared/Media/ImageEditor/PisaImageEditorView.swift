@@ -12,14 +12,18 @@ struct PisaImageEditorView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var canvas = PisaImageEditorCanvasController()
-    @State private var snapshots: [Int: PisaImageEditSnapshot] = [:]
-    @State private var thumbnails: [Int: UIImage] = [:]
+    @State private var histories: [Int: PisaImageEditHistory] = [:]
+    @State private var loadRevision = UUID()
+    @State private var isVisible = false
+    @State private var didApplyInitialTool = false
+    @State private var actionTask: Task<Void, Never>?
+    @State private var exportTask: Task<Void, Never>?
     @State private var currentIndex: Int
     @State private var boundIndex: Int?
     @State private var selectedColorIndex = PisaImageEditorPalette.defaultDoodleColorIndex
     @State private var selectedMosaicLevel = PisaImageEditorPalette.defaultMosaicLevel
     @State private var sendOriginal: Bool
-    @State private var isLoading = false
+    @State private var isLoading = true
     @State private var isExporting = false
     @State private var notice: PisaMessage?
 
@@ -39,6 +43,9 @@ struct PisaImageEditorView: View {
         request.sources.count > 1 ? "\(currentIndex + 1) / \(request.sources.count)" : "编辑图片"
     }
 
+    private var isBusy: Bool { isLoading || isExporting || actionTask != nil }
+    private var isReady: Bool { boundIndex == currentIndex && !isBusy }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -49,28 +56,33 @@ struct PisaImageEditorView: View {
                 ZStack {
                     PisaImageEditorCanvasRepresentable(controller: canvas)
                         .opacity(boundIndex == currentIndex ? 1 : 0)
+                        .allowsHitTesting(isReady)
 
-                    if isLoading || isExporting {
+                    if isBusy {
                         VStack(spacing: 10) {
                             ProgressView()
                                 .tint(.white)
                                 .scaleEffect(1.2)
-                            Text(isExporting ? "正在导出…" : "正在加载图片…")
+                            Text(isExporting ? "正在导出…" : (isLoading ? "正在加载图片…" : "正在处理图片…"))
                                 .font(.caption)
                                 .foregroundStyle(.white.opacity(0.85))
                         }
                         .padding(.horizontal, 20)
                         .padding(.vertical, 16)
                         .background(.black.opacity(0.65), in: RoundedRectangle(cornerRadius: 14))
+                    } else if boundIndex != currentIndex {
+                        Button("图片加载失败，点击重试") { loadRevision = UUID() }
+                            .foregroundStyle(.white)
+                            .buttonStyle(.plain)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if request.sources.count > 1 {
-                    thumbnailStrip
+                    thumbnailStrip.disabled(isBusy)
                 }
 
-                subBar
+                subBar.disabled(!isReady)
 
                 if canvas.toolMode != .crop {
                     mainToolbar
@@ -79,25 +91,24 @@ struct PisaImageEditorView: View {
         }
         .statusBarHidden(true)
         .pisaToast($notice, identifier: "imageEditor.toast", topInset: 64)
+        .onAppear { isVisible = true }
+        .onChange(of: canvas.historyRevision) { _, _ in saveCurrentHistory() }
         .task {
-            Task.detached(priority: .background) {
-                PisaImageEditorRenderer.cleanupTemporaryExports()
-            }
+            _ = try? await ImageProcessingTask.run { PisaImageEditorRenderer.cleanupTemporaryExports() }
+        }
+        .task(id: "\(currentIndex)|\(loadRevision)") {
             canvas.cropAspectRatio = request.cropAspectRatio
             canvas.doodleColorHex = PisaImageEditorPalette.doodleColors[selectedColorIndex]
             canvas.mosaicWidthFraction = PisaImageEditorPalette.mosaicWidthFractions[selectedMosaicLevel]
-            canvas.onStateChanged = {
-                saveCurrentSnapshot()
-            }
-            if request.sources.isEmpty {
-                dismiss()
-                return
-            }
-            if request.sources.count > 1 {
-                preloadThumbnails()
-            }
+            guard !request.sources.isEmpty else { dismiss(); return }
             await loadImage(at: currentIndex)
-            applyInitialToolIfNeeded()
+        }
+        .onDisappear {
+            isVisible = false
+            actionTask?.cancel()
+            exportTask?.cancel()
+            boundIndex = nil
+            canvas.clear()
         }
     }
 
@@ -106,7 +117,12 @@ struct PisaImageEditorView: View {
     private var topBar: some View {
         HStack(spacing: 12) {
             Button {
-                guard !isExporting else { return }
+                if isExporting {
+                    exportTask?.cancel()
+                    dismiss()
+                    return
+                }
+                actionTask?.cancel()
                 if canvas.toolMode == .crop {
                     canvas.resetCropBox()
                     canvas.toolMode = .none
@@ -131,16 +147,14 @@ struct PisaImageEditorView: View {
 
             if boundIndex == currentIndex && canvas.isEdited && canvas.toolMode != .crop {
                 Button("还原") {
-                    guard !isExporting else { return }
-                    if canvas.resetToOriginal() {
-                        saveCurrentSnapshot()
-                    }
+                    runEdit { try await canvas.resetToOriginal() }
                 }
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(.white.opacity(0.9))
                 .padding(.horizontal, 12)
                 .frame(height: 36)
                 .background(.white.opacity(0.14), in: Capsule())
+                .disabled(!isReady)
                 .accessibilityIdentifier("imageEditor.reset")
             }
         }
@@ -152,31 +166,22 @@ struct PisaImageEditorView: View {
 
     private var thumbnailStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Array(request.sources.enumerated()), id: \.offset) { index, _ in
+            LazyHStack(spacing: 8) {
+                ForEach(Array(request.sources.enumerated()), id: \.offset) { index, url in
                     let isSelected = index == currentIndex
-                    let isEdited = snapshots[index]?.isEdited == true
+                    let history = histories[index]
+                    let isEdited = history?.isEdited == true
                     Button {
-                        guard index != currentIndex, !isLoading, !isExporting else { return }
+                        guard index != currentIndex, !isBusy else { return }
                         if canvas.toolMode == .crop { canvas.toolMode = .none }
-                        saveCurrentSnapshot()
+                        saveCurrentHistory()
+                        boundIndex = nil
+                        canvas.clear()
+                        isLoading = true
                         currentIndex = index
-                        Task { await loadImage(at: index) }
                     } label: {
                         ZStack(alignment: .topTrailing) {
-                            Group {
-                                if let thumb = thumbnails[index] {
-                                    Image(uiImage: thumb)
-                                        .resizable()
-                                        .scaledToFill()
-                                } else if let snap = snapshots[index] {
-                                    Image(decorative: snap.workingImage, scale: 1)
-                                        .resizable()
-                                        .scaledToFill()
-                                } else {
-                                    Color.white.opacity(0.12)
-                                }
-                            }
+                            PisaImageEditorThumbnail(url: url, history: history, validateUploadLimits: request.validateUploadLimits)
                             .frame(width: 48, height: 48)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
 
@@ -266,9 +271,7 @@ struct PisaImageEditorView: View {
                 }
                 Spacer()
                 cropBarButton(title: "旋转90°", symbol: "rotate.right") {
-                    if canvas.rotateClockwise90() {
-                        saveCurrentSnapshot()
-                    }
+                    runEdit { try await canvas.rotateClockwise90() }
                 }
                 Spacer()
                 cropBarButton(title: "重置", symbol: "arrow.counterclockwise") {
@@ -276,10 +279,7 @@ struct PisaImageEditorView: View {
                 }
                 Spacer()
                 cropBarButton(title: "应用", symbol: "checkmark", emphasized: true) {
-                    if canvas.applyCurrentCrop() {
-                        saveCurrentSnapshot()
-                    }
-                    canvas.toolMode = .none
+                    runEdit(exitCrop: true) { try await canvas.applyCurrentCrop() }
                 }
             }
             .padding(.horizontal, 20)
@@ -293,9 +293,7 @@ struct PisaImageEditorView: View {
 
     private var undoButton: some View {
         Button {
-            if canvas.undo() {
-                saveCurrentSnapshot()
-            }
+            runEdit { try await canvas.undo() }
         } label: {
             Image(systemName: "arrow.uturn.backward")
                 .font(.system(size: 16, weight: .semibold))
@@ -325,7 +323,7 @@ struct PisaImageEditorView: View {
     // MARK: - 底部主工具栏
 
     private var mainToolbar: some View {
-        let ready = boundIndex == currentIndex && !isExporting
+        let ready = isReady
         return HStack(spacing: 12) {
             HStack(spacing: 6) {
                 if request.enableDoodle {
@@ -366,17 +364,13 @@ struct PisaImageEditorView: View {
                     .frame(minHeight: 40)
                 }
                 .buttonStyle(.plain)
+                .disabled(!ready)
                 .accessibilityIdentifier("imageEditor.originalToggle")
             }
 
             Button {
                 guard ready else { return }
-                if canvas.toolMode == .crop {
-                    canvas.applyCurrentCrop()
-                    canvas.toolMode = .none
-                }
-                saveCurrentSnapshot()
-                Task { await exportAndFinish() }
+                startExport()
             } label: {
                 Text(confirmTitle)
                     .font(.subheadline.weight(.semibold))
@@ -426,138 +420,86 @@ struct PisaImageEditorView: View {
         }
     }
 
-    private func saveCurrentSnapshot() {
-        guard let index = boundIndex, let snap = canvas.exportSnapshot() else { return }
-        let previous = snapshots[index]
-        snapshots[index] = snap
-        guard request.sources.count > 1 else { return }
-        if previous == nil || previous?.workingImage !== snap.workingImage || previous?.strokes != snap.strokes {
-            let base = snap.workingImage
-            let strokes = snap.strokes
-            Task.detached(priority: .utility) {
-                guard let composite = PisaImageEditorRenderer.renderComposite(base: base, strokes: strokes) else { return }
-                let maxSide = 256
-                let w = composite.width
-                let h = composite.height
-                let thumbCG: CGImage
-                if max(w, h) > maxSide,
-                   let ctx = CGContext(
-                    data: nil,
-                    width: w >= h ? maxSide : max(1, Int(CGFloat(w) * CGFloat(maxSide) / CGFloat(h))),
-                    height: h >= w ? maxSide : max(1, Int(CGFloat(h) * CGFloat(maxSide) / CGFloat(w))),
-                    bitsPerComponent: 8,
-                    bytesPerRow: 0,
-                    space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                   ) {
-                    ctx.interpolationQuality = .medium
-                    ctx.draw(composite, in: CGRect(x: 0, y: 0, width: ctx.width, height: ctx.height))
-                    thumbCG = ctx.makeImage() ?? composite
-                } else {
-                    thumbCG = composite
-                }
-                await MainActor.run {
-                    if snapshots[index]?.workingImage === base && snapshots[index]?.strokes == strokes {
-                        thumbnails[index] = UIImage(cgImage: thumbCG)
-                    }
-                }
-            }
-        }
+    private func saveCurrentHistory() {
+        guard let index = boundIndex, let history = canvas.exportHistory() else { return }
+        histories[index] = history
     }
 
     private func loadImage(at index: Int) async {
-        boundIndex = nil
-        if let cached = snapshots[index] {
-            boundIndex = index
-            canvas.bindSnapshot(cached)
-            return
-        }
         guard request.sources.indices.contains(index) else { return }
-        let url = request.sources[index]
-        let validate = request.validateUploadLimits
         isLoading = true
+        boundIndex = nil
+        canvas.clear()
+        let url = request.sources[index]
+        let history = histories[index] ?? PisaImageEditHistory()
+        let validate = request.validateUploadLimits
+        defer {
+            if !Task.isCancelled && currentIndex == index { isLoading = false }
+        }
         do {
-            let decoded = try await Task.detached(priority: .userInitiated) {
-                try PisaImageEditorRenderer.decodeWorkingImage(from: url, validateUploadLimits: validate)
-            }.value
-            guard currentIndex == index else { return }
-            isLoading = false
-            let snap = PisaImageEditSnapshot(initialImage: decoded, workingImage: decoded, strokes: [], hasBaseChanges: false)
-            snapshots[index] = snap
+            let snapshot = try await ImageProcessingTask.run {
+                try PisaImageEditorRenderer.restore(from: url, history: history, validateUploadLimits: validate)
+            }
+            try Task.checkCancellation()
+            guard currentIndex == index, isVisible else { return }
             boundIndex = index
-            canvas.bindSnapshot(snap)
+            canvas.bindSnapshot(snapshot)
+            if !didApplyInitialTool {
+                didApplyInitialTool = true
+                applyInitialToolIfNeeded()
+            }
+        } catch is CancellationError {
+            return
         } catch {
-            guard currentIndex == index else { return }
-            isLoading = false
+            guard currentIndex == index, isVisible, !Task.isCancelled else { return }
             notice = .init("图片加载失败，请重试", tone: .error)
-            if request.sources.count <= 1 {
-                try? await Task.sleep(for: .milliseconds(900))
-                dismiss()
+        }
+    }
+
+    private func runEdit(exitCrop: Bool = false, _ edit: @escaping @MainActor () async throws -> Bool) {
+        guard isReady else { return }
+        actionTask = Task {
+            defer { actionTask = nil }
+            do {
+                _ = try await edit()
+                try Task.checkCancellation()
+                guard isVisible else { return }
+                saveCurrentHistory()
+                if exitCrop { canvas.toolMode = .none }
+            } catch is CancellationError {
+                return
+            } catch {
+                if isVisible && !Task.isCancelled { notice = .init("图片处理失败，请重试", tone: .error) }
             }
         }
     }
 
-    private func preloadThumbnails() {
-        for (idx, url) in request.sources.enumerated() {
-            Task.detached(priority: .utility) {
-                guard let cg = try? PisaImageEditorRenderer.decodeWorkingImage(from: url, maxLongEdge: 256) else { return }
-                await MainActor.run {
-                    thumbnails[idx] = UIImage(cgImage: cg)
-                }
-            }
-        }
-    }
-
-    private func exportAndFinish() async {
-        guard !isExporting else { return }
+    private func startExport() {
+        guard isReady, exportTask == nil else { return }
+        saveCurrentHistory()
         isExporting = true
         let sources = request.sources
-        let snapCopy = snapshots
+        let histories = histories
         let originalFlag = sendOriginal
+        let validate = request.validateUploadLimits
 
-        do {
-            let items = try await Task.detached(priority: .userInitiated) { () -> [PisaEditedImageItem] in
-                var results: [PisaEditedImageItem] = []
-                results.reserveCapacity(sources.count)
-                for (idx, srcURL) in sources.enumerated() {
-                    try Task.checkCancellation()
-                    guard let snap = snapCopy[idx], snap.isEdited else {
-                        results.append(
-                            PisaEditedImageItem(
-                                sourceURL: srcURL,
-                                outputURL: srcURL,
-                                edited: false,
-                                width: snapCopy[idx]?.workingImage.width ?? 0,
-                                height: snapCopy[idx]?.workingImage.height ?? 0
-                            )
-                        )
-                        continue
-                    }
-                    guard let composite = PisaImageEditorRenderer.renderComposite(base: snap.workingImage, strokes: snap.strokes) else {
-                        throw APIError.imageCompression
-                    }
-                    let outURL = try PisaImageEditorRenderer.exportImage(composite)
-                    results.append(
-                        PisaEditedImageItem(
-                            sourceURL: srcURL,
-                            outputURL: outURL,
-                            edited: true,
-                            width: composite.width,
-                            height: composite.height
-                        )
-                    )
+        exportTask = Task {
+            defer { isExporting = false; exportTask = nil }
+            do {
+                let items = try await PisaImageEditorRenderer.exportBatch(sources: sources, histories: histories, validateUploadLimits: validate)
+                guard !Task.isCancelled, isVisible else {
+                    await PisaImageEditorRenderer.discardCancelledExports(items)
+                    return
                 }
-                return results
-            }.value
-
-            isExporting = false
-            onComplete(PisaImageEditorResult(items: items, sendOriginal: originalFlag))
-            dismiss()
-        } catch is CancellationError {
-            isExporting = false
-        } catch {
-            isExporting = false
-            notice = .init("图片导出失败，请重试", tone: .error)
+                onComplete(PisaImageEditorResult(items: items, sendOriginal: originalFlag))
+                dismiss()
+            } catch is CancellationError {
+                return
+            } catch {
+                if isVisible && !Task.isCancelled {
+                    notice = .init("图片导出失败，请检查所选图片后重试", tone: .error)
+                }
+            }
         }
     }
 
@@ -567,6 +509,37 @@ struct PisaImageEditorView: View {
             green: Double((hex >> 8) & 0xFF) / 255.0,
             blue: Double(hex & 0xFF) / 255.0
         )
+    }
+}
+
+/// 缩略图仅在可见单元格中按需生成，切换图片时不会保存完整工作图。
+private struct PisaImageEditorThumbnail: View {
+    let url: URL
+    let history: PisaImageEditHistory?
+    let validateUploadLimits: Bool
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.white.opacity(0.12)
+            }
+        }
+        .task(id: history?.revision) {
+            let sourceURL = url
+            let history = history
+            let validate = validateUploadLimits
+            do {
+                let thumbnail = try await PisaImageEditorThumbnailWorker.shared.thumbnail(url: sourceURL, history: history, validateUploadLimits: validate)
+                try Task.checkCancellation()
+                image = UIImage(cgImage: thumbnail)
+            } catch {
+                if !Task.isCancelled { image = nil }
+            }
+        }
+        .onDisappear { image = nil }
     }
 }
 

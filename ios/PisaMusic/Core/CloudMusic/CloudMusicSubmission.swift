@@ -128,13 +128,7 @@ extension CloudMusicRepository {
     }
 
     private func compressedCover(_ url: URL) async throws -> StorageAsset {
-        let worker = Task.detached(priority: .utility) {
-            let values = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink != true, let size = values.fileSize,
-                  (1...32 * 1024 * 1024).contains(size) else { throw APIError.imageInvalid }
-            return try UserImageCompression.compress(Data(contentsOf: url, options: .mappedIfSafe), policy: .cloudCover)
-        }
-        let image = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+        let image = try await UserImageCompression.compressAsync(fileURL: url, policy: .cloudCover)
         return .init(fileName: image.fileName, mimeType: image.mimeType, size: image.data.count, body: .data(image.data))
     }
 
