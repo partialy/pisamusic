@@ -5,12 +5,14 @@ extension EnvironmentValues {
     @Entry var usesSearchTab = false
     @Entry var dockScrollMargin: CGFloat = 76
     @Entry var homeCatalog: HomeCatalogStore? = nil
+    @Entry var searchRepository: (any MusicSearchLoading)? = nil
     @Entry var openAccount: () -> Void = {}
     @Entry var openAccountFeature: (AccountFeature) -> Void = { _ in }
 }
 
 struct ContentView: View {
     let catalog: any MusicCatalogRepository
+    private let searchRepository: (any MusicSearchLoading)?
     @State private var router = AppRouter()
     @State private var presentation = PlayerPresentationCoordinator(
         style: UIDevice.current.userInterfaceIdiom == .pad ? .slide : .jelly
@@ -36,14 +38,15 @@ struct ContentView: View {
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(catalog: any MusicCatalogRepository, homeRepository: (any HomeCatalogLoading)? = nil) {
+    init(catalog: any MusicCatalogRepository, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil) {
         self.catalog = catalog
+        self.searchRepository = searchRepository
         _homeCatalog = State(initialValue: homeRepository.map { HomeCatalogStore(repository: $0) })
         _rootSidebar = State(initialValue: RootSidebarStore())
         let account = AccountSessionStore(demoProfile: catalog.library.profile)
         _accountSession = State(initialValue: account)
         _accountLibrary = State(initialValue: AccountLibraryStore(account: account))
-        _tabSearch = State(initialValue: SearchViewModel(catalog: catalog))
+        _tabSearch = State(initialValue: SearchViewModel(catalog: catalog, repository: searchRepository))
         _localMusic = State(initialValue: LocalMusicStore(library: catalog.library))
     }
 
@@ -75,6 +78,7 @@ struct ContentView: View {
         .environment(\.openAccountFeature, openAccountFeature)
         .environment(\.isPhoneLayoutPreview, isPhonePreviewActive)
         .environment(\.homeCatalog, homeCatalog)
+        .environment(\.searchRepository, searchRepository)
         .environment(\.postMessage, { message = $0 })
         .environment(router)
         .environment(presentation)

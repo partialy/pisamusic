@@ -6,6 +6,7 @@ struct PisaMusicApp: App {
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
     private let catalog: any MusicCatalogRepository
     private let homeRepository: HomeCatalogRepository?
+    private let searchRepository: MusicSearchRepository?
 
     init() {
         let catalog = MockMusicCatalog()
@@ -13,18 +14,20 @@ struct PisaMusicApp: App {
         #if DEBUG
         if PreviewLaunchTarget.selected != nil {
             homeRepository = nil
+            searchRepository = nil
             _playback = State(initialValue: PlaybackStore.mock(tracks: catalog.home.tracks))
             return
         }
         #endif
         let services = PisaNetworkServices.shared
         homeRepository = services.home
+        searchRepository = services.search
         _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics)))
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView(catalog: catalog, homeRepository: homeRepository)
+            ContentView(catalog: catalog, homeRepository: homeRepository, searchRepository: searchRepository)
                 .environment(playback)
                 .preferredColorScheme(appearance.colorScheme)
         }

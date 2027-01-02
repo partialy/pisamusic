@@ -3,6 +3,9 @@ import SwiftUI
 struct SearchEntryContent: View {
     let history: [String]
     let hotSearches: [String]
+    var hotLoading = false
+    var hotFailed = false
+    var onRetryHot: () -> Void = {}
     let onSearch: (String) -> Void
     let onClearHistory: () -> Void
 
@@ -44,6 +47,13 @@ struct SearchEntryContent: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 DashboardSectionHeader(title: "热门搜索", tone: .rose)
+                if hotLoading {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 48)
+                } else if hotFailed {
+                    Button("加载失败，重试", action: onRetryHot).font(.subheadline)
+                } else if hotSearches.isEmpty {
+                    Text("暂无热门搜索").font(.subheadline).foregroundStyle(PisaTheme.secondary)
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 14)], alignment: .leading, spacing: 8) {
                     ForEach(Array(hotSearches.enumerated()), id: \.offset) { index, term in
                         Button { onSearch(term) } label: {

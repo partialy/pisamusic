@@ -8,13 +8,14 @@ struct AppRouteDestination: View {
 
     @Environment(AccountLibraryStore.self) private var accountLibrary
     @Environment(\.homeCatalog) private var homeCatalog
+    @Environment(\.searchRepository) private var searchRepository
     @Environment(CollectionFavoritesStore.self) private var collectionFavorites
     @Environment(LibraryPlaylistStore.self) private var libraryPlaylists
 
     var body: some View {
         switch route {
         case .search(let initialQuery):
-            SearchView(catalog: catalog, initialQuery: initialQuery)
+            SearchView(catalog: catalog, repository: searchRepository, initialQuery: initialQuery)
         case .settings:
             SettingsView(library: catalog.library)
         case .dailyRecommendation:
@@ -24,7 +25,10 @@ struct AppRouteDestination: View {
                 MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
             }
         case .collection(let summary):
-            if let homeCatalog, HomeRemoteCollectionView.supports(summary.reference) {
+            if let searchRepository, SearchCollectionKey(summary.reference) != nil {
+                SearchCollectionView(summary: summary, repository: searchRepository, onClose: onClose)
+                    .id(summary.reference)
+            } else if let homeCatalog, HomeRemoteCollectionView.supports(summary.reference) {
                 HomeRemoteCollectionView(summary: summary, home: homeCatalog, onClose: onClose)
             } else {
                 MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)

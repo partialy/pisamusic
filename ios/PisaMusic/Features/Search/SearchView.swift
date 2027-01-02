@@ -18,8 +18,8 @@ struct SearchView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isSearchFocused: Bool
 
-    init(catalog: any MusicCatalogRepository, initialQuery: String? = nil) {
-        let model = SearchViewModel(catalog: catalog)
+    init(catalog: any MusicCatalogRepository, repository: (any MusicSearchLoading)? = nil, initialQuery: String? = nil) {
+        let model = SearchViewModel(catalog: catalog, repository: repository)
         if let initialQuery { model.submit(initialQuery) }
         _model = State(initialValue: model)
         placement = .pushed
@@ -36,6 +36,7 @@ struct SearchView: View {
     }
 
     var body: some View {
+        let request = model.request
         VStack(spacing: 0) {
             searchField
                 .padding(.horizontal, sizeClass == .regular ? 28 : 16)
@@ -43,7 +44,7 @@ struct SearchView: View {
                 .padding(.bottom, 6)
 
             if model.showsResults {
-                SearchResultsHeader(scope: $model.scope, source: $model.source, showsSource: !isSearchTab)
+                SearchResultsHeader(scope: $model.scope, source: $model.source, scopes: model.scopes, options: model.options, showsSource: !isSearchTab)
                     .frame(maxWidth: 900)
                     .padding(.horizontal, sizeClass == .regular ? 28 : 16)
             }
@@ -54,13 +55,15 @@ struct SearchView: View {
                         SearchEntryContent(
                             history: history.recent,
                             hotSearches: model.hotSearches,
+                            hotLoading: model.hotLoading, hotFailed: model.hotFailed,
+                            onRetryHot: { Task { await model.loadHotSearches() } },
                             onSearch: { submit($0) },
                             onClearHistory: { history.clear() }
                         )
                     } else if model.showsResults {
-                        SearchResultsView(results: model.results, scope: model.scope)
+                        resultContent
                     } else {
-                        SearchSuggestionsView(query: model.normalizedQuery, suggestions: model.results.suggestions, onSearch: { submit($0) })
+                        SearchSuggestionsView(query: model.normalizedQuery, suggestions: model.visibleSuggestions, onSearch: { submit($0) })
                     }
                 }
                 .frame(maxWidth: 900, alignment: .leading)
@@ -68,10 +71,17 @@ struct SearchView: View {
                 .padding(.vertical, model.showsResults ? 0 : 10)
                 .frame(maxWidth: .infinity)
             }
+            .id(request)
             .contentMargins(.bottom, dockScrollMargin, for: .scrollContent)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollEdgeEffectStyle(.soft, for: .bottom)
             .scrollDismissesKeyboard(.interactively)
+        }
+        .task { await model.prepare() }
+        .task { await model.loadHotSearches() }
+        .task(id: request) { await model.load(request) }
+        .task(id: model.showsResults ? "" : model.normalizedQuery) {
+            await model.loadSuggestions(model.showsResults ? "" : model.normalizedQuery)
         }
         .foregroundStyle(PisaTheme.text)
         .background { AmbientBackdrop() }
@@ -102,6 +112,23 @@ struct SearchView: View {
         }
     }
 
+    @ViewBuilder
+    private var resultContent: some View {
+        if model.configurationFailed {
+            HomeCatalogFeedback(title: "音源", failed: true) { await model.prepare() }
+        } else if !model.configurationReady {
+            ProgressView("正在加载音源…").frame(maxWidth: .infinity, minHeight: 100)
+        } else if model.options.isEmpty {
+            ContentUnavailableView("暂无可用音源", systemImage: "magnifyingglass")
+        } else if model.hasResultsPage {
+            SearchResultsView(results: model.results, scope: model.scope, nextPage: model.nextPage)
+        } else if model.failed {
+            HomeCatalogFeedback(title: "搜索结果", failed: true) { await model.retry() }
+        } else {
+            ProgressView("正在搜索…").frame(maxWidth: .infinity, minHeight: 100)
+        }
+    }
+
     private var searchField: some View {
         HStack(spacing: 8) {
             searchLeadingControl
@@ -109,9 +136,10 @@ struct SearchView: View {
             HStack(spacing: 9) {
                 PisaIcon("magnifyingglass", size: 22)
                     .foregroundStyle(PisaTheme.tertiary)
-                TextField("歌曲、歌手、专辑、歌单", text: $model.query)
+                TextField("歌曲、歌手、歌单", text: $model.query)
                     .font(.subheadline)
                     .focused($isSearchFocused)
+                    .accessibilityIdentifier("search.input")
                     .submitLabel(.search)
                     .onSubmit { submit() }
                     .autocorrectionDisabled()
@@ -140,7 +168,7 @@ struct SearchView: View {
             }
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(PisaTheme.brand)
-            .disabled(model.normalizedQuery.isEmpty && !isEditingTab)
+            .disabled((model.normalizedQuery.isEmpty && !isEditingTab) || model.normalizedQuery.count > 200)
         }
         .frame(maxWidth: 900)
     }
@@ -165,7 +193,7 @@ struct SearchView: View {
             .accessibilityLabel("返回")
         case .tab:
             if isEditingTab || model.showsResults {
-                SearchSourceMenu(source: $model.source, height: 40)
+                SearchSourceMenu(source: $model.source, options: model.options, height: 40)
                     .transition(.opacity)
             }
         }

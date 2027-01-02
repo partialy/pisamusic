@@ -3,11 +3,9 @@ import SwiftUI
 struct SearchResultsHeader: View {
     @Binding var scope: SearchScope
     @Binding var source: MusicSearchSource
+    let scopes: [SearchScope]
+    let options: [SearchSourceOption]
     var showsSource = true
-
-    private var scopes: [SearchScope] {
-        source.supportsArtists ? SearchScope.allCases : [.tracks, .playlists]
-    }
 
     var body: some View {
         HStack(spacing: 20) {
@@ -34,7 +32,7 @@ struct SearchResultsHeader: View {
             Spacer(minLength: 0)
 
             if showsSource {
-                SearchSourceMenu(source: $source)
+                SearchSourceMenu(source: $source, options: options)
             }
         }
     }
@@ -42,14 +40,15 @@ struct SearchResultsHeader: View {
 
 struct SearchSourceMenu: View {
     @Binding var source: MusicSearchSource
+    let options: [SearchSourceOption]
     var height: CGFloat = 32
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         Menu {
             Picker("搜索音源", selection: $source) {
-                ForEach(MusicSearchSource.allCases) { item in
-                    Text(item.sourceBadge.label(compact: sizeClass != .regular)).tag(item)
+                ForEach(options) { item in
+                    Text(item.source.sourceBadge.label(compact: sizeClass != .regular)).tag(item.source)
                 }
             }
         } label: {
@@ -62,6 +61,8 @@ struct SearchSourceMenu: View {
             .frame(minHeight: height)
             .background(PisaTheme.mutedSurface, in: Capsule())
         }
+        .disabled(options.isEmpty)
+        .accessibilityIdentifier("search.source")
         .accessibilityLabel("搜索音源，当前" + source.sourceBadge.label(compact: sizeClass != .regular))
     }
 }

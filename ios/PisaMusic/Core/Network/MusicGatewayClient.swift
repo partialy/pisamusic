@@ -13,6 +13,11 @@ struct GatewayBootstrap: Decodable {
             let label: String
             let rank: Int
         }
+        struct Kuwo: Decodable {
+            let legacySearch: Bool?
+            let musicServiceSearch: Bool?
+        }
+        let kuwo: Kuwo?
         let sources: [String: Source]?
         let qualities: [String: [Quality]]?
     }

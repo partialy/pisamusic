@@ -12,6 +12,7 @@
 | `App/` | 原生四入口 Tab 导航、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
 | `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、本地模拟目录和模拟素材数据 |
+| `Core/Search/` | 搜索音源能力、签名请求、元数据映射及远程集合曲目 |
 | `Core/Playback/` | 播放服务接口、AVPlayer 原生引擎、统一取链、播放 Session、媒体时钟、共享可观察播放状态、队列顺序与本地历史快照 |
 | `Core/Lyrics/` | 统一歌词仓库、音源协议适配、逐字/逐行解析和翻译音译对齐 |
 | `Features/` | 按首页、FM、发现、我的音乐、搜索、音乐集合详情、播放器、设置拆分业务页面及其状态 |
@@ -64,7 +65,7 @@
 - `PlayerLyricCanvasLayout` 对照 Android `KaraokeLyricLayoutEngine`，按高亮字号确定折行断点，普通行与当前行共享折行，逐字逻辑以字素分割对齐音源时间戳。默认歌词根据行级软边扫光时间表计算高亮，700ms 二次缓出上浮，1s 长字素放大，1.2s 起增加辉光。副歌词默认使用整行透明度，其他特效分别按主行加权进度绘制。超过五秒的间奏使用 Android 的渐入、渐出和呼吸曲线。满足片尾时间窗时，`PlayerLyricOutro` 用当前排版采样歌名粒子，随播放时间从左往右消散。
 - `PlayerLyricMotion` 移植 Android `LyricV2ScrollController` 的 700ms FastOutSlowIn 领跑曲线、连续切句速度继承、240Hz 耦合弹簧链及强调度弹簧。画布内手指跟随、惯性、边界回弹、三秒回跟和点按跳播按像素坐标计算。进度和音量条按下只做视觉反馈，水平拖动才调整数值。
 - `Features/Player/Components/PlayerTransportIcons.swift` 统一迷你播放器、全屏播控、横屏布局和果冻转场的播放暂停图标，按 PM 矢量顶点连续弹簧插值，跟随播放状态可反向接续；上一首 / 下一首使用 Android 播放主题专用 `ic_apple_prev_24` / `ic_apple_next_24` 实心双三角 SVG。五键播放行左侧为收藏，右侧为播放模式，共用于横竖屏。复用原有按压缩放、禁用态及长按倍速入口。
-- 正常启动使用原生播放引擎，账号收藏及自建歌单的真实曲目可取链播放；搜索仍使用 `MockMusicCatalog` 模拟目录，预览使用共享队列状态机提供模拟播放。搜索页由 `SearchViewModel` 管理查询和分类，`SearchHistoryStore` 管理窗口级历史，支持热搜、联想、固定单行搜索头、单曲 / 歌单 / 歌手分类、模拟音源切换及结果歌曲收藏。`Core/Models/MusicSearchSource.swift` 定义音源与歌手分类能力，目录协议接收音源参数，当前所有选项共享本地模拟曲库，仅用于展示与交互。我的页面展示真实登录账号资料与模拟曲库快照。播放器由原生音频引擎发布实际状态及进度。
+- 正常启动使用原生播放引擎，账号收藏、自建歌单及真实搜索曲目共用取链、歌词、播放 Session 与队列状态。搜索由 `MusicSearchRepository` 从 Bootstrap 确定可用音源及分类，KG/KL/WY/QQ 和 music-service 走自有签名网关，酷我旧搜索走当前环境的 `/api/music/v2/kw/song/search`；热搜与联想采用 KG 网关。搜索不携带第三方 Cookie 或 Token，也不保存上游原始响应及临时链接。`SearchMappers` 统一映射 ID、封面和各音源取链字段。`SearchViewModel` 管理查询、音源、分类和分页，输入联想 220ms 防抖，切换查询、音源或分类作废旧请求，分页复用列表末尾组件并去重，失败支持重试。`SearchCollectionView` 共用歌单和歌手沉浸详情与分页。Debug 指定页及 Canvas 继续使用模拟目录。
 - `Shared/TrackPlaybackArtwork.swift` 统一普通、紧凑歌曲行及播放队列的当前曲目封面蒙层、三线频谱和歌名／歌手高亮，播放时仅当前曲目驱动 700ms 错相动画，暂停或减少动态效果时静止。通过 `MusicCatalogRepository` 与 `PlaybackService` 约束数据读取和播放命令，业务组件不直接依赖模拟数据实现。后续按需替换成真实服务，将 URLSession 请求、DTO、鉴权、缓存和持久化归入 Core 或业务数据层。Server 接口以[接口文档](../server/apidoc/index.md)为准；账号、播放、下载等跨端业务阅读[跨模块契约](../agents/CROSS_MODULE.md)对应章节。
 - 用户 Token、设备凭证及 P-256 安装私钥使用 Keychain 管理，普通外观偏好使用 AppStorage。图片上传接入时按根规范实现统一压缩策略。
 

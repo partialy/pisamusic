@@ -3,6 +3,7 @@ import SwiftUI
 struct SearchResultsView: View {
     let results: MusicSearchResults
     let scope: SearchScope
+    var nextPage: TrackListNextPage? = nil
 
     var body: some View {
         LazyVStack(spacing: 0) {
@@ -13,12 +14,16 @@ struct SearchResultsView: View {
                 } else {
                     ForEach(results.tracks) { track in
                         CompactTrackRow(track: track, queue: results.tracks, queueTitle: "搜索结果")
+                            .accessibilityIdentifier("search.track.\(track.id)")
                     }
                 }
             case .artists:
                 collectionRows(results.artists)
             case .playlists:
                 collectionRows(results.playlists)
+            }
+            if let nextPage {
+                TrackListPagingFooter(page: nextPage).id(nextPage.offset)
             }
         }
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// 搜索音源选项。第一版只由本地模拟目录消费。
+/// 搜索音源选项，与协议音源和 UI 标签分离。
 enum MusicSearchSource: String, CaseIterable, Identifiable {
     case kugou = "酷狗音乐"
     case netease = "网易云音乐"
@@ -36,6 +36,12 @@ enum MusicSearchSource: String, CaseIterable, Identifiable {
         case .jamendo: .platform(.jamendo)
         case .joox: .platform(.joox)
         }
+    }
+
+    var service: MusicSource { sourceBadge.source }
+
+    var supportsPlaylists: Bool {
+        [.kugou, .netease, .kuwoMusicService, .qq, .soda, .migu, .bilibili, .apple].contains(self)
     }
 
     var supportsArtists: Bool {
