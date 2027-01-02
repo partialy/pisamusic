@@ -31,7 +31,6 @@ protocol HomeCatalogLoading {
     func recommendedPlaylists() async throws -> [MusicCollectionSummary]
     func topCardSection(cardID: Int) async throws -> HomeTopCardSection?
     func playlistTracks(source: HomePlaylistSource, id: String, offset: Int) async throws -> CatalogTrackPage
-    func cloudTracks(offset: Int) async throws -> CatalogTrackPage
 }
 
 /// 首页数据仓库：
@@ -39,14 +38,11 @@ protocol HomeCatalogLoading {
 /// - 直连与网关回退共用同一套强类型 DTO（`NativeMusicDTOs`）及映射函数。
 /// - 酷狗 `everyday/recommend` 与 `top/card?card_id=6` 沿用自有酷狗网关，单源失败不阻塞其余推荐。
 final class HomeCatalogRepository: HomeCatalogLoading {
-    private let system: SystemAPIClient
     private let gateway: MusicGatewayClient
     private let native: NativeMusicClient
-    private let pageSize = 50
     private let publicPlaylists: PublicPlaylistRepository
 
-    init(system: SystemAPIClient, gateway: MusicGatewayClient, native: NativeMusicClient, publicPlaylists: PublicPlaylistRepository) {
-        self.system = system
+    init(gateway: MusicGatewayClient, native: NativeMusicClient, publicPlaylists: PublicPlaylistRepository) {
         self.gateway = gateway
         self.native = native
         self.publicPlaylists = publicPlaylists
@@ -122,17 +118,6 @@ final class HomeCatalogRepository: HomeCatalogLoading {
 
     func playlistTracks(source: HomePlaylistSource, id: String, offset: Int) async throws -> CatalogTrackPage {
         try await publicPlaylists.tracks(source: source == .kg ? .kg : .wy, id: id, offset: offset)
-    }
-
-    func cloudTracks(offset: Int) async throws -> CatalogTrackPage {
-        let response: CloudTracksResponse = try await system.request(.get, path: "/api/cloud-music/v2/search", query: [
-            .init(name: "offset", value: String(offset)), .init(name: "limit", value: String(pageSize)),
-        ])
-        guard response.offset == offset, response.total >= 0, response.list.count <= pageSize,
-              !response.hasMore || !response.list.isEmpty else { throw APIError.invalidResponse }
-        return .init(
-            tracks: unique(response.list.compactMap(\.track)), total: response.total,
-            nextOffset: response.hasMore ? offset + response.list.count : nil)
     }
 
     // MARK: - 推荐源拉取
@@ -337,33 +322,5 @@ final class HomeCatalogRepository: HomeCatalogLoading {
     private func unique<Item: Identifiable>(_ items: [Item]) -> [Item] {
         var seen = Set<Item.ID>()
         return items.filter { seen.insert($0.id).inserted }
-    }
-}
-
-private struct CloudTracksResponse: Decodable {
-    let list: [CloudTrack]
-    let total: Int
-    let offset: Int
-    let hasMore: Bool
-}
-
-private struct CloudTrack: Decodable {
-    struct Cover: Decodable { let url: String? }
-    let uuid: String
-    let title: String
-    let artist: String?
-    let album: String?
-    let durationMs: Double?
-    let cover: Cover?
-    let playable: Bool
-
-    var track: TrackSummary? {
-        guard UUID(uuidString: uuid) != nil, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return nil
-        }
-        return TrackSummary.catalogTrack(
-            source: "cloud", id: uuid, name: title, singer: artist ?? "", album: album ?? "",
-            cover: cover?.url, duration: (durationMs ?? 0) / 1000, playable: playable
-        )
     }
 }

@@ -21,6 +21,7 @@ final class PisaNetworkServices {
     let qualities: SongQualityRepository
     let lyrics: LyricRepository
     let home: HomeCatalogRepository
+    let cloudMusic: CloudMusicRepository
     let search: MusicSearchRepository
 
     init(environment: APIEnvironment, metadata: DeviceMetadata, signingMaterial: SystemSigningMaterial? = nil) {
@@ -43,7 +44,8 @@ final class PisaNetworkServices {
         profile = AccountProfileAPI(system: system, device: device)
         library = AccountLibraryAPI(system: system, device: device)
         lyrics = LyricRepository(system: system, gateway: gateway)
-        home = HomeCatalogRepository(system: system, gateway: gateway, native: nativeMusic, publicPlaylists: publicPlaylists)
+        cloudMusic = CloudMusicRepository(system: system)
+        home = HomeCatalogRepository(gateway: gateway, native: nativeMusic, publicPlaylists: publicPlaylists)
         search = MusicSearchRepository(system: system, gateway: gateway, publicPlaylists: publicPlaylists)
         playback = SystemPlaybackLinkResolver(system: system, device: device, gateway: gateway)
         qualities = SongQualityRepository(system: system, gateway: gateway, device: device)

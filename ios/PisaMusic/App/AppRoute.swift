@@ -4,6 +4,9 @@ enum AppRoute: Hashable {
     case dailyRecommendation
     case roaming
     case musicSpace
+    case cloudMusicBrowse
+    case cloudMusicSubmit
+    case cloudMusicHistory
     case radarPlaylist
     case radio
     case cloud
@@ -33,6 +36,9 @@ enum AppRoute: Hashable {
         case .dailyRecommendation: "每日推荐"
         case .roaming: "随听空间"
         case .musicSpace: "音乐空间"
+        case .cloudMusicBrowse: "搜索云盘"
+        case .cloudMusicSubmit: "我要投稿"
+        case .cloudMusicHistory: "投稿记录"
         case .radarPlaylist: "雷达歌单"
         case .radio: "FM"
         case .cloud: "云盘"
@@ -64,6 +70,9 @@ enum AppRoute: Hashable {
         case .dailyRecommendation: "calendar"
         case .roaming: "record.circle"
         case .musicSpace: "icloud.fill"
+        case .cloudMusicBrowse: "magnifyingglass"
+        case .cloudMusicSubmit: "icloud.and.arrow.up"
+        case .cloudMusicHistory: "clock.arrow.circlepath"
         case .radarPlaylist: "dot.radiowaves.left.and.right"
         case .radio: "radio"
         case .cloud: "icloud"

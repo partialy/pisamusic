@@ -55,6 +55,12 @@ final class CatalogResource<Value> {
         pending = task
         await task.value
     }
+    func loadNext(cursor: (Value) -> Int?, fetch: @escaping (Int) async throws -> Value,
+                  merge: @escaping (Value, Value) -> Value) async {
+        if let pending { await pending.value; return }
+        guard let value, let offset = cursor(value) else { return }
+        await submit(.next, expiresAt: expiresAt) { merge(value, try await fetch(offset)) }
+    }
 }
 
 struct CatalogTrackPage {
@@ -72,11 +78,6 @@ struct CatalogTrackPage {
 
 extension CatalogResource where Value == CatalogTrackPage {
     func loadNext(_ operation: @escaping (Int) async throws -> CatalogTrackPage) async {
-        if let pending { await pending.value; return }
-        guard let page = value, let offset = page.nextOffset else { return }
-        await submit(.next, expiresAt: expiresAt) {
-            let next = try await operation(offset)
-            return page.appending(next)
-        }
+        await loadNext(cursor: \.nextOffset, fetch: operation, merge: { $0.appending($1) })
     }
 }

@@ -7,6 +7,7 @@ struct AppRouteDestination: View {
     var onClose: (() -> Void)? = nil
 
     @Environment(\.homeCatalog) private var homeCatalog
+    @Environment(\.cloudMusicStore) private var cloudMusic
     @Environment(\.searchRepository) private var searchRepository
 
     var body: some View {
@@ -44,11 +45,23 @@ struct AppRouteDestination: View {
             } else {
                 PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists, onClose: onClose)
             }
-        case .musicSpace:
-            if let homeCatalog {
-                HomeRemoteCollectionView(summary: HomeRemoteCollectionView.cloudSummary, home: homeCatalog, onClose: onClose)
+        case .musicSpace, .cloudMusicBrowse:
+            if let cloudMusic {
+                CloudMusicBrowser(repository: cloudMusic.repository, onClose: onClose)
             } else {
-                PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists, onClose: onClose)
+                MusicCollectionView(detail: catalog.library.cloud, onClose: onClose)
+            }
+        case .cloudMusicSubmit:
+            if let cloudMusic {
+                CloudMusicSubmissionView(store: cloudMusic, onClose: onClose)
+            } else {
+                FeaturePlaceholderView(route: route, onClose: onClose)
+            }
+        case .cloudMusicHistory:
+            if let cloudMusic {
+                CloudMusicHistoryView(store: cloudMusic, onClose: onClose)
+            } else {
+                FeaturePlaceholderView(route: route, onClose: onClose)
             }
         case .playlists:
             LibraryPlaylistDirectory(catalogPlaylists: catalog.library.playlists, onClose: onClose)

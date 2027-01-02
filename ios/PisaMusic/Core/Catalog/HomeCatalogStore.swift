@@ -12,7 +12,6 @@ final class HomeCatalogStore {
 
     let songs = CatalogResource<[TrackSummary]>()
     let playlists = CatalogResource<[MusicCollectionSummary]>()
-    let cloud = CatalogResource<CatalogTrackPage>()
     private(set) var topCards: [HomeTopCardSection] = HomeCatalogStore.topCardIDs.map { HomeTopCardSection(cardID: $0) }
     let repository: any HomeCatalogLoading
 
@@ -107,14 +106,6 @@ final class HomeCatalogStore {
             // 失败保留未完成状态，下次进入推荐或主动刷新可重试。
             updateTopCard(cardID) { $0.isLoading = false; $0.isLoaded = false }
         }
-    }
-
-    func loadCloud(force: Bool = false) async {
-        await cloud.load(force: force) { [repository] in try await repository.cloudTracks(offset: 0) }
-    }
-
-    func loadMoreCloud() async {
-        await cloud.loadNext { [repository] offset in try await repository.cloudTracks(offset: offset) }
     }
 
     private func updateTopCard(_ cardID: Int, _ mutate: (inout HomeTopCardSection) -> Void) {

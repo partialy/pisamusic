@@ -33,12 +33,10 @@ struct HomeRemoteCollectionView: View {
 
     static let dailySummary = MusicCollectionSummary(
         reference: .daily, title: "每日推荐", subtitle: "今日歌曲推荐", artwork: "HomeCloudFeature", trackCount: 0)
-    static let cloudSummary = MusicCollectionSummary(
-        reference: .cloud, title: "云盘音乐", subtitle: "公共云盘曲库", artwork: "HomeCloudFeature", trackCount: 0)
 
     static func supports(_ reference: MusicCollectionReference) -> Bool {
         switch reference {
-        case .daily, .cloud: true
+        case .daily: true
         case .playlist: HomePlaylistSource.parse(reference) != nil
         default: false
         }
@@ -61,9 +59,6 @@ struct HomeRemoteCollectionView: View {
                     home.updateRouting(bootstrapStore?.catalogRoutingKey)
                     await home.loadSongs()
                 }
-            case .cloud:
-                PagedMusicCollectionView(summary: summary, resource: home.cloud, onClose: onClose,
-                    load: { await home.loadCloud(force: $0) }, loadNext: home.loadMoreCloud, refreshWhenRoutingChanges: false)
             default:
                 if let target = HomePlaylistSource.parse(summary.reference) {
                     PagedMusicCollectionView(summary: summary, resource: playlist, onClose: onClose, load: { force in

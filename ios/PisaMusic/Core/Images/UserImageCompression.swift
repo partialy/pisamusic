@@ -11,9 +11,9 @@ nonisolated struct CompressedUserImage: Sendable {
 
 nonisolated enum UserImageCompression {
     enum Policy: Sendable {
-        case avatar
+        case avatar, cloudCover
         var maxSide: Int { 1024 }
-        var targetBytes: Int { 300 * 1024 }
+        var targetBytes: Int { (self == .avatar ? 300 : 500) * 1024 }
     }
 
     static func compress(_ input: Data, policy: Policy) throws -> CompressedUserImage {
@@ -43,7 +43,8 @@ nonisolated enum UserImageCompression {
                     CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: quality, kCGImageDestinationBackgroundColor: CGColor(gray: 1, alpha: 1)] as CFDictionary)
                     if CGImageDestinationFinalize(destination), bytes.length > 0, bytes.length <= policy.targetBytes {
                         let webp = format == .webP
-                        return CompressedUserImage(data: bytes as Data, fileName: "avatar-\(UUID().uuidString.lowercased()).\(webp ? "webp" : "jpg")", mimeType: webp ? "image/webp" : "image/jpeg")
+                        let prefix = policy == .avatar ? "avatar" : "cover"
+                        return CompressedUserImage(data: bytes as Data, fileName: "\(prefix)-\(UUID().uuidString.lowercased()).\(webp ? "webp" : "jpg")", mimeType: webp ? "image/webp" : "image/jpeg")
                     }
                 }
                 if side == minimum { break }

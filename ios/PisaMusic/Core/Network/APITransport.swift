@@ -21,7 +21,7 @@ nonisolated private final class NoRedirectDelegate: NSObject, URLSessionTaskDele
 nonisolated final class APITransport: Sendable {
     private let session: URLSession
 
-    init() {
+    init(resourceTimeout: TimeInterval = 65) {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
@@ -29,13 +29,21 @@ nonisolated final class APITransport: Sendable {
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 65
+        config.timeoutIntervalForResource = resourceTimeout
         session = URLSession(configuration: config, delegate: NoRedirectDelegate(), delegateQueue: nil)
     }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try await perform { try await session.data(for: request) }
+    }
+
+    func upload(_ request: URLRequest, file: URL) async throws -> (Data, HTTPURLResponse) {
+        try await perform { try await session.upload(for: request, fromFile: file) }
+    }
+
+    private func perform(_ operation: () async throws -> (Data, URLResponse)) async throws -> (Data, HTTPURLResponse) {
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await operation()
             try Task.checkCancellation()
             guard let http = response as? HTTPURLResponse else { throw APIError.invalidResponse }
             return (data, http)

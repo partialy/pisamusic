@@ -101,6 +101,7 @@ struct DashboardSectionHeader: View {
     let title: String
     var tone: FeatureTone = .sky
     var destination: AppRoute? = nil
+    var actionTitle = "查看更多"
 
     var body: some View {
         HStack(spacing: 7) {
@@ -115,7 +116,7 @@ struct DashboardSectionHeader: View {
             if let destination {
                 AppRouteLink(route: destination) {
                     HStack(spacing: 3) {
-                        Text("查看更多")
+                        Text(actionTitle)
                         PisaIcon("chevron.right", size: 22)
                     }
                     .font(.caption.weight(.medium))

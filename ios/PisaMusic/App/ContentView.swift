@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 extension EnvironmentValues {
+    @Entry var cloudMusicStore: CloudMusicStore? = nil
     @Entry var usesSearchTab = false
     @Entry var dockScrollMargin: CGFloat = 76
     @Entry var bootstrapStore: AppBootstrapStore? = nil
@@ -20,6 +21,7 @@ struct ContentView: View {
         style: UIDevice.current.userInterfaceIdiom == .pad ? .slide : .jelly
     )
     @State private var homeCatalog: HomeCatalogStore?
+    @State private var cloudMusic: CloudMusicStore?
     @State private var searchHistory = SearchHistoryStore()
     @State private var collectionFavorites = CollectionFavoritesStore()
     @State private var libraryPlaylists: LibraryPlaylistStore
@@ -44,10 +46,11 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
 
-    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, libraryPlaylistStore: LibraryPlaylistStore? = nil, account: AccountSessionStore? = nil) {
+    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, cloudRepository: CloudMusicRepository? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, libraryPlaylistStore: LibraryPlaylistStore? = nil, account: AccountSessionStore? = nil) {
         self.catalog = catalog
         self.bootstrapStore = bootstrapStore
         self.searchRepository = searchRepository
+        _cloudMusic = State(initialValue: cloudRepository.map { CloudMusicStore(repository: $0) })
         _homeCatalog = State(initialValue: homeRepository.map { HomeCatalogStore(repository: $0) })
         _rootSidebar = State(initialValue: RootSidebarStore(mock: bootstrapStore == nil))
         let account = account ?? AccountSessionStore(demoProfile: catalog.library.profile)
@@ -88,6 +91,7 @@ struct ContentView: View {
         .environment(\.isPhoneLayoutPreview, isPhonePreviewActive)
         .environment(\.bootstrapStore, bootstrapStore)
         .environment(\.homeCatalog, homeCatalog)
+        .environment(\.cloudMusicStore, cloudMusic)
         .environment(\.searchRepository, searchRepository)
         .environment(\.postMessage, { message = $0 })
         .environment(\.openTrackDetail, { trackDetail = $0 })

@@ -33,17 +33,6 @@ private struct AvatarTicketRequest: Encodable {
     let uploadProtocol = 2
 }
 
-struct ImageUploadTicket: Decodable {
-    let method: String
-    let provider: String
-    let sessionId: String
-    let key: String
-    let uploadUrl: String
-    let uploadToken: String?
-    let expiresAt: Int64
-    let headers: [String: String]?
-}
-
 /// 资料、验证码与头像上传复用系统鉴权。对象存储直传不携带用户 JWT。
 final class AccountProfileAPI {
     private let system: SystemAPIClient
@@ -95,7 +84,7 @@ final class AccountProfileAPI {
 
     func uploadAvatar(_ image: CompressedUserImage, token: String, validateSession: () throws -> Void) async throws -> ServerAccountSession {
         try validateSession()
-        let ticket: ImageUploadTicket = try await system.request(.post, path: "/api/auth/avatar/upload-token",
+        let ticket: StorageUploadTicket = try await system.request(.post, path: "/api/auth/avatar/upload-token",
             body: AvatarTicketRequest(fileName: image.fileName, fileSize: image.data.count, mimeType: image.mimeType), credentials: .init(userToken: token))
         do {
             try validateSession()

@@ -5,11 +5,14 @@ struct HomeView: View {
     private struct LoadKey: Hashable {
         let section: HomeSection
         let routing: CatalogRoutingKey?
+        let cloudIdentity: Int?
     }
     let feed: HomeRecommendationFeed
     @Environment(AppRouter.self) private var router
     @Environment(\.bootstrapStore) private var bootstrapStore
     @Environment(\.homeCatalog) private var homeCatalog
+    @Environment(\.cloudMusicStore) private var cloudMusic
+    @Environment(AccountSessionStore.self) private var account: AccountSessionStore?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -58,31 +61,8 @@ struct HomeView: View {
                 HomeFocusCards()
                 HomeRecommendationSections(feed: feed, viewportSize: viewportSize)
             case .cloud:
-                let page = homeCatalog?.cloud.value
-                let tracks = homeCatalog == nil ? feed.cloudTracks : page?.tracks ?? []
-                let count = homeCatalog == nil ? feed.cloudTracks.count : page?.total
-                let route = homeCatalog == nil ? AppRoute.cloud : .collection(HomeRemoteCollectionView.cloudSummary)
-                FeatureCard(
-                    route: route, subtitle: count.map { "\($0) 首云端歌曲" } ?? "浏览公共云盘曲库",
-                    tone: .sky, prominent: true)
-                DashboardSectionHeader(title: "云盘音乐")
-                if let homeCatalog, page == nil {
-                    CatalogLoadFeedback(title: "云盘音乐", failed: homeCatalog.cloud.failed) {
-                        await homeCatalog.loadCloud(force: true)
-                    }
-                } else if tracks.isEmpty {
-                    DashboardEmptyState(symbol: "icloud", message: "暂无云端歌曲", artwork: "DefaultTrackCover")
-                } else {
-                    ForEach(tracks) { track in
-                        TrackRow(track: track, queue: tracks, queueTitle: "音乐云盘")
-                    }
-                    if let homeCatalog, let offset = page?.nextOffset {
-                        TrackListPagingFooter(page: .init(offset: offset, isLoading: homeCatalog.cloud.isLoading, failed: homeCatalog.cloud.failed) {
-                            await homeCatalog.loadMoreCloud()
-                        })
-                        .id(offset)
-                    }
-                }
+                CloudMusicDashboard(store: cloudMusic, previewTracks: feed.cloudTracks,
+                                    availableWidth: viewportSize.width - 2 * (horizontalSizeClass == .regular ? 28 : 16))
             case .playlists:
                 DashboardSectionHeader(title: "精选歌单", tone: .violet)
                 if let homeCatalog {
@@ -98,7 +78,8 @@ struct HomeView: View {
                 }
             }
         }
-        .task(id: LoadKey(section: router.homeSection, routing: bootstrapStore?.catalogRoutingKey)) { await loadSection() }
+        .task(id: LoadKey(section: router.homeSection, routing: router.homeSection == .cloud ? nil : bootstrapStore?.catalogRoutingKey,
+                           cloudIdentity: router.homeSection == .cloud ? account?.identityGeneration : nil)) { await loadSection() }
         .refreshable {
             await bootstrapStore?.load(force: true)
             await loadSection(force: true)
@@ -127,12 +108,16 @@ struct HomeView: View {
     }
 
     private func loadSection(force: Bool = false) async {
+        if router.homeSection == .cloud {
+            await cloudMusic?.loadOverview(identity: account?.playbackIdentity ?? .init(), force: force)
+            return
+        }
         guard let homeCatalog else { return }
         homeCatalog.updateRouting(bootstrapStore?.catalogRoutingKey)
         switch router.homeSection {
         case .recommendation: await homeCatalog.loadRecommendations(force: force)
-        case .cloud: await homeCatalog.loadCloud(force: force)
         case .playlists: await homeCatalog.loadPlaylists(force: force)
+        case .cloud: break
         }
     }
 

@@ -2,7 +2,8 @@ extension AppRoute {
     var tone: FeatureTone {
         switch self {
         case .favorites, .thirdPartyFavorites, .dailyRecommendation, .listenTogether: .rose
-        case .search, .musicSpace, .cloud, .localMusic, .localMusicGroup, .account, .login, .accountFeature, .notifications, .sidebarFeature: .sky
+        case .search, .musicSpace, .cloud, .cloudMusicBrowse, .cloudMusicSubmit, .cloudMusicHistory,
+             .localMusic, .localMusicGroup, .account, .login, .accountFeature, .notifications, .sidebarFeature: .sky
         case .collection, .radarPlaylist, .playlistSquare, .radio, .history, .favoriteArtists: .violet
         case .downloads, .roaming: .emerald
         case .playlists, .checkIn, .faq, .settings: .amber
@@ -19,6 +20,9 @@ extension AppRoute {
         case .radarPlaylist: "同频好歌探索"
         case .radio: "发现喜欢的声音"
         case .cloud: "云端音乐收藏"
+        case .cloudMusicBrowse: "搜索共享曲库"
+        case .cloudMusicSubmit: "分享音乐"
+        case .cloudMusicHistory: "查看投稿进度"
         case .playlistSquare: "发现更多歌单"
         case .listenTogether: "和朋友分享音乐"
         case .checkIn: "每日签到"
