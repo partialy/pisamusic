@@ -312,6 +312,12 @@ final class NativePlaybackService: PlaybackService {
                     guard self.generation == expected, !Task.isCancelled else { return }
                     if let source = track.syncSource { self.saveQuality(nil, source: source) }
                     result = try await resolver.resolve(track: track, quality: choice, identity: scope)
+                } catch PlaybackLinkError.unavailable where newSession && exactKey != nil {
+                    guard self.generation == expected, !Task.isCancelled else { return }
+                    result = try await resolver.resolve(track: track, quality: .standard, identity: scope)
+                } catch let error as APIError where newSession && exactKey != nil && error.httpStatus == 502 {
+                    guard self.generation == expected, !Task.isCancelled else { return }
+                    result = try await resolver.resolve(track: track, quality: .standard, identity: scope)
                 }
                 try Task.checkCancellation()
                 let active = identityProvider()

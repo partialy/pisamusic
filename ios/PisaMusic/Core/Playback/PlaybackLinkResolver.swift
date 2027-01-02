@@ -152,7 +152,10 @@ enum PlaybackQualityRouter {
         let value = key.split(separator: ":").last.map(String.init) ?? key
         switch value {
         case "128", "128000", "standard", "low": return "标准"
-        case "320", "320000", "higher", "high", "exhigh": return key.hasPrefix("kg:high") || key.hasPrefix("kg-lite:high") ? "Hi-Res" : "高品"
+        case "320", "320000", "higher", "high", "exhigh":
+            if key == "kg:high" { return label ?? "无损" }
+            if key == "kg-lite:high" { return "Hi-Res" }
+            return "高品"
         case "flac", "lossless": return "SQ 无损"
         case "hires": return "Hi-Res"
         case "jymaster", "master", "viper_tape": return "母带"
