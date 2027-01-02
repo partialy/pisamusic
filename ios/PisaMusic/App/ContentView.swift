@@ -32,7 +32,7 @@ struct ContentView: View {
     @Environment(PlaybackStore.self) private var playback
     @Environment(AppDialogQueue.self) private var sharedDialogs: AppDialogQueue?
     @State private var redemption = RedemptionStore()
-    @State private var thirdPartyAccounts = ThirdPartyAccountStore()
+    @State private var thirdPartyAccounts: ThirdPartyAccountStore
     @State private var cardNotifications = PisaCardNotificationCenter()
     @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
@@ -63,6 +63,7 @@ struct ContentView: View {
         let account = account ?? AccountSessionStore(demoProfile: catalog.library.profile)
         _accountSession = State(initialValue: account)
         _accountLibrary = State(initialValue: AccountLibraryStore(account: account))
+        _thirdPartyAccounts = State(initialValue: ThirdPartyAccountStore(mock: bootstrapStore == nil, services: account.services, initialAccountID: account.userID))
         _searchHistory = State(initialValue: SearchHistoryStore(persistent: searchRepository != nil))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog, repository: searchRepository))
         _libraryPlaylists = State(initialValue: libraryPlaylistStore ?? LibraryPlaylistStore())
@@ -271,6 +272,7 @@ struct ContentView: View {
             if signedIn { pendingQuotaLogin = false }
         }
         .task(id: accountSession.identityGeneration) {
+            thirdPartyAccounts.configureAccountScope(userID: accountSession.userID)
             downloadManager?.accountDidChange()
             playback.configureAccountLibrary(accountLibrary, playbackFeedback: { text, success in
                 message = .init(text, tone: success ? .info : .error)

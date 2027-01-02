@@ -157,7 +157,7 @@ struct LibraryShortcutCards: View {
         } label: {
             HStack(spacing: 6) {
                 TrackSourceBadge(identity: .platform(provider.musicSource))
-                Text(accountLibrary.isActive ? "待接入" : thirdPartyAccounts.status(for: provider))
+                Text(thirdPartyAccounts.status(for: provider))
                     .font(.caption)
                     .foregroundStyle(PisaTheme.secondary)
                     .lineLimit(1)

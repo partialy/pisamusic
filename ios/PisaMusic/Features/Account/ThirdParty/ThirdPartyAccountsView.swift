@@ -6,6 +6,7 @@ struct ThirdPartyAccountsView: View {
     @Environment(ThirdPartyAccountStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var loginRequest: ThirdPartyLoginRequest?
+    @State private var webLoginSpec: WebMusicLoginSpec?
     @State private var dialog: PisaDialog?
     @State private var notice: PisaMessage?
     @State private var importPresented = false
@@ -17,17 +18,17 @@ struct ThirdPartyAccountsView: View {
             PisaModalHeader(title: "三方账号管理", showsClose: isCard, titleIdentifier: "accountFeature.title", backIdentifier: "accountFeature.back", onBack: dismiss.callAsFunction) {
                 Menu {
                     Button {
-                        refresh()
+                        Task { await refresh() }
                     } label: {
                         Label("批量刷新", systemImage: "arrow.clockwise")
                     }
-                    .disabled(store.accounts.isEmpty)
+                    .disabled(store.accounts.isEmpty || store.isRefreshing)
                     Button(role: .destructive) {
                         confirmClear()
                     } label: {
                         Label("全部清除", systemImage: "trash")
                     }
-                    .disabled(store.accounts.isEmpty)
+                    .disabled(store.accounts.isEmpty || store.isRefreshing)
                 } label: {
                     PisaIcon("ellipsis", size: 23, weight: .semibold)
                         .frame(width: 44, height: 44)
@@ -42,15 +43,16 @@ struct ThirdPartyAccountsView: View {
                         Toggle("自动刷新凭据", isOn: $store.autoRefresh)
                             .font(.subheadline.weight(.semibold))
                             .tint(PisaTheme.brand)
+                            .disabled(store.isRefreshing)
                             .accessibilityIdentifier("thirdParty.autoRefresh")
-                        Text(verbatim: "按各平台周期自动续期：KG 20~25天、WY 30~170天、QQ 48~68h；KL 请从 KLAUTO 导入")
+                        Text(verbatim: "按各平台周期自动续期：KG 20~25天、WY 30~170天、QQ 48~68h；KL 不参与自动续期")
                             .font(.caption)
                             .foregroundStyle(PisaTheme.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Text("上次刷新 \(lastRefreshText)")
                             Spacer(minLength: 6)
-                            Text("上次结果：\(store.lastResult)")
+                            Text("上次结果：\(store.isRefreshing ? "刷新中…" : store.lastResult)")
                         }
                         .font(.caption2)
                         .foregroundStyle(PisaTheme.secondary)
@@ -67,7 +69,7 @@ struct ThirdPartyAccountsView: View {
                         }
                     }
 
-                    Text("当前为模拟账号管理，凭据和刷新结果仅用于预览。")
+                    Text(store.isMock ? "当前为模拟账号管理，凭据和刷新结果仅用于预览。" : "凭据仅加密保存在本机钥匙串，不与 Pisa 账号混用。")
                         .font(.caption)
                         .foregroundStyle(PisaTheme.tertiary)
                         .frame(maxWidth: .infinity, alignment: .center)
@@ -80,7 +82,11 @@ struct ThirdPartyAccountsView: View {
             .scrollBounceBehavior(.basedOnSize)
 
             PisaActionButton(title: "导入歌单", symbol: "square.and.arrow.down") {
-                importPresented = true
+                if store.isMock {
+                    importPresented = true
+                } else {
+                    notice = .init("三方歌单导入将在后续版本接入", tone: .info)
+                }
             }
             .disabled(store.importProviders.isEmpty)
             .accessibilityIdentifier("thirdParty.import")
@@ -92,11 +98,26 @@ struct ThirdPartyAccountsView: View {
         .background(PisaTheme.canvas.ignoresSafeArea())
         .pisaDialog($dialog)
         .pisaToast($notice, identifier: "thirdParty.notice")
+        .task {
+            await store.validateOnAppear()
+            if let error = store.lastError {
+                notice = .init(error, tone: .warning)
+            }
+        }
         .sheet(item: $loginRequest) { request in
-            PisaModal(size: .compact, phoneDetents: [.height(520), .large]) {
+            PisaModal(size: .compact, phoneDetents: [.height(540), .large]) {
                 ThirdPartyLoginView(request: request) {
-                    notice = .init("\(request.provider.title)模拟登录成功", tone: .success)
+                    notice = .init("\(request.provider.title)登录成功", tone: .success)
                 }
+            }
+        }
+        .sheet(item: Binding(
+            get: { webLoginSpec.map { WebSpecBox(spec: $0) } },
+            set: { webLoginSpec = $0?.spec }
+        )) { box in
+            ThirdPartyWebLoginSheet(spec: box.spec) { cookies, storage in
+                try await store.importWebCookie(provider: box.spec.provider, cookieMap: cookies, localStorage: storage)
+                notice = .init("\(box.spec.provider.title)凭据已保存", tone: .success)
             }
         }
         .sheet(isPresented: $importPresented) {
@@ -108,17 +129,23 @@ struct ThirdPartyAccountsView: View {
         }
     }
 
+    private struct WebSpecBox: Identifiable {
+        let spec: WebMusicLoginSpec
+        var id: ThirdPartyProvider { spec.provider }
+    }
+
     private var lastRefreshText: String {
         store.lastRefresh?.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "zh_CN"))) ?? "暂无"
     }
 
     @ViewBuilder
     private func accountRow(_ provider: ThirdPartyProvider) -> some View {
+        let checking = store.checkingProviders.contains(provider)
         if let account = store.accounts[provider] {
-            if account.validity == .expired {
+            if !account.isWebOnly && account.validity == .expired {
                 HStack(spacing: 0) {
                     Button { openLogin(provider) } label: {
-                        ThirdPartyAccountRow(provider: provider, account: account, showsMore: false)
+                        ThirdPartyAccountRow(provider: provider, account: account, isChecking: checking, showsMore: false)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("thirdParty.account.\(provider.rawValue)")
@@ -138,13 +165,13 @@ struct ThirdPartyAccountsView: View {
                 Menu {
                     accountActions(provider)
                 } label: {
-                    ThirdPartyAccountRow(provider: provider, account: account)
+                    ThirdPartyAccountRow(provider: provider, account: account, isChecking: checking)
                 }
                 .accessibilityIdentifier("thirdParty.account.\(provider.rawValue)")
             }
         } else {
             Button { openLogin(provider) } label: {
-                ThirdPartyAccountRow(provider: provider, account: nil)
+                ThirdPartyAccountRow(provider: provider, account: nil, isChecking: checking)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("thirdParty.account.\(provider.rawValue)")
@@ -153,39 +180,47 @@ struct ThirdPartyAccountsView: View {
 
     @ViewBuilder
     private func accountActions(_ provider: ThirdPartyProvider) -> some View {
-        Button { refresh(provider) } label: { Label("刷新", systemImage: "arrow.clockwise") }
-        Button { openLogin(provider) } label: { Label("重新登录", systemImage: "person.crop.circle") }
-        if provider == .kl {
-            Button("从 KLAUTO 导入") { openLogin(provider, method: .klAuto) }
+        if provider.isCorePlatform {
+            Button { Task { await refresh(provider) } } label: { Label("刷新", systemImage: "arrow.clockwise") }
         }
+        Button { openLogin(provider) } label: { Label("重新登录", systemImage: "person.crop.circle") }
         Button(role: .destructive) { confirmClear(provider) } label: {
             Label("清除", systemImage: "trash")
         }
     }
 
-    private func openLogin(_ provider: ThirdPartyProvider, method: ThirdPartyLoginMethod? = nil) {
-        loginRequest = ThirdPartyLoginRequest(provider: provider, method: method)
+    private func openLogin(_ provider: ThirdPartyProvider) {
+        if provider.isWebOnlyPlatform, !store.isMock, let spec = WebMusicLoginSpec.spec(for: provider) {
+            webLoginSpec = spec
+            return
+        }
+        loginRequest = ThirdPartyLoginRequest(provider: provider)
     }
 
     private func confirmClear(_ provider: ThirdPartyProvider? = nil) {
         let name = provider?.title ?? "全部三方账号"
         dialog = PisaDialog(
             title: "清除登录",
-            message: "确定清除\(name)的模拟登录信息？",
+            message: "确定清除\(name)的登录信息？",
             confirmTitle: "确认清除",
             destructive: true
         ) {
             store.clear(provider)
-            notice = .init("已清除\(name)模拟登录", tone: .success)
+            notice = .init("已清除\(name)登录信息", tone: .success)
         }
     }
 
-    private func refresh(_ provider: ThirdPartyProvider? = nil) {
-        let result = store.refresh(provider)
-        if result.failure == 0 {
-            notice = .init("模拟刷新成功", tone: .success)
+    private func refresh(_ provider: ThirdPartyProvider? = nil) async {
+        let result = await store.refresh(provider)
+        if !result.failedProviders.isEmpty {
+            let names = result.failedProviders.map(\.title).joined(separator: "、")
+            notice = .init("刷新失败：\(names)", tone: .warning)
+        } else if result.expired == 0 && result.success > 0 {
+            notice = .init("刷新成功", tone: .success)
+        } else if result.expired > 0 {
+            notice = .init("刷新完成，\(result.expired) 个账号过期，请重新登录。", tone: .warning)
         } else {
-            notice = .init("模拟刷新完成，\(result.failure) 个账号过期，请重新登录。", tone: .warning)
+            notice = .init("暂无可刷新的账号", tone: .info)
         }
     }
 }
