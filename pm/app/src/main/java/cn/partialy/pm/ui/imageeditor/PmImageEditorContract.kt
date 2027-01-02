@@ -20,6 +20,7 @@ data class PmImageEditorRequest(
     val enableCrop: Boolean = true,
     val enableDoodle: Boolean = true,
     val enableMosaic: Boolean = true,
+    /** 保留既有调用参数；编辑器现统一执行原图字节、尺寸和解码校验。 */
     val validateUploadSources: Boolean = false,
     val cropAspectRatio: Float? = null,
     val initialTool: PmEditorToolMode = PmEditorToolMode.NONE,

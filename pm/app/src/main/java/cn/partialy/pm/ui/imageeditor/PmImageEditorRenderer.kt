@@ -12,10 +12,16 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
+import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import cn.partialy.pm.ui.imageupload.ImageUploadController
+import cn.partialy.pm.utils.imagecache.disableSharedImageCache
+import coil.Coil
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -43,6 +49,7 @@ internal object PmImageEditorRenderer {
         uri: Uri,
         history: PmImageEditHistory,
         maxEdge: Int = WORKING_EDGE,
+        allowSvg: Boolean = false,
     ): PmImageEditSnapshot {
         val bytes = ImageUploadController.readSourceBytes(context, uri)
         val fingerprint = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
@@ -52,19 +59,35 @@ internal object PmImageEditorRenderer {
         checkCancelled()
         var width = 0
         var height = 0
-        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
-            width = info.size.width
-            height = info.size.height
+        val bitmap = if (allowSvg && context.contentResolver.getType(uri) == "image/svg+xml") {
+            // IM 原图策略允许 SVG，复用现有 Coil SVG 解码器，输入使用已经限量读取的副本。
+            val request = ImageRequest.Builder(context.applicationContext)
+                .data(ByteBuffer.wrap(bytes))
+                .size(maxEdge)
+                .allowHardware(false)
+                .disableSharedImageCache()
+                .build()
+            val result = runBlocking { Coil.imageLoader(context).execute(request) } as? SuccessResult
+            val rendered = (result?.drawable as? BitmapDrawable)?.bitmap ?: error("无法读取图片")
+            width = rendered.width
+            height = rendered.height
             ImageUploadController.validateSourceDimensions(width, height)
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-            val edge = maxOf(width, height)
-            if (edge > maxEdge) {
-                val scale = maxEdge.toDouble() / edge
-                decoder.setTargetSize(
-                    (width * scale).roundToInt().coerceAtLeast(1),
-                    (height * scale).roundToInt().coerceAtLeast(1),
-                )
+            rendered
+        } else {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                width = info.size.width
+                height = info.size.height
+                ImageUploadController.validateSourceDimensions(width, height)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+                val edge = maxOf(width, height)
+                if (edge > maxEdge) {
+                    val scale = maxEdge.toDouble() / edge
+                    decoder.setTargetSize(
+                        (width * scale).roundToInt().coerceAtLeast(1),
+                        (height * scale).roundToInt().coerceAtLeast(1),
+                    )
+                }
             }
         }
         val initial = PmImageEditSnapshot(bitmap, bitmap, emptyList(), history.copy(fingerprint = fingerprint), width, height)

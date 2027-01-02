@@ -485,6 +485,7 @@ class PmImageEditorActivity : BaseActivity() {
                         runInterruptible(PmImageEditorRenderer.dispatcher) {
                             val value = PmImageEditorRenderer.load(
                                 this@PmImageEditorActivity, uri, history, maxEdge = dp(96),
+                                allowSvg = allowOriginalToggle,
                             )
                             if (value.strokes.isEmpty()) value.workingBitmap
                             else PmImageEditorRenderer.composite(value.workingBitmap, value.strokes)
@@ -518,7 +519,7 @@ class PmImageEditorActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val decoded = runInterruptible(PmImageEditorRenderer.dispatcher) {
-                    PmImageEditorRenderer.load(this@PmImageEditorActivity, uri, history)
+                    PmImageEditorRenderer.load(this@PmImageEditorActivity, uri, history, allowSvg = allowOriginalToggle)
                 }
                 if (currentIndex != index || isFinishing) return@launch
                 boundIndex = index
@@ -631,6 +632,7 @@ class PmImageEditorActivity : BaseActivity() {
                         val value = PmImageEditorRenderer.load(
                             this@PmImageEditorActivity, srcUri, history,
                             maxEdge = if (history.isEdited) 2048 else 96,
+                            allowSvg = allowOriginalToggle,
                         )
                         if (!history.isEdited) {
                             Triple(srcUri.toString(), value.sourceWidth, value.sourceHeight)

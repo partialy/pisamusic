@@ -55,6 +55,7 @@ import cn.partialy.pm.im.ImRealtimeUiEvent
 import cn.partialy.pm.im.ImRepository
 import cn.partialy.pm.im.ImSessionCoordinator
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.network.discovery.awaitResult
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
@@ -1750,6 +1751,7 @@ class ImChatFragment : Fragment() {
             items = items,
             initialIndex = index,
             title = peerName.ifBlank { getString(R.string.im_chat_panel_image) },
+            disableDiskCache = true,
         )
     }
 
@@ -1757,25 +1759,38 @@ class ImChatFragment : Fragment() {
         val url = msg.payload?.url?.trim().orEmpty()
         if (url.isEmpty()) return
         val appContext = requireContext().applicationContext
+        val limit = imSessionCoordinator.unreadState.value.effectiveAttachmentPolicy.imageMaxSizeBytes
         viewLifecycleOwner.lifecycleScope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                runCatching {
-                    val req = Request.Builder().url(url).get().build()
-                    val (bytes, contentType) = downloadClient.newCall(req).execute().use { resp ->
-                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                        val body = resp.body?.bytes() ?: error("empty")
-                        body to (resp.header("Content-Type") ?: msg.payload?.mimeType ?: "image/webp")
-                    }
+            val saved = try {
+                val req = Request.Builder().url(url).get().build()
+                val call = downloadClient.newCall(req)
+                call.awaitResult { response ->
+                    if (!response.isSuccessful) return@awaitResult false
+                    val body = response.body ?: return@awaitResult false
+                    if (body.contentLength() > limit) return@awaitResult false
                     val safeExt = msg.payload?.ext?.takeIf { it.isNotBlank() } ?: "webp"
                     val fileName = msg.payload?.fileName?.takeIf { it.isNotBlank() }
                         ?: "pisa_im_${System.currentTimeMillis()}.$safeExt"
-                    PmImageExportHelper.saveBytesToGallery(
-                        appContext = appContext,
-                        bytes = bytes,
-                        fileName = fileName,
-                        mimeType = contentType.substringBefore(';'),
-                    )
-                }.getOrDefault(false)
+                    val mime = response.header("Content-Type") ?: msg.payload?.mimeType ?: "image/webp"
+                    PmImageExportHelper.saveToGallery(appContext, fileName, mime) { output ->
+                        body.byteStream().use { input ->
+                            val buffer = ByteArray(32 * 1024)
+                            var total = 0L
+                            while (!call.isCanceled()) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (count > limit - total) return@saveToGallery false
+                                output.write(buffer, 0, count)
+                                total += count
+                            }
+                            !call.isCanceled() && total > 0 && (body.contentLength() < 0 || total == body.contentLength())
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
             }
             if (saved) {
                 PmMessage.success(requireActivity(), R.string.im_chat_image_saved)

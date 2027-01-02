@@ -8,6 +8,8 @@ import coil.annotation.ExperimentalCoilApi
 import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -182,4 +184,10 @@ object PmImageCache {
         }
         return trimmed
     }
+}
+
+/** 私有附件仅随当前视图持有，禁止按公开 URL 跨账号命中共享缓存。 */
+internal fun ImageRequest.Builder.disableSharedImageCache() = apply {
+    memoryCachePolicy(CachePolicy.DISABLED)
+    diskCachePolicy(CachePolicy.DISABLED)
 }

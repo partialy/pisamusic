@@ -5,7 +5,6 @@ import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.util.TypedValue
@@ -31,14 +30,16 @@ import coil.Coil
 import coil.ImageLoader
 import coil.dispose
 import coil.load
-import coil.request.CachePolicy
+import cn.partialy.pm.utils.imagecache.disableSharedImageCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
 
 data class PreviewImageItem(
     val data: Any,
@@ -259,12 +260,12 @@ object ImagePreviewDialog {
         }
         binding.dialogPreviewPager.registerOnPageChangeCallback(pageCallback)
 
-        fun currentLoadedBitmap(): Bitmap? {
+        fun currentLoadedSource(): (() -> Bitmap?)? {
             val pos = binding.dialogPreviewPager.currentItem
             val holder = activeHolders.firstOrNull { it.bindingAdapterPosition == pos } ?: return null
             if (!holder.isLoaded) return null
             val drawable = holder.imageView.drawable ?: return null
-            return PmImageExportHelper.captureSoftwareBitmap(drawable)
+            return PmImageExportHelper.captureSource(drawable)
         }
 
         val appContext = context.applicationContext
@@ -283,9 +284,9 @@ object ImagePreviewDialog {
         }
 
         binding.dialogPreviewSaveButton.setOnClickListener {
-            if (saving) return@setOnClickListener
-            val bitmap = currentLoadedBitmap()
-            if (bitmap == null) {
+            if (saving || sharing) return@setOnClickListener
+            val source = currentLoadedSource()
+            if (source == null) {
                 showWarning(R.string.pm_image_preview_not_ready)
                 return@setOnClickListener
             }
@@ -293,15 +294,19 @@ object ImagePreviewDialog {
             binding.dialogPreviewSaveButton.isEnabled = false
             scope.launch {
                 val ok = try {
-                    withContext(Dispatchers.IO) {
-                        PmImageExportHelper.saveBitmapToGallery(appContext, bitmap)
+                    runInterruptible(Dispatchers.IO) {
+                        val bitmap = source() ?: return@runInterruptible false
+                        try {
+                            PmImageExportHelper.saveBitmapToGallery(appContext, bitmap)
+                        } finally {
+                            bitmap.recycle()
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     false
                 } finally {
-                    if (!bitmap.isRecycled) bitmap.recycle()
                     saving = false
                     binding.dialogPreviewSaveButton.isEnabled = true
                 }
@@ -313,37 +318,38 @@ object ImagePreviewDialog {
         }
 
         binding.dialogPreviewShareButton.setOnClickListener {
-            if (sharing) return@setOnClickListener
-            val bitmap = currentLoadedBitmap()
-            if (bitmap == null) {
+            if (sharing || saving) return@setOnClickListener
+            val source = currentLoadedSource()
+            if (source == null) {
                 showWarning(R.string.pm_image_preview_not_ready)
                 return@setOnClickListener
             }
             sharing = true
             binding.dialogPreviewShareButton.isEnabled = false
             scope.launch {
-                val shareIntent = try {
-                    withContext(Dispatchers.IO) {
-                        PmImageExportHelper.buildShareImageIntent(appContext, bitmap)
+                var pending: PmImageExportHelper.ShareImage? = null
+                var handedOff = false
+                try {
+                    runInterruptible(Dispatchers.IO) {
+                        val bitmap = source() ?: error("无法读取图片")
+                        try {
+                            pending = PmImageExportHelper.buildShareImageIntent(appContext, bitmap)
+                        } finally {
+                            bitmap.recycle()
+                        }
                     }
+                    if (!dialog.isShowing) return@launch
+                    val result = checkNotNull(pending)
+                    context.startActivity(Intent.createChooser(result.intent, context.getString(R.string.pm_image_preview_share)))
+                    handedOff = true
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    null
+                    if (dialog.isShowing) showError(R.string.pm_image_preview_share_failed)
                 } finally {
-                    if (!bitmap.isRecycled) bitmap.recycle()
+                    if (!handedOff) withContext(NonCancellable + Dispatchers.IO) { pending?.discard() }
                     sharing = false
                     binding.dialogPreviewShareButton.isEnabled = true
-                }
-                if (!dialog.isShowing) return@launch
-                if (shareIntent == null) {
-                    showError(R.string.pm_image_preview_share_failed)
-                } else {
-                    runCatching {
-                        context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.pm_image_preview_share)))
-                    }.onFailure {
-                        showError(R.string.pm_image_preview_share_failed)
-                    }
                 }
             }
         }
@@ -442,6 +448,7 @@ object ImagePreviewDialog {
     ) : RecyclerView.ViewHolder(container) {
         var isLoaded: Boolean = false
             private set
+        private var bindGeneration = 0
 
         fun bind(
             item: PreviewImageItem,
@@ -452,36 +459,47 @@ object ImagePreviewDialog {
             maxSizePx: Int?,
             disableDiskCache: Boolean,
         ) {
+            val generation = ++bindGeneration
             isLoaded = false
+            imageView.dispose()
+            imageView.setImageDrawable(null)
             imageView.resetZoom()
             progress.isVisible = true
             imageView.load(item.data, imageLoader) {
                 crossfade(true)
                 if (maxSizePx != null && maxSizePx > 0) size(maxSizePx)
-                if (disableDiskCache) diskCachePolicy(CachePolicy.DISABLED)
+                if (disableDiskCache) disableSharedImageCache()
                 if (placeholderRes != null) placeholder(placeholderRes)
                 if (errorRes != null) error(errorRes)
                 if (fallbackRes != null) fallback(fallbackRes)
                 listener(
                     onSuccess = { _, _ ->
-                        isLoaded = true
-                        progress.isVisible = false
+                        if (bindGeneration == generation) {
+                            isLoaded = true
+                            progress.isVisible = false
+                        }
                     },
                     onError = { _, _ ->
-                        isLoaded = false
-                        progress.isVisible = false
+                        if (bindGeneration == generation) {
+                            isLoaded = false
+                            progress.isVisible = false
+                        }
                     },
                     onCancel = {
-                        isLoaded = false
-                        progress.isVisible = false
+                        if (bindGeneration == generation) {
+                            isLoaded = false
+                            progress.isVisible = false
+                        }
                     },
                 )
             }
         }
 
         fun recycle() {
+            bindGeneration++
             isLoaded = false
             imageView.dispose()
+            imageView.setImageDrawable(null)
             imageView.resetZoom()
             progress.isVisible = false
         }

@@ -18,6 +18,7 @@ import cn.partialy.pm.im.ImAttachmentHelper
 import cn.partialy.pm.im.ImMessageDto
 import cn.partialy.pm.im.ImMessageSendStatus
 import cn.partialy.pm.im.ImMessageType
+import cn.partialy.pm.utils.imagecache.disableSharedImageCache
 import coil.load
 import coil.transform.CircleCropTransformation
 import java.text.SimpleDateFormat
@@ -141,6 +142,7 @@ class ImMessageAdapter(
                     val imageData: Any? = payload?.url?.takeIf { it.isNotBlank() }
                         ?: msg.localPreviewUri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
                     binding.peerMsgImageView.load(imageData) {
+                        disableSharedImageCache()
                         crossfade(true)
                         placeholder(R.drawable.bg_im_image_card)
                         error(R.drawable.bg_im_image_card)
@@ -226,6 +228,7 @@ class ImMessageAdapter(
                     val imageData: Any? = payload?.url?.takeIf { it.isNotBlank() }
                         ?: msg.localPreviewUri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
                     binding.selfMsgImageView.load(imageData) {
+                        disableSharedImageCache()
                         crossfade(true)
                         placeholder(R.drawable.bg_im_image_card)
                         error(R.drawable.bg_im_image_card)

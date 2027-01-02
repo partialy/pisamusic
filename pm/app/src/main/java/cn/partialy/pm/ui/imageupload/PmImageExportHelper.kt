@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -15,6 +14,8 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import coil.drawable.CrossfadeDrawable
 import java.io.File
+import java.io.InterruptedIOException
+import kotlinx.coroutines.CancellationException
 import java.io.OutputStream
 import java.util.UUID
 
@@ -25,34 +26,38 @@ internal object PmImageExportHelper {
 
     private const val SHARE_CACHE_RETENTION_MS = 24L * 3600L * 1000L
 
-    /**
-     * 将任意 [Drawable] 复制为独立的软件 [Bitmap.Config.ARGB_8888] 位图。
-     * - 对 `HARDWARE` 位图安全执行像素拷贝，避免后台线程 `compress` 崩溃。
-     * - 不持有 Coil 缓存原图引用；调用方须在导出结束后负责 `recycle()`。
-     */
-    fun captureSoftwareBitmap(drawable: Drawable): Bitmap? = runCatching {
+    /** 主线程只捕获独立绘制源引用，像素复制及绘制由调用方在后台完成。 */
+    fun captureSource(drawable: Drawable): (() -> Bitmap?)? {
         val target = (drawable as? CrossfadeDrawable)?.end ?: drawable
         if (target is BitmapDrawable) {
-            val source = target.bitmap ?: return@runCatching null
-            if (source.isRecycled) return@runCatching null
-            return@runCatching source.copy(Bitmap.Config.ARGB_8888, false)
+            val source = target.bitmap ?: return null
+            if (source.isRecycled) return null
+            return {
+                ImageUploadController.validateSourceDimensions(source.width, source.height)
+                source.copy(Bitmap.Config.ARGB_8888, false)
+            }
         }
-        val width = target.intrinsicWidth
-        val height = target.intrinsicHeight
-        if (width <= 0 || height <= 0) return@runCatching null
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val oldBounds = Rect(target.bounds)
-        try {
-            target.setBounds(0, 0, width, height)
-            target.draw(Canvas(bitmap))
-            bitmap
-        } catch (ex: Throwable) {
-            if (!bitmap.isRecycled) bitmap.recycle()
-            throw ex
-        } finally {
-            target.bounds = oldBounds
+        val independent = target.constantState?.newDrawable()?.mutate() ?: return null
+        val width = independent.intrinsicWidth
+        val height = independent.intrinsicHeight
+        if (width <= 0 || height <= 0) return null
+        return {
+            ImageUploadController.validateSourceDimensions(width, height)
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                independent.setBounds(0, 0, width, height)
+                independent.draw(Canvas(bitmap))
+                bitmap
+            } catch (error: Throwable) {
+                bitmap.recycle()
+                throw error
+            }
         }
-    }.getOrNull()
+    }
+
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("图片导出已取消")
+    }
 
     fun cleanupExpiredFiles(dir: File, retentionMs: Long = SHARE_CACHE_RETENTION_MS) {
         if (!dir.isDirectory) return
@@ -95,37 +100,26 @@ internal object PmImageExportHelper {
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
         return try {
+            checkInterrupted()
             val saved = resolver.openOutputStream(uri)?.use(writer) == true
+            checkInterrupted()
             if (!saved) {
                 resolver.delete(uri, null, null)
                 false
             } else {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                    resolver.update(uri, done, null, null)
+                    check(resolver.update(uri, done, null, null) > 0) { "图片保存失败" }
                 }
                 true
             }
+        } catch (cancelled: CancellationException) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw cancelled
         } catch (_: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             false
         }
-    }
-
-    fun saveBytesToGallery(
-        appContext: Context,
-        bytes: ByteArray,
-        fileName: String,
-        mimeType: String,
-        relativeSubDir: String = "PisaMusic",
-    ): Boolean = saveToGallery(
-        appContext = appContext,
-        fileName = fileName,
-        mimeType = mimeType,
-        relativeSubDir = relativeSubDir,
-    ) { stream ->
-        stream.write(bytes)
-        true
     }
 
     fun saveBitmapToGallery(
@@ -150,27 +144,39 @@ internal object PmImageExportHelper {
         }
     }
 
+    data class ShareImage(val intent: Intent, private val file: File) {
+        fun discard() { file.delete() }
+    }
+
     fun buildShareImageIntent(
         context: Context,
         bitmap: Bitmap,
         cacheSubDir: String = "pm_image_share",
-    ): Intent {
+    ): ShareImage {
         val shareDir = File(context.cacheDir, cacheSubDir).apply { mkdirs() }
         cleanupExpiredFiles(shareDir)
         val hasAlpha = bitmap.hasAlpha()
         val ext = if (hasAlpha) "png" else "jpg"
         val mime = if (hasAlpha) "image/png" else "image/jpeg"
         val file = File(shareDir, "share_${UUID.randomUUID().toString().replace("-", "").take(12)}.$ext")
-        file.outputStream().use { stream ->
-            val format = if (hasAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-            check(bitmap.compress(format, if (hasAlpha) 100 else 92, stream))
-        }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        return Intent(Intent.ACTION_SEND).apply {
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uri)
-            clipData = ClipData.newRawUri("image", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            checkInterrupted()
+            file.outputStream().use { stream ->
+                val format = if (hasAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                check(bitmap.compress(format, if (hasAlpha) 100 else 92, stream))
+            }
+            checkInterrupted()
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newRawUri("image", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            return ShareImage(intent, file)
+        } catch (error: Throwable) {
+            file.delete()
+            throw error
         }
     }
 }
