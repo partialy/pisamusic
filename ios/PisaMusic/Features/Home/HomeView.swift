@@ -2,6 +2,10 @@ import SwiftUI
 import UIKit
 
 struct HomeView: View {
+    private struct LoadKey: Hashable {
+        let section: HomeSection
+        let routing: CatalogRoutingKey?
+    }
     let feed: HomeRecommendationFeed
     @Environment(AppRouter.self) private var router
     @Environment(\.bootstrapStore) private var bootstrapStore
@@ -34,7 +38,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        DashboardScroll {
+        DashboardScroll(lazy: true) {
             switch router.homeSection {
             case .recommendation:
                 HomeFocusCards()
@@ -49,7 +53,7 @@ struct HomeView: View {
                     tone: .sky, prominent: true)
                 DashboardSectionHeader(title: "云盘音乐")
                 if let homeCatalog, page == nil {
-                    HomeCatalogFeedback(title: "云盘音乐", failed: homeCatalog.cloud.failed) {
+                    CatalogLoadFeedback(title: "云盘音乐", failed: homeCatalog.cloud.failed) {
                         await homeCatalog.loadCloud(force: true)
                     }
                 } else if tracks.isEmpty {
@@ -71,7 +75,7 @@ struct HomeView: View {
                     if let playlists = homeCatalog.playlists.value {
                         CollectionGrid(collections: playlists)
                     } else {
-                        HomeCatalogFeedback(title: "精选歌单", failed: homeCatalog.playlists.failed) {
+                        CatalogLoadFeedback(title: "精选歌单", failed: homeCatalog.playlists.failed) {
                             await homeCatalog.loadPlaylists(force: true)
                         }
                     }
@@ -80,7 +84,7 @@ struct HomeView: View {
                 }
             }
         }
-        .task(id: router.homeSection) { await loadSection() }
+        .task(id: LoadKey(section: router.homeSection, routing: bootstrapStore?.catalogRoutingKey)) { await loadSection() }
         .refreshable {
             await bootstrapStore?.load(force: true)
             await loadSection(force: true)
@@ -88,9 +92,6 @@ struct HomeView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task {
-                    if bootstrapStore?.isReady == false {
-                        await bootstrapStore?.load()
-                    }
                     await loadSection()
                 }
             }
@@ -113,6 +114,7 @@ struct HomeView: View {
 
     private func loadSection(force: Bool = false) async {
         guard let homeCatalog else { return }
+        homeCatalog.updateRouting(bootstrapStore?.catalogRoutingKey)
         switch router.homeSection {
         case .recommendation: await homeCatalog.loadRecommendations(force: force)
         case .cloud: await homeCatalog.loadCloud(force: force)

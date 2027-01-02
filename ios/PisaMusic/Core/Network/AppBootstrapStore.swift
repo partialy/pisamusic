@@ -10,10 +10,13 @@ final class AppBootstrapStore {
     private(set) var lastError: Error?
 
     var isReady: Bool { configuration != nil }
-    var routeMode: MusicApiRouteMode { configuration?.apiRouteMode ?? .direct }
+    var routeMode: MusicApiRouteMode { configuration?.apiRouteMode ?? .proxy }
     var routeRevision: Int64 { configuration?.apiRouteRevision ?? 0 }
 
+    var catalogRoutingKey: CatalogRoutingKey? { configuration?.catalogRoutingKey }
+
     @ObservationIgnored private let gateway: MusicGatewayClient
+    @ObservationIgnored private var pending: Task<Void, Never>?
 
     init(gateway: MusicGatewayClient) {
         self.gateway = gateway
@@ -29,18 +32,24 @@ final class AppBootstrapStore {
         }
     }
 
+    func refreshIfStale() async {
+        if let loadedAt, Date().timeIntervalSince(loadedAt) < 300 { return }
+        await load(force: isReady)
+    }
+
     func load(force: Bool = false) async {
+        if let pending { await pending.value; return }
         isLoading = true
-        defer { isLoading = false }
-        do {
-            let config = try await gateway.configuration(refresh: force)
-            configuration = config
-            loadedAt = .now
-            lastError = nil
-        } catch is CancellationError {
-            return
-        } catch {
-            lastError = error
+        let task = Task { [weak self] in
+            guard let self else { return }
+            defer { self.isLoading = false; self.pending = nil }
+            do {
+                let config = try await self.gateway.configuration(refresh: force)
+                if self.configuration == nil { self.configuration = config; self.loadedAt = .now }
+                self.lastError = nil
+            } catch is CancellationError {} catch { self.lastError = error }
         }
+        pending = task
+        await task.value
     }
 }

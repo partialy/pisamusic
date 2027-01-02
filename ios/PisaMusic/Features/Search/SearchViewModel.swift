@@ -29,6 +29,8 @@ final class SearchViewModel {
     private(set) var isLoading = false
     private(set) var failed = false
     @ObservationIgnored private var pending: Task<Void, Never>?
+    @ObservationIgnored private var routing: CatalogRoutingKey?
+    @ObservationIgnored private var hotRequestID = UUID()
 
     init(catalog: any MusicCatalogRepository, repository: (any MusicSearchLoading)? = nil) {
         self.catalog = catalog
@@ -62,12 +64,23 @@ final class SearchViewModel {
         return .init(offset: offset, isLoading: isLoading, failed: failed, load: { await self.loadMore() })
     }
 
-    func prepare() async {
-        guard let repository, !configurationReady else { return }
+    func prepare(routing next: CatalogRoutingKey? = nil) async {
+        guard let repository else { return }
+        if let next, next != routing {
+            if routing != nil {
+                configurationReady = false
+                resetResults()
+                suggestionsGeneration = UUID(); suggestions = []
+            }
+            hotRequestID = UUID(); hotSearches = []; hotLoading = false
+            routing = next
+        }
+        guard !configurationReady else { return }
         configurationFailed = false
         do {
-            options = try await repository.availableSources()
+            let available = try await repository.availableSources()
             try Task.checkCancellation()
+            options = available
             if !options.contains(where: { $0.source == source }), let first = options.first { source = first.source }
             if !scopes.contains(scope) { scope = .tracks }
             configurationReady = true
@@ -77,16 +90,19 @@ final class SearchViewModel {
     }
 
     func loadHotSearches() async {
-        guard let repository, hotSearches.isEmpty, !hotLoading else { return }
+        guard let repository, hotSearches.isEmpty, !hotLoading, !Task.isCancelled else { return }
+        let id = UUID()
+        hotRequestID = id
         hotLoading = true
         hotFailed = false
-        defer { hotLoading = false }
+        defer { if hotRequestID == id { hotLoading = false } }
         do {
             let terms = try await repository.hotSearches()
             try Task.checkCancellation()
+            guard hotRequestID == id else { return }
             hotSearches = Array(terms.prefix(24))
         } catch {
-            if !Task.isCancelled { hotFailed = true }
+            if hotRequestID == id, !Task.isCancelled { hotFailed = true }
         }
     }
 

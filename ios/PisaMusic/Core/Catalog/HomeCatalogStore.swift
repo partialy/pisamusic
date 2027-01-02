@@ -2,56 +2,6 @@ import Foundation
 import Observation
 
 @Observable
-final class HomeCatalogResource<Value> {
-    private var contents: Value?
-    private var expiresAt: Date?
-    private(set) var isLoading = false
-    private(set) var failed = false
-    @ObservationIgnored private var pending: Task<Void, Never>?
-    @ObservationIgnored private var pendingExpiration: Date?
-    @ObservationIgnored private var requestID = UUID()
-
-    var value: Value? {
-        if let expiresAt, Date() >= expiresAt { return nil }
-        return contents
-    }
-
-    /// 请求属于窗口级资源，切换栏目时可继续完成。新日期或强制刷新作废旧响应。
-    func load(force: Bool = false, expiresAt: Date? = nil, operation: @escaping () async throws -> Value) async {
-        if !force, let pending, pendingExpiration == expiresAt {
-            await pending.value
-            return
-        }
-        guard force || value == nil else { return }
-        pending?.cancel()
-        let id = UUID()
-        requestID = id
-        pendingExpiration = expiresAt
-        isLoading = true
-        failed = false
-        let task = Task { [weak self] in
-            defer {
-                if let self, requestID == id {
-                    pending = nil
-                    isLoading = false
-                }
-            }
-            do {
-                let result = try await operation()
-                guard let self, requestID == id, !Task.isCancelled else { return }
-                guard expiresAt.map({ Date() < $0 }) ?? true else { return }
-                contents = result
-                self.expiresAt = expiresAt
-            } catch {
-                if let self, requestID == id, !Task.isCancelled { failed = true }
-            }
-        }
-        pending = task
-        await task.value
-    }
-}
-
-@Observable
 final class HomeCatalogStore {
     static let topCardIDs = [3, 4, 5, 6]
     private static let shanghaiCalendar: Calendar = {
@@ -60,12 +10,13 @@ final class HomeCatalogStore {
         return calendar
     }()
 
-    let songs = HomeCatalogResource<[TrackSummary]>()
-    let playlists = HomeCatalogResource<[MusicCollectionSummary]>()
-    let cloud = HomeCatalogResource<HomeTrackPage>()
+    let songs = CatalogResource<[TrackSummary]>()
+    let playlists = CatalogResource<[MusicCollectionSummary]>()
+    let cloud = CatalogResource<CatalogTrackPage>()
     private(set) var topCards: [HomeTopCardSection] = HomeCatalogStore.topCardIDs.map { HomeTopCardSection(cardID: $0) }
     let repository: any HomeCatalogLoading
 
+    @ObservationIgnored private var routing: CatalogRoutingKey?
     @ObservationIgnored private var topCardsTask: Task<Void, Never>?
     @ObservationIgnored private var topCardsExpiresAt: Date?
     @ObservationIgnored private var topCardsRequestID = UUID()
@@ -74,11 +25,23 @@ final class HomeCatalogStore {
         self.repository = repository
     }
 
+    func updateRouting(_ next: CatalogRoutingKey?) {
+        guard let next, next != routing else { return }
+        defer { routing = next }
+        guard routing != nil else { return }
+        songs.invalidate(); playlists.invalidate()
+        topCardsTask?.cancel(); topCardsTask = nil
+        topCardsRequestID = UUID(); topCardsExpiresAt = nil
+        topCards = Self.topCardIDs.map { HomeTopCardSection(cardID: $0) }
+    }
+
     /// 先并行等待主推荐歌单和今日歌曲，随后异步渐进加载 TopCard 3–6，避免阻塞下拉刷新收起。
     func loadRecommendations(force: Bool = false) async {
+        let currentRouting = routing
         async let songLoad: Void = loadSongs(force: force)
         async let playlistLoad: Void = loadPlaylists(force: force)
         _ = await (songLoad, playlistLoad)
+        guard currentRouting == routing else { return }
         let allFailed = songs.failed && playlists.failed && songs.value == nil && playlists.value == nil
         if !allFailed {
             startTopCards(force: force)
@@ -99,9 +62,8 @@ final class HomeCatalogStore {
     func startTopCards(force: Bool = false) {
         let deadline = Self.shanghaiDayEnd()
         let isExpired = topCardsExpiresAt.map { Date() >= $0 } ?? true
-        if !force, !isExpired {
-            if topCardsTask != nil || topCards.allSatisfy(\.isLoaded) { return }
-        }
+        if !isExpired, topCardsTask != nil { return }
+        if !force, !isExpired, topCards.allSatisfy(\.isLoaded) { return }
         topCardsTask?.cancel()
         let requestID = UUID()
         topCardsRequestID = requestID
@@ -116,34 +78,34 @@ final class HomeCatalogStore {
                 }
             }
             guard let self else { return }
-            for cardID in Self.topCardIDs {
+            // 两个区块一组并发，避免较慢单源请求阻塞所有后续推荐。
+            for index in stride(from: 0, to: Self.topCardIDs.count, by: 2) {
                 guard !Task.isCancelled, self.topCardsRequestID == requestID else { return }
-                if let current = self.topCards.first(where: { $0.cardID == cardID }), current.isLoaded {
-                    continue
-                }
-                self.updateTopCard(cardID) { $0.isLoading = true }
-                do {
-                    let section = try await self.repository.topCardSection(cardID: cardID)
-                    guard !Task.isCancelled, self.topCardsRequestID == requestID else { return }
-                    guard deadline.map({ Date() < $0 }) ?? true else { return }
-                    if let section, !section.tracks.isEmpty, !section.title.isEmpty {
-                        self.updateTopCard(cardID) { $0 = section }
-                    } else {
-                        self.updateTopCard(cardID) {
-                            $0.isLoading = false
-                            $0.isLoaded = true
-                            $0.tracks = []
-                        }
-                    }
-                } catch {
-                    guard !Task.isCancelled, self.topCardsRequestID == requestID else { return }
-                    self.updateTopCard(cardID) {
-                        $0.isLoading = false
-                        $0.isLoaded = true
-                        $0.tracks = []
-                    }
-                }
+                async let first: Void = self.loadTopCard(Self.topCardIDs[index], requestID: requestID, deadline: deadline)
+                if Self.topCardIDs.indices.contains(index + 1) {
+                    async let second: Void = self.loadTopCard(Self.topCardIDs[index + 1], requestID: requestID, deadline: deadline)
+                    _ = await (first, second)
+                } else { await first }
             }
+        }
+    }
+
+    private func loadTopCard(_ cardID: Int, requestID: UUID, deadline: Date?) async {
+        guard !Task.isCancelled, topCardsRequestID == requestID,
+              topCards.first(where: { $0.cardID == cardID })?.isLoaded != true else { return }
+        updateTopCard(cardID) { $0.isLoading = true }
+        do {
+            let section = try await repository.topCardSection(cardID: cardID)
+            guard !Task.isCancelled, topCardsRequestID == requestID, deadline.map({ Date() < $0 }) ?? true else { return }
+            if let section, !section.tracks.isEmpty, !section.title.isEmpty {
+                updateTopCard(cardID) { $0 = section }
+            } else {
+                updateTopCard(cardID) { $0.isLoading = false; $0.isLoaded = true; $0.tracks = [] }
+            }
+        } catch {
+            guard !Task.isCancelled, topCardsRequestID == requestID else { return }
+            // 失败保留未完成状态，下次进入推荐或主动刷新可重试。
+            updateTopCard(cardID) { $0.isLoading = false; $0.isLoaded = false }
         }
     }
 
@@ -152,10 +114,7 @@ final class HomeCatalogStore {
     }
 
     func loadMoreCloud() async {
-        guard let page = cloud.value, let offset = page.nextOffset else { return }
-        await cloud.load(force: true) { [repository] in
-            try await page.appending(repository.cloudTracks(offset: offset))
-        }
+        await cloud.loadNext { [repository] offset in try await repository.cloudTracks(offset: offset) }
     }
 
     private func updateTopCard(_ cardID: Int, _ mutate: (inout HomeTopCardSection) -> Void) {
@@ -165,13 +124,5 @@ final class HomeCatalogStore {
 
     private static func shanghaiDayEnd() -> Date? {
         shanghaiCalendar.dateInterval(of: .day, for: .now)?.end
-    }
-}
-
-extension HomeTrackPage {
-    func appending(_ next: Self) -> Self {
-        var seen = Set(tracks.map(\.id))
-        let added = next.tracks.filter { seen.insert($0.id).inserted }
-        return .init(tracks: tracks + added, total: next.total ?? total, nextOffset: added.isEmpty ? nil : next.nextOffset)
     }
 }

@@ -16,12 +16,6 @@ enum HomePlaylistSource: String, Hashable {
     }
 }
 
-struct HomeTrackPage {
-    let tracks: [TrackSummary]
-    let total: Int?
-    let nextOffset: Int?
-}
-
 struct HomeTopCardSection: Identifiable, Hashable {
     let cardID: Int
     var title: String = ""
@@ -36,8 +30,8 @@ protocol HomeCatalogLoading {
     func recommendedTracks() async throws -> [TrackSummary]
     func recommendedPlaylists() async throws -> [MusicCollectionSummary]
     func topCardSection(cardID: Int) async throws -> HomeTopCardSection?
-    func playlistTracks(source: HomePlaylistSource, id: String, offset: Int) async throws -> HomeTrackPage
-    func cloudTracks(offset: Int) async throws -> HomeTrackPage
+    func playlistTracks(source: HomePlaylistSource, id: String, offset: Int) async throws -> CatalogTrackPage
+    func cloudTracks(offset: Int) async throws -> CatalogTrackPage
 }
 
 /// 首页数据仓库：
@@ -49,13 +43,13 @@ final class HomeCatalogRepository: HomeCatalogLoading {
     private let gateway: MusicGatewayClient
     private let native: NativeMusicClient
     private let pageSize = 50
-    private var wyPlaylistTrackIDs: [String: [Int64]] = [:]
-    private var wyPlaylistOrder: [String] = []
+    private let publicPlaylists: PublicPlaylistRepository
 
-    init(system: SystemAPIClient, gateway: MusicGatewayClient, native: NativeMusicClient) {
+    init(system: SystemAPIClient, gateway: MusicGatewayClient, native: NativeMusicClient, publicPlaylists: PublicPlaylistRepository) {
         self.system = system
         self.gateway = gateway
         self.native = native
+        self.publicPlaylists = publicPlaylists
     }
 
     func recommendedTracks() async throws -> [TrackSummary] {
@@ -67,6 +61,7 @@ final class HomeCatalogRepository: HomeCatalogLoading {
         async let kgOutcome: Result<[TrackSummary], Error>? = canKG ? fetchKGRecommendedTracks(config: config) : nil
         async let wyOutcome: Result<[TrackSummary], Error>? = canWY ? fetchWYRecommendedTracks(config: config) : nil
         let (kgResult, wyResult) = await (kgOutcome, wyOutcome)
+        try gateway.requireCurrentRouting(config)
 
         let kgTracks = (try? kgResult?.get()) ?? []
         let wyTracks = (try? wyResult?.get()) ?? []
@@ -88,6 +83,7 @@ final class HomeCatalogRepository: HomeCatalogLoading {
         async let kgOutcome: Result<[MusicCollectionSummary], Error>? = canKG ? fetchKGRecommendedPlaylists(config: config) : nil
         async let wyOutcome: Result<[MusicCollectionSummary], Error>? = canWY ? fetchWYRecommendedPlaylists(config: config) : nil
         let (kgResult, wyResult) = await (kgOutcome, wyOutcome)
+        try gateway.requireCurrentRouting(config)
 
         let kgPlaylists = (try? kgResult?.get()) ?? []
         let wyPlaylists = (try? wyResult?.get()) ?? []
@@ -115,6 +111,7 @@ final class HomeCatalogRepository: HomeCatalogLoading {
             guard envelope.isSuccess, let value = envelope.data else { throw APIError.invalidResponse }
             data = value
         }
+        try gateway.requireCurrentRouting(config)
         guard let rows = data.songList,
               let title = data.recDesc?.trimmingCharacters(in: .whitespacesAndNewlines),
               !title.isEmpty else { return nil }
@@ -123,18 +120,11 @@ final class HomeCatalogRepository: HomeCatalogLoading {
         return HomeTopCardSection(cardID: cardID, title: title, tracks: tracks, isLoading: false, isLoaded: true)
     }
 
-    func playlistTracks(source: HomePlaylistSource, id: String, offset: Int) async throws -> HomeTrackPage {
-        guard offset >= 0 else { throw APIError.invalidRequest }
-        let config = try await gateway.configuration()
-        switch source {
-        case .wy:
-            return try await wyPlaylistTracks(id: id, offset: offset, config: config)
-        case .kg:
-            return try await kgPlaylistTracks(id: id, offset: offset, config: config)
-        }
+    func playlistTracks(source: HomePlaylistSource, id: String, offset: Int) async throws -> CatalogTrackPage {
+        try await publicPlaylists.tracks(source: source == .kg ? .kg : .wy, id: id, offset: offset)
     }
 
-    func cloudTracks(offset: Int) async throws -> HomeTrackPage {
+    func cloudTracks(offset: Int) async throws -> CatalogTrackPage {
         let response: CloudTracksResponse = try await system.request(.get, path: "/api/cloud-music/v2/search", query: [
             .init(name: "offset", value: String(offset)), .init(name: "limit", value: String(pageSize)),
         ])
@@ -227,131 +217,20 @@ final class HomeCatalogRepository: HomeCatalogLoading {
         }
     }
 
-    // MARK: - 歌单曲目分页
-
-    private func wyPlaylistTracks(id: String, offset: Int, config: GatewayBootstrap) async throws -> HomeTrackPage {
-        guard NativeMusicCrypto.isASCIIUnsignedInt(id) else { throw APIError.invalidRequest }
-        if config.apiRouteMode == .direct {
-            let ids: [Int64]
-            if offset == 0 || wyPlaylistTrackIDs[id] == nil {
-                let parsed = try await native.wyPlaylistDetail(id: id)
-                cacheWYTrackIDs(parsed, for: id)
-                ids = parsed
-            } else {
-                ids = wyPlaylistTrackIDs[id] ?? []
-            }
-            guard offset < ids.count else {
-                return .init(tracks: [], total: ids.count, nextOffset: nil)
-            }
-            let end = min(offset + pageSize, ids.count)
-            let slice = Array(ids[offset..<end])
-            let songs = try await native.wySongDetails(ids: slice)
-            var mappedByID: [Int64: TrackSummary] = [:]
-            mappedByID.reserveCapacity(songs.count)
-            for song in songs {
-                if let rawID = song.id?.positiveInt64, let track = mapWYSong(song) {
-                    mappedByID[rawID] = track
-                }
-            }
-            let ordered = unique(slice.compactMap { mappedByID[$0] })
-            return .init(tracks: ordered, total: ids.count, nextOffset: end < ids.count ? end : nil)
-        }
-
-        let response: WYSongListResponse = try await wyGateway(
-            "playlist/track/all", capability: "playlist", query: [
-                .init(name: "id", value: id),
-                .init(name: "offset", value: String(offset)),
-                .init(name: "limit", value: String(pageSize)),
-            ], config: config
-        )
-        guard response.code == 200, let songs = response.songs else {
-            throw APIError.invalidResponse
-        }
-        return .init(
-            tracks: unique(songs.compactMap { mapWYSong($0) }),
-            total: nil,
-            nextOffset: songs.count == pageSize ? offset + songs.count : nil
-        )
-    }
-
-    private func kgPlaylistTracks(id: String, offset: Int, config: GatewayBootstrap) async throws -> HomeTrackPage {
-        guard NativeMusicCrypto.isValidKGCollectionID(id) else {
-            throw APIError.invalidRequest
-        }
-        let data: KGPlaylistTrackAllDataDTO
-        if config.apiRouteMode == .direct {
-            data = try await native.kgPlaylistTracks(id: id, offset: offset, pageSize: pageSize, verifyPublic: offset == 0)
-        } else {
-            let page = offset / pageSize + 1
-            let envelope: KGEnvelope<KGPlaylistTrackAllDataDTO> = try await kgGateway(
-                "playlist/track/all", capability: "playlist", query: [
-                    .init(name: "id", value: id),
-                    .init(name: "page", value: String(page)),
-                    .init(name: "pagesize", value: String(pageSize)),
-                ], config: config
-            )
-            guard envelope.isSuccess, let value = envelope.data else {
-                throw APIError.invalidResponse
-            }
-            data = value
-        }
-        guard let rows = data.rows else { throw APIError.invalidResponse }
-        let total = data.count?.value ?? data.total?.value
-        let hasMore: Bool
-        if let total, total >= 0 {
-            hasMore = offset + rows.count < total && !rows.isEmpty
-        } else {
-            hasMore = rows.count >= pageSize
-        }
-        return .init(
-            tracks: unique(rows.compactMap(mapKGPlaylistTrack)),
-            total: total,
-            nextOffset: hasMore ? offset + rows.count : nil
-        )
-    }
-
-    private func cacheWYTrackIDs(_ ids: [Int64], for id: String) {
-        wyPlaylistTrackIDs[id] = ids
-        wyPlaylistOrder.removeAll { $0 == id }
-        wyPlaylistOrder.append(id)
-        if wyPlaylistOrder.count > 16, let evicted = wyPlaylistOrder.first {
-            wyPlaylistOrder.removeFirst()
-            wyPlaylistTrackIDs.removeValue(forKey: evicted)
-        }
-    }
-
     // MARK: - 网关回退
 
-    private func wyGateway<Value: Decodable>(
+    private func wyGateway<Value: Decodable & Sendable>(
         _ path: String, capability: String, query: [URLQueryItem], config: GatewayBootstrap
     ) async throws -> Value {
-        try await requestGateway(source: "wy", endpointKey: "wyBaseUrl", path: path, capability: capability, query: query, config: config)
+        guard config.supports(source: "wy", capability: capability) else { throw PlaybackLinkError.unavailableSource }
+        return try await gateway.get(source: .wy, path: path, query: query, snapshot: config)
     }
 
-    private func kgGateway<Value: Decodable>(
+    private func kgGateway<Value: Decodable & Sendable>(
         _ path: String, capability: String, query: [URLQueryItem], config: GatewayBootstrap
     ) async throws -> Value {
-        try await requestGateway(source: "kg", endpointKey: "kgBaseUrl", path: path, capability: capability, query: query, config: config)
-    }
-
-    private func requestGateway<Value: Decodable>(
-        source: String,
-        endpointKey: String,
-        path: String,
-        capability: String,
-        query: [URLQueryItem],
-        config: GatewayBootstrap
-    ) async throws -> Value {
-        guard config.supports(source: source, capability: capability) else {
-            throw PlaybackLinkError.unavailableSource
-        }
-        guard let base = config.endpoint(endpointKey),
-              var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
-            throw APIError.invalidRequest
-        }
-        components.queryItems = query.isEmpty ? nil : query
-        guard let target = components.url else { throw APIError.invalidRequest }
-        return try await gateway.request(.get, url: target, snapshot: config)
+        guard config.supports(source: "kg", capability: capability) else { throw PlaybackLinkError.unavailableSource }
+        return try await gateway.get(source: .kg, path: path, query: query, snapshot: config)
     }
 
     // MARK: - DTO 映射（封面 `//` 归一化交由 ArtworkReference 统一处理）
@@ -397,31 +276,13 @@ final class HomeCatalogRepository: HomeCatalogLoading {
         let fallbackName = nonEmpty(row.name)
         let fallbackCover = nonEmpty(row.picUrl)
         if let nested = row.song,
-           let track = mapWYSong(nested, fallbackID: fallbackID, fallbackName: fallbackName, fallbackCover: fallbackCover) {
+           let track = CatalogSongMapper.wy(nested, fallbackID: fallbackID, fallbackName: fallbackName, fallbackCover: fallbackCover) {
             return track
         }
         guard let id = fallbackID, let title = fallbackName else { return nil }
         return TrackSummary.catalogTrack(
             source: "wy", id: id, name: title, singer: "", album: "",
             cover: fallbackCover, duration: 0
-        )
-    }
-
-    private func mapWYSong(
-        _ row: WYSongDTO,
-        fallbackID: String? = nil,
-        fallbackName: String? = nil,
-        fallbackCover: String? = nil
-    ) -> TrackSummary? {
-        guard let id = row.id?.positiveDecimalString ?? fallbackID,
-              let title = nonEmpty(row.name) ?? fallbackName else { return nil }
-        let album = row.al ?? row.album
-        let artists = (row.ar ?? row.artists ?? []).compactMap { nonEmpty($0.name) }.joined(separator: "、")
-        let cover = nonEmpty(album?.picUrl) ?? fallbackCover
-        let durationMs = row.dt?.value ?? row.duration?.value ?? 0
-        return TrackSummary.catalogTrack(
-            source: "wy", id: id, name: title, singer: artists, album: nonEmpty(album?.name) ?? "",
-            cover: cover, duration: durationMs / 1000
         )
     }
 
@@ -439,44 +300,6 @@ final class HomeCatalogRepository: HomeCatalogLoading {
             cover: nonEmpty(row.sizableCover),
             duration: max(0, row.timeLength?.value ?? 0),
             urlParam: mixID, extra: extra
-        )
-    }
-
-    /// 映射酷狗歌单曲目（对齐 Android `KgPlaylistTrackRow.toSongInfoOrNull`；`timelen` 单位为毫秒，需除以 1000）。
-    private func mapKGPlaylistTrack(_ row: KGPlaylistTrackRowDTO) -> TrackSummary? {
-        guard let hash = nonEmpty(row.hash),
-              NativeMusicCrypto.isHex32(hash),
-              let rawName = nonEmpty(row.name) else { return nil }
-        let fromSingers = (row.singerinfo ?? []).compactMap { nonEmpty($0.name) }
-        let artist: String
-        let title: String
-        if !fromSingers.isEmpty {
-            artist = fromSingers.joined(separator: "、")
-            if let range = rawName.range(of: " - ") {
-                let suffix = rawName[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-                title = suffix.isEmpty ? rawName : suffix
-            } else {
-                title = rawName
-            }
-        } else if let range = rawName.range(of: " - ") {
-            artist = rawName[..<range.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
-            let suffix = rawName[range.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
-            title = suffix.isEmpty ? rawName : suffix
-        } else {
-            artist = ""
-            title = rawName
-        }
-        let mixID = row.mixsongid?.positiveDecimalString
-        let albumID = row.albumId?.nonEmpty
-        var extra: [String: String] = [:]
-        if let albumID { extra["album_id"] = albumID }
-        if let mixID { extra["album_audio_id"] = mixID }
-        return TrackSummary.catalogTrack(
-            source: "kg", id: hash, name: title, singer: artist,
-            album: nonEmpty(row.albuminfo?.name) ?? "",
-            cover: nonEmpty(row.cover),
-            duration: max(0, (row.timelen?.value ?? 0) / 1000),
-            urlParam: mixID, extra: extra.isEmpty ? nil : extra
         )
     }
 

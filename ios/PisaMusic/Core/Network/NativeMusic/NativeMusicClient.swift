@@ -61,11 +61,13 @@ nonisolated final class NativeMusicClient: Sendable {
         guard let playlist = response.playlist,
               playlist.id?.value == id,
               playlist.privacy?.value == 0,
-              (playlist.cloudTrackCount?.value ?? 0) == 0,
+              playlist.cloudTrackCount?.value == 0,
               let trackIDs = playlist.trackIds else {
             throw APIError.invalidResponse
         }
-        return trackIDs.compactMap { $0.id?.positiveInt64 }
+        let ids = trackIDs.compactMap { $0.id?.positiveInt64 }
+        guard ids.count == trackIDs.count, ids.count <= 100_000 else { throw APIError.invalidResponse }
+        return ids
     }
 
     func wySongDetails(ids: [Int64]) async throws -> [WYSongDTO] {
@@ -194,7 +196,7 @@ nonisolated final class NativeMusicClient: Sendable {
                 "global_collection_id": id,
             ]
         )
-        if let beginIdx = data.beginIndex?.value, beginIdx != offset {
+        guard data.beginIndex?.value == offset, let rows = data.rows, rows.count <= pageSize else {
             throw APIError.invalidResponse
         }
         if let info = data.listInfo, let returnedID = info.globalCollectionId?.nonEmpty,
@@ -268,7 +270,7 @@ nonisolated final class NativeMusicClient: Sendable {
               let envelope = try? JSONDecoder().decode(KGEnvelope<Value>.self, from: data) else {
             throw APIError.invalidResponse
         }
-        guard envelope.status?.value == 1, envelope.resolvedErrorCode == 0, let value = envelope.data else {
+        guard envelope.status?.value == 1, envelope.isSuccess, let value = envelope.data else {
             throw APIError.server(
                 status: response.statusCode,
                 code: envelope.resolvedErrorCode,

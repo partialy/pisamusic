@@ -2,6 +2,11 @@ import SwiftUI
 import UIKit
 
 struct SearchView: View {
+    private struct SuggestionKey: Hashable {
+        let keyword: String
+        let routing: CatalogRoutingKey?
+    }
+    @Environment(\.bootstrapStore) private var bootstrapStore
     private enum Placement {
         case pushed
         case tab
@@ -77,10 +82,12 @@ struct SearchView: View {
             .scrollEdgeEffectStyle(.soft, for: .bottom)
             .scrollDismissesKeyboard(.interactively)
         }
-        .task { await model.prepare() }
-        .task { await model.loadHotSearches() }
+        .task(id: bootstrapStore?.catalogRoutingKey) {
+            await model.prepare(routing: bootstrapStore?.catalogRoutingKey)
+            await model.loadHotSearches()
+        }
         .task(id: request) { await model.load(request) }
-        .task(id: model.showsResults ? "" : model.normalizedQuery) {
+        .task(id: SuggestionKey(keyword: model.showsResults ? "" : model.normalizedQuery, routing: bootstrapStore?.catalogRoutingKey)) {
             await model.loadSuggestions(model.showsResults ? "" : model.normalizedQuery)
         }
         .foregroundStyle(PisaTheme.text)
@@ -115,7 +122,7 @@ struct SearchView: View {
     @ViewBuilder
     private var resultContent: some View {
         if model.configurationFailed {
-            HomeCatalogFeedback(title: "音源", failed: true) { await model.prepare() }
+            CatalogLoadFeedback(title: "音源", failed: true) { await model.prepare() }
         } else if !model.configurationReady {
             ProgressView("正在加载音源…").frame(maxWidth: .infinity, minHeight: 100)
         } else if model.options.isEmpty {
@@ -123,7 +130,7 @@ struct SearchView: View {
         } else if model.hasResultsPage {
             SearchResultsView(results: model.results, scope: model.scope, nextPage: model.nextPage)
         } else if model.failed {
-            HomeCatalogFeedback(title: "搜索结果", failed: true) { await model.retry() }
+            CatalogLoadFeedback(title: "搜索结果", failed: true) { await model.retry() }
         } else {
             ProgressView("正在搜索…").frame(maxWidth: .infinity, minHeight: 100)
         }

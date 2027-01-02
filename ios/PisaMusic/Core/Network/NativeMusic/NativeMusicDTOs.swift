@@ -13,8 +13,8 @@ nonisolated struct FlexibleStringID: Decodable, Sendable, Hashable {
             value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         } else if let integer = try? container.decode(Int64.self) {
             value = String(integer)
-        } else if let double = try? container.decode(Double.self), double.isFinite {
-            value = String(Int64(double))
+        } else if let double = try? container.decode(Double.self), let integer = Int64(exactly: double) {
+            value = String(integer)
         } else {
             value = ""
         }
@@ -35,19 +35,19 @@ nonisolated struct FlexibleStringID: Decodable, Sendable, Hashable {
 }
 
 nonisolated struct FlexibleInt: Decodable, Sendable {
-    let value: Int
+    let value: Int?
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         if let int = try? container.decode(Int.self) {
             value = int
-        } else if let double = try? container.decode(Double.self), double.isFinite {
-            value = Int(double.rounded(.towardZero))
+        } else if let double = try? container.decode(Double.self), let integer = Int(exactly: double) {
+            value = integer
         } else if let text = try? container.decode(String.self),
                   let parsed = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
             value = parsed
         } else {
-            value = 0
+            value = nil
         }
     }
 }
@@ -172,10 +172,9 @@ nonisolated struct KGEnvelope<Value: Decodable & Sendable>: Decodable, Sendable 
 
     /// 同时兼容酷狗官方 `{status: 1, error_code: 0}` 与历史代理 `{code: 0}`。
     var isSuccess: Bool {
-        if code?.value == 0, data != nil { return true }
-        let okStatus = (status?.value ?? 1) == 1
-        let okCode = (errorCode?.value ?? errcode?.value ?? -1) == 0
-        return okStatus && okCode && data != nil
+        if let status, status.value != 1 { return false }
+        for field in [code, errorCode, errcode].compactMap({ $0 }) where field.value != 0 { return false }
+        return resolvedErrorCode == 0 && data != nil
     }
 }
 

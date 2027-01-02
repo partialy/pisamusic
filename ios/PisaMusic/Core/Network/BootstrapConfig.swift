@@ -1,90 +1,6 @@
 import Foundation
 
-/// 无损保存启动配置中的扩展或未来新增字段，避免新增字段在客户端丢失。
-indirect enum BootstrapJSONValue: Codable, Hashable {
-    case object([String: BootstrapJSONValue])
-    case array([BootstrapJSONValue])
-    case string(String)
-    case int(Int64)
-    case double(Double)
-    case bool(Bool)
-    case null
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if container.decodeNil() {
-            self = .null
-        } else if let bool = try? container.decode(Bool.self) {
-            self = .bool(bool)
-        } else if let int = try? container.decode(Int64.self) {
-            self = .int(int)
-        } else if let double = try? container.decode(Double.self) {
-            self = .double(double)
-        } else if let string = try? container.decode(String.self) {
-            self = .string(string)
-        } else if let array = try? container.decode([BootstrapJSONValue].self) {
-            self = .array(array)
-        } else if let object = try? container.decode([String: BootstrapJSONValue].self) {
-            self = .object(object)
-        } else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "无法解析启动配置 JSON 值")
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .object(let value): try container.encode(value)
-        case .array(let value): try container.encode(value)
-        case .string(let value): try container.encode(value)
-        case .int(let value): try container.encode(value)
-        case .double(let value): try container.encode(value)
-        case .bool(let value): try container.encode(value)
-        case .null: try container.encodeNil()
-        }
-    }
-
-    var stringValue: String? {
-        if case .string(let value) = self { return value }
-        return nil
-    }
-
-    var intValue: Int64? {
-        switch self {
-        case .int(let value): return value
-        case .double(let value) where value.isFinite: return Int64(value)
-        default: return nil
-        }
-    }
-
-    var doubleValue: Double? {
-        switch self {
-        case .double(let value): return value
-        case .int(let value): return Double(value)
-        default: return nil
-        }
-    }
-
-    var boolValue: Bool? {
-        if case .bool(let value) = self { return value }
-        return nil
-    }
-
-    var objectValue: [String: BootstrapJSONValue]? {
-        if case .object(let value) = self { return value }
-        return nil
-    }
-
-    var arrayValue: [BootstrapJSONValue]? {
-        if case .array(let value) = self { return value }
-        return nil
-    }
-
-    subscript(key: String) -> BootstrapJSONValue? {
-        guard case .object(let object) = self else { return nil }
-        return object[key]
-    }
-}
+typealias BootstrapJSONValue = APIJSONValue
 
 /// 音源请求路由模式，与服务端 `musicSources.apiRouteMode` 对应。
 enum MusicApiRouteMode: String, Codable, Hashable {
@@ -286,10 +202,10 @@ struct GatewayBootstrap: Decodable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         version = try? container.decodeIfPresent(String.self, forKey: .version)
         updatedAt = try? container.decodeIfPresent(Int64.self, forKey: .updatedAt)
-        endpoints = (try? container.decodeIfPresent([String: String].self, forKey: .endpoints)) ?? [:]
-        gatewaySign = try? container.decodeIfPresent(GatewaySigningConfiguration.self, forKey: .gatewaySign)
+        endpoints = try container.decodeIfPresent([String: String].self, forKey: .endpoints) ?? [:]
+        gatewaySign = try container.decodeIfPresent(GatewaySigningConfiguration.self, forKey: .gatewaySign)
         musicService = try? container.decodeIfPresent(MusicService.self, forKey: .musicService)
-        musicSources = try? container.decodeIfPresent(MusicSources.self, forKey: .musicSources)
+        musicSources = try container.decodeIfPresent(MusicSources.self, forKey: .musicSources)
         batchDownload = try? container.decodeIfPresent(BatchDownload.self, forKey: .batchDownload)
         downloadProtocolVersion = try? container.decodeIfPresent(Int.self, forKey: .downloadProtocolVersion)
         userPermissions = try? container.decodeIfPresent(UserPermissions.self, forKey: .userPermissions)
@@ -313,11 +229,15 @@ struct GatewayBootstrap: Decodable {
     }
 
     var apiRouteMode: MusicApiRouteMode {
-        musicSources?.apiRouteMode?.lowercased() == "proxy" ? .proxy : .direct
+        MusicApiRouteMode(rawValue: musicSources?.apiRouteMode?.lowercased() ?? "") ?? .proxy
     }
 
     var apiRouteRevision: Int64 {
         max(0, musicSources?.apiRouteRevision ?? 0)
+    }
+
+    var catalogRoutingKey: CatalogRoutingKey {
+        .init(mode: apiRouteMode, revision: apiRouteRevision, endpoints: endpoints, sources: musicSources?.sources ?? [:], kuwo: musicSources?.kuwo)
     }
 
     func rawValue(forKey key: String) -> BootstrapJSONValue? {
@@ -333,9 +253,8 @@ struct GatewayBootstrap: Decodable {
     }
 
     func supports(source: String, capability: String) -> Bool {
-        guard let sources = musicSources?.sources else { return true }
-        guard let entry = sources[source], entry.enabled != false else { return false }
-        return entry.capabilities?.contains(capability) ?? true
+        guard let entry = musicSources?.sources?[source], entry.enabled == true else { return false }
+        return entry.capabilities?.contains(capability) == true
     }
 
     /// 精确约束 origin 和路径段前缀，避免把签名提供给任意相似域名。
@@ -351,4 +270,12 @@ struct GatewayBootstrap: Decodable {
             return target.path == base.path || target.path.hasPrefix(prefix)
         }
     }
+}
+
+struct CatalogRoutingKey: Hashable {
+    let mode: MusicApiRouteMode
+    let revision: Int64
+    let endpoints: [String: String]
+    let sources: [String: GatewayBootstrap.MusicSources.Source]
+    let kuwo: GatewayBootstrap.MusicSources.Kuwo?
 }

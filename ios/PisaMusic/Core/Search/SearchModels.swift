@@ -45,7 +45,7 @@ protocol MusicSearchLoading {
     func hotSearches() async throws -> [String]
     func suggestions(keyword: String) async throws -> [String]
     func search(_ request: SearchRequest, offset: Int) async throws -> SearchPage
-    func collectionTracks(_ reference: MusicCollectionReference, offset: Int) async throws -> HomeTrackPage
+    func collectionTracks(_ reference: MusicCollectionReference, offset: Int) async throws -> CatalogTrackPage
 }
 
 /// 远程搜索集合沿用类型化详情路由，源 ID 与本地、模拟集合隔离。

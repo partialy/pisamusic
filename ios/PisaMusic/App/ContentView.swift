@@ -39,6 +39,7 @@ struct ContentView: View {
     @State private var appliedPreviewTarget = false
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil) {
         self.catalog = catalog
@@ -102,6 +103,9 @@ struct ContentView: View {
             async let bootstrapTask: Void? = bootstrapStore?.load()
             async let accountTask: Void = accountSession.restore()
             _ = await (bootstrapTask, accountTask)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await bootstrapStore?.refreshIfStale() } }
         }
         .task(id: accountSession.identityGeneration) {
             playback.configureAccountLibrary(accountLibrary, playbackFeedback: { text, success in

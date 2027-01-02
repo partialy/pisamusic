@@ -40,18 +40,10 @@ final class LyricRepository: LyricLoading {
         guard source != .local else { return nil }
         let configuration = try await gateway.configuration()
         try Task.checkCancellation()
-        if let capability = configuration.musicSources?.sources?[source.rawValue],
-           capability.enabled == false || (source != .cloud && capability.capabilities.map({ !$0.contains("lyrics") }) == true) { return nil }
+        guard configuration.supports(source: source.rawValue, capability: source == .cloud ? "play" : "lyrics") else { return nil }
         if source == .cloud { return try await cloud(id) }
 
-        let base: URL?
-        switch source {
-        case .kg: base = configuration.endpoint("kgBaseUrl")
-        case .kgLite: base = configuration.sourceBaseURL(source.rawValue)
-        case .wy: base = configuration.endpoint("wyBaseUrl")
-        default: base = configuration.sourceBaseURL(source.rawValue) ?? configuration.endpoint("msBaseUrl")
-        }
-        guard let base else { return nil }
+        guard let base = gateway.sourceBaseURL(source, snapshot: configuration) else { return nil }
         let extra = source.playbackFields(track.musicServiceExtra) ?? [:]
         let key = "\(source.rawValue)|\(base.absoluteString)|\(id)|\(extra.sorted { $0.key < $1.key })"
         cache.removeAll { $0.expires < .now }
@@ -197,15 +189,11 @@ final class LyricRepository: LyricLoading {
         return await parse(text, format: format, plain: true)
     }
 
-    private func get<Value: Decodable>(_ base: URL, _ path: String, _ query: [String: String], _ configuration: GatewayBootstrap) async throws -> Value {
-        var components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false)
-        components?.queryItems = query.sorted { $0.key < $1.key }.map { .init(name: $0.key, value: $0.value) }
-        if let query = components?.percentEncodedQuery { components?.percentEncodedQuery = query.replacingOccurrences(of: "+", with: "%2B") }
-        guard let url = components?.url else { throw APIError.invalidRequest }
-        return try await gateway.request(.get, url: url, snapshot: configuration)
+    private func get<Value: Decodable & Sendable>(_ base: URL, _ path: String, _ query: [String: String], _ configuration: GatewayBootstrap) async throws -> Value {
+        try await gateway.get(base: base, path: path, query: query.sorted { $0.key < $1.key }.map { .init(name: $0.key, value: $0.value) }, snapshot: configuration)
     }
 
-    private func post<Value: Decodable>(_ base: URL, _ path: String, _ body: SongRequest, _ configuration: GatewayBootstrap) async throws -> Value {
+    private func post<Value: Decodable & Sendable>(_ base: URL, _ path: String, _ body: SongRequest, _ configuration: GatewayBootstrap) async throws -> Value {
         try await gateway.request(.post, url: base.appending(path: path), body: JSONEncoder().encode(body), snapshot: configuration)
     }
 
@@ -222,8 +210,8 @@ final class LyricRepository: LyricLoading {
     }
 }
 
-private struct KGSearch: Decodable {
-    struct Candidate: Decodable {
+nonisolated private struct KGSearch: Decodable, Sendable {
+    nonisolated struct Candidate: Decodable, Sendable {
         let id: String
         let accesskey: String
         init(from decoder: Decoder) throws {
@@ -232,13 +220,13 @@ private struct KGSearch: Decodable {
             else { id = String(try values.decode(Int64.self, forKey: .id)) }
             accesskey = try values.decode(String.self, forKey: .accesskey)
         }
-        private enum CodingKeys: String, CodingKey { case id, accesskey }
+        nonisolated private enum CodingKeys: String, CodingKey { case id, accesskey }
     }
     let candidates: [Candidate]?
 }
-private struct KGResponse: Decodable { let decodeContent: String? }
-private struct WYResponse: Decodable {
-    struct Text: Decodable {
+nonisolated private struct KGResponse: Decodable, Sendable { let decodeContent: String? }
+nonisolated private struct WYResponse: Decodable, Sendable {
+    nonisolated struct Text: Decodable, Sendable {
         let lyric: String?
         var nonEmpty: String? { lyric.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 } }
     }
@@ -250,13 +238,13 @@ private struct WYResponse: Decodable {
     let ytlrc: Text?
     let yromalrc: Text?
 }
-private struct QQStructured: Decodable { let format: String?; let original: String?; let translation: String?; let romanization: String? }
-private struct QQSongQuery: Decodable {
-    struct Song: Decodable { let id: Int64?; let mid: String? }
+nonisolated private struct QQStructured: Decodable, Sendable { let format: String?; let original: String?; let translation: String?; let romanization: String? }
+nonisolated private struct QQSongQuery: Decodable, Sendable {
+    nonisolated struct Song: Decodable, Sendable { let id: Int64?; let mid: String? }
     let tracks: [Song]?
 }
-private struct QQNative: Decodable { let lyric: String?; let trans: String?; let roma: String? }
-private struct ServiceResponse<Value: Decodable>: Decodable {
+nonisolated private struct QQNative: Decodable, Sendable { let lyric: String?; let trans: String?; let roma: String? }
+nonisolated private struct ServiceResponse<Value: Decodable & Sendable>: Decodable, Sendable {
     let code: Int?
     let success: Bool?
     let data: Value?
@@ -270,4 +258,4 @@ private struct SongRequest: Encodable {
     let platform: String
     let song: Song
 }
-private struct CloudResponse: Decodable { let url: String; let format: String?; let text: String? }
+nonisolated private struct CloudResponse: Decodable, Sendable { let url: String; let format: String?; let text: String? }

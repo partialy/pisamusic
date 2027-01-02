@@ -78,8 +78,7 @@ final class SystemPlaybackLinkResolver: PlaybackLinkResolving {
             throw APIError.server(status: 401, code: 401, key: nil, message: "账号登录已失效，请重新登录", retryAfter: nil)
         }
         let bootstrap = try await gateway.configuration()
-        if let config = bootstrap.musicSources?.sources?[source.rawValue],
-           config.enabled == false || (config.capabilities.map { !$0.contains("play") } ?? false) { throw PlaybackLinkError.unavailableSource }
+        guard bootstrap.supports(source: source.rawValue, capability: "play") else { throw PlaybackLinkError.unavailableSource }
         let tiers = bootstrap.musicSources?.qualities?[source.rawValue] ?? []
         let choices: [PlaybackQualityRouter.Choice]
         if let exactQualityKey {

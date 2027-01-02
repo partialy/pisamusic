@@ -37,7 +37,10 @@ enum APIEnvironment: String {
             throw APIError.invalidRequest
         }
         components.path = path
-        if !query.isEmpty { components.queryItems = query }
+        if !query.isEmpty {
+            components.queryItems = query
+            components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        }
         guard let url = components.url, url.host == baseURL.host,
               url.scheme == baseURL.scheme, url.port == baseURL.port else {
             throw APIError.invalidRequest

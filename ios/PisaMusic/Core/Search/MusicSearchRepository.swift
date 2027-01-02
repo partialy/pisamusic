@@ -5,10 +5,12 @@ final class MusicSearchRepository: MusicSearchLoading {
     private let system: SystemAPIClient
     private let gateway: MusicGatewayClient
     private let pageSize = 30
+    private let publicPlaylists: PublicPlaylistRepository
 
-    init(system: SystemAPIClient, gateway: MusicGatewayClient) {
+    init(system: SystemAPIClient, gateway: MusicGatewayClient, publicPlaylists: PublicPlaylistRepository) {
         self.system = system
         self.gateway = gateway
+        self.publicPlaylists = publicPlaylists
     }
 
     func availableSources() async throws -> [SearchSourceOption] {
@@ -20,7 +22,7 @@ final class MusicSearchRepository: MusicSearchLoading {
             guard permits(source.service, "search", config),
                   source != .kuwo || config.musicSources?.kuwo?.legacySearch != false,
                   source != .kuwoMusicService || config.musicSources?.kuwo?.musicServiceSearch != false,
-                  source == .kuwo || base(for: source.service, config) != nil else { return nil }
+                  source == .kuwo || gateway.sourceBaseURL(source.service, snapshot: config) != nil else { return nil }
             var scopes: [SearchScope] = [.tracks]
             if source.supportsPlaylists && permitsPlaylist(source.service, config) { scopes.append(.playlists) }
             if source.supportsArtists { scopes.append(.artists) }
@@ -94,6 +96,7 @@ final class MusicSearchRepository: MusicSearchLoading {
             rows = result
             hasMore = !rows.isEmpty
         }
+        try gateway.requireCurrentRouting(config)
         var result = MusicSearchResults()
         switch request.scope {
         case .tracks: result.tracks = unique(rows.compactMap { SearchMappers.track($0, source: source) })
@@ -104,12 +107,15 @@ final class MusicSearchRepository: MusicSearchLoading {
         return .init(results: result, nextOffset: hasMore && !rows.isEmpty ? offset + limit : nil)
     }
 
-    func collectionTracks(_ reference: MusicCollectionReference, offset: Int) async throws -> HomeTrackPage {
+    func collectionTracks(_ reference: MusicCollectionReference, offset: Int) async throws -> CatalogTrackPage {
         guard let key = SearchCollectionKey(reference), SearchMappers.validCollectionID(key.id, source: key.source, artist: key.artist),
               (0...100_000).contains(offset) else { throw APIError.invalidRequest }
         let config = try await gateway.configuration()
         guard let option = options(config).first(where: { $0.source.service == key.source && $0.scopes.contains(key.artist ? .artists : .playlists) }) else {
             throw PlaybackLinkError.unavailableSource
+        }
+        if !key.artist, [.kg, .wy].contains(key.source) {
+            return try await publicPlaylists.tracks(source: key.source, id: key.id, offset: offset)
         }
         let page = offset / pageSize + 1
         let rows: [SearchPayload]
@@ -117,19 +123,13 @@ final class MusicSearchRepository: MusicSearchLoading {
         let hasMore: Bool
         switch key.source {
         case .kg:
-            let path = key.artist ? "artist/audios/new" : "playlist/track/all"
-            var params = ["id": key.id, "page": String(page), "pagesize": String(pageSize)]
-            if key.artist { params["sort"] = "hot" }
-            let data = try await get(.kg, path, params, config).kgData()
+            let data = try await get(.kg, "artist/audios/new", ["id": key.id, "page": String(page), "pagesize": String(pageSize), "sort": "hot"], config).kgData()
             guard let list = data.array("songs", "info") else { throw APIError.invalidResponse }
             rows = list
             total = data.count("total", "count")
-            hasMore = more(rows, offset, total: key.artist ? total : nil)
+            hasMore = more(rows, offset, total: total)
         case .wy:
-            let path = key.artist ? "artist/songs" : "playlist/track/all"
-            var params = ["id": key.id, "offset": String(offset), "limit": String(pageSize)]
-            if key.artist { params["order"] = "hot" }
-            let data = try await get(.wy, path, params, config)
+            let data = try await get(.wy, "artist/songs", ["id": key.id, "offset": String(offset), "limit": String(pageSize), "order": "hot"], config)
             guard data["code"].integer == 200 else { throw APIError.invalidResponse }
             rows = try items(data, "songs")
             total = data.count("total")
@@ -148,14 +148,14 @@ final class MusicSearchRepository: MusicSearchLoading {
             guard let list = data.items else { throw APIError.invalidResponse }
             rows = list; total = rows.count; hasMore = false
         }
+        try gateway.requireCurrentRouting(config)
         let tracks = unique(rows.compactMap { SearchMappers.track($0, source: option.source) })
         guard rows.isEmpty || !tracks.isEmpty else { throw APIError.invalidResponse }
         return .init(tracks: tracks, total: total, nextOffset: hasMore && !rows.isEmpty ? offset + pageSize : nil)
     }
 
     private func permits(_ source: MusicSource, _ capability: String, _ config: GatewayBootstrap) -> Bool {
-        guard let entry = config.musicSources?.sources?[source.rawValue] else { return false }
-        return entry.enabled == true && entry.capabilities?.contains(capability) == true
+        config.supports(source: source.rawValue, capability: capability)
     }
 
     private func permitsPlaylist(_ source: MusicSource, _ config: GatewayBootstrap) -> Bool {
@@ -163,22 +163,8 @@ final class MusicSearchRepository: MusicSearchLoading {
         return permits(source, "playlistSearch", config) && permits(source, "playlistTracks", config)
     }
 
-    private func base(for source: MusicSource, _ config: GatewayBootstrap) -> URL? {
-        switch source {
-        case .kg: config.endpoint("kgBaseUrl")
-        case .wy: config.endpoint("wyBaseUrl")
-        case .kgLite: config.sourceBaseURL(source.rawValue)
-        default: config.sourceBaseURL(source.rawValue) ?? config.endpoint("msBaseUrl")
-        }
-    }
-
     private func get(_ source: MusicSource, _ path: String, _ params: [String: String], _ config: GatewayBootstrap) async throws -> SearchPayload {
-        guard let base = base(for: source, config), var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
-            throw APIError.invalidRequest
-        }
-        components.queryItems = queryItems(params)
-        guard let target = components.url else { throw APIError.invalidRequest }
-        return try await gateway.request(.get, url: target, snapshot: config)
+        try await gateway.get(source: source, path: path, query: queryItems(params), snapshot: config)
     }
 
     private func queryItems(_ params: [String: String]) -> [URLQueryItem] {

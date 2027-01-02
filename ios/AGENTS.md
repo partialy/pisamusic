@@ -11,9 +11,9 @@
 | `PisaMusicApp.swift` | 应用入口、全局播放展示状态与外观设置注入 |
 | `App/` | 原生四入口 Tab 导航、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
-| `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、首页酷狗/网易多源推荐与歌单分页 `HomeCatalogRepository` / `HomeCatalogStore`、本地模拟目录和模拟素材数据 |
+| `Core/Catalog/` | 音乐目录接口、首页多源推荐、`PublicPlaylistRepository` 公共歌单、`CatalogResource` 加载与曲目分页、模拟目录 |
 | `Core/LocalMusic/` | 文档目录扫描、文件授权导入、音频元数据、封面及持久化本地索引 |
-| `Core/Network/` | 系统 V2 加密与设备身份、完整启动配置 `BootstrapConfig` / `AppBootstrapStore`、音乐网关与 `NativeMusic/` 官方直连底座 |
+| `Core/Network/` | 系统 V2 加密与设备身份、启动配置 `BootstrapConfig` / `AppBootstrapStore`、`APIJSONValue` 异构响应、音乐网关与 `NativeMusic/` 官方直连底座 |
 | `Core/Search/` | 搜索音源能力、签名请求、元数据映射及远程集合曲目 |
 | `Core/Playback/` | 播放服务接口、AVPlayer 原生引擎、统一取链、播放 Session、媒体时钟、共享可观察播放状态、队列顺序与本地历史快照 |
 | `Core/Playback/Quality/` | 音源档位及逐曲音质、权限和文件元数据查询 |
@@ -32,7 +32,8 @@
 - 主导航采用首页 / FM / 发现 / 我的四个入口，紧凑窗口从顶栏进入当前导航栈的搜索页，iPad 宽窗口使用独立搜索 Tab。第一版 FM、发现展示明确占位，首页包含推荐、云盘、歌单，随听空间入口保留注释，供后续恢复。「我的」、FM、发现的左上角共用 `RootTitleToolbarItem` 原生工具栏按钮与系统共享背景，随原生返回按钮过渡；我的标题支持回到页面顶部。
 - 首页推荐 / 云盘 / 歌单在顶部导航栏左侧共用 `AppRouter` 保存的窗口级栏目状态，宽窄导航容器切换时保留选择。手机和平板空间足够时均复用 `Shared/SectionTabs.swift` 的 SwiftUI 原生等宽分段器（`Picker(.segmented)`），空间不足或使用辅助字号时使用原生下拉菜单，iPad 窄窗口为系统窗口管理按钮预留空间。三张推荐卡片并排时，每日推荐优先分配宽度，窄窗口将每日推荐单列展示。每日推荐通过 `DailyLottieArtwork` 使用 Swift Package Manager 固定版本的原生 Lottie 4.6.1，复用 Android `pm/app/src/main/res/raw[-night]/pisa_daily_*.json` 的七日深浅色主题（800×250、30fps、4 秒循环）；主题资源随应用打包至 `Resources/DailyRecommendation/`，右侧品牌图案等比显示，静态图用于加载失败和减少动态效果，离开视口、后台或打开全屏播放器时暂停。
 - 歌单详情的普通页头和沉浸侧拉背景复用同一远程封面引用；推荐歌单（网易与酷狗）曲目及公共云盘滚到列表末尾自动分页，失败时在列表内提供重试。
-- 首页正式运行由 `HomeCatalogRepository` 按启动配置的 `musicSources.apiRouteMode`（默认 `direct`）接入多源推荐：网易推荐歌单、网易推荐新歌、酷狗推荐歌单、酷狗/网易歌单详情分页及酷狗主题推荐卡（`card_id` 3–5）通过 `Core/Network/NativeMusic/NativeMusicClient` 直连官方 HTTPS 接口；酷狗「今日推荐歌曲」（`everyday/recommend`）与 `card_id` 6 沿用自有酷狗网关，`proxy` 模式下其余接口同步回退自有网关；公共云盘读取当前环境的 V2 分页接口。今日推荐歌单与歌曲采用酷狗+网易交替混排（歌曲取前 30 首），主推荐加载后顺序加载 `card_id` 3–6 多推荐区块。每日推荐与主题推荐卡的窗口数据于上海时间零点失效，回前台或重新进入栏目时补拉；上一个日期的迟到响应不覆盖新数据。`HomeCatalogStore` 统一管理加载、下拉刷新、失败重试和分页，Debug 指定页预览保留现有模拟目录。
+- 首页由 `HomeCatalogRepository` 按启动配置接入多源推荐：明确配置 `direct` 时，网易推荐歌单、新歌、酷狗推荐歌单、KG/WY 歌单详情及酷狗主题推荐卡（`card_id` 3–5）使用 `NativeMusicClient` 直连公开 HTTPS 元数据接口；缺省或 `proxy` 模式使用自有签名网关，酷狗今日歌曲及 `card_id` 6 固定使用网关，公共云盘使用当前环境 V2 接口。推荐采用 KG/WY 交替混排（歌曲前 30 首），主推荐完成后每两个区块一组加载 TopCard 3–6。数据按上海日期及启动路由/音源能力变化作废，失败区块下次进入或刷新可重试。首页和搜索共用 `PublicPlaylistRepository`、`CatalogResource`、`CatalogTrackPage` 和 `PagedMusicCollectionView`，统一公开性、原始分页游标、单飞请求、去重及刷新作废旧页。首页长列表使用惰性布局。Debug 指定页预览保留模拟目录。
+- 应用启动及前台超过五分钟更新 Bootstrap，下拉刷新支持强制更新。正常读取与刷新共用在途配置任务；缺少合法音源能力时不访问对应线路。启动配置与异构响应共用 `APIJSONValue`，网关请求参数编码、签名及后台 JSON 解码集中在 `MusicGatewayClient`。本地曲库索引无变化时跳过重复落盘和列表发布，分组只在索引变化时重建，渲染曲目列表时共用一次筛选结果。
 - 首页推荐区通过 `Features/Home/HomeRecommendationLayout.swift` 按实际视口计算横滑网格。`HomePlaylistStrip` 采用两行正方形封面（低高度横屏单行），`HomeSongStrip` 采用竖屏六行、横屏三行，辅助字号减少行数并放宽卡片；两者使用 SwiftUI 原生 `ScrollView` 与 `LazyHGrid`。推荐歌曲支持播放全部、收藏及更多操作，播放队列由 `PlaybackStore` 统一管理。首页推荐末尾保留歌曲推荐区域。`Core/Catalog/MockHomeRecommendationData.swift` 扩充推荐目录，个人歌单维持独立数据。
 - 「我的」页面由 `Features/Library/LibraryDashboardLayout.swift` 根据实际内容宽度适配：宽窗口采用横向个人资料与统计、左侧收藏概览和右侧四个资产入口、最多五列正方形歌单网格；紧凑窗口自动折行与减少列数。歌单区由 `LibraryPlaylistSection` 管理本地/收藏筛选、网格/列表模式和管理选择，复用窗口级 `CollectionFavoritesStore`；`Core/Catalog/LibraryPlaylistStore.swift` 提供窗口内模拟新增、移除及详情目录，未接入持久化或后端。页面仍使用原生顶部工具栏及共享迷你播放器布局。
 - 首页、FM、发现、我的及 iPad 搜索浏览态的 `RootToolbar` 共用 `Shared/RootSidebar/RootSidebarMenu.swift`，使用 SwiftUI 原生锚点 Popover（紧凑窗口保持浮动呈现），由系统负责展开和外部点按关闭；无 Metal 的模拟器使用圆角色面降级，保证列表文字可读。`RootSidebarPanel` 对照 Android `main_drawer_content.xml` 排列账号、四列快捷入口、功能行和底部工具，按视口限制弹层宽高，低高度及辅助字号支持滚动。图标沿用工作台及 Android 原始矢量、深浅色着色。选择后先关闭弹层再通过 `AppRouter` 进入既有页面或 `RootSidebarFeature` 模拟占位，导航保留发起菜单的 Tab 返回栈。各入口通过窗口级 `RootSidebarStore` 共享快捷入口模拟红点，通过 `AccountSessionStore` 共享账号展示资料；`TabNavigationStack` 统一提供根页面视口尺寸。

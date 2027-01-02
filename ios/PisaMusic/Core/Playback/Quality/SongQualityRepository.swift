@@ -57,8 +57,7 @@ final class SongQualityRepository: SongQualityLoading {
             return .init(options: [], notice: "当前歌曲没有可切换的在线音质")
         }
         let configuration = try await gateway.configuration()
-        guard configuration.musicSources?.sources?[source.rawValue]?.enabled == true,
-              configuration.musicSources?.sources?[source.rawValue]?.capabilities?.contains("play") == true else {
+        guard configuration.supports(source: source.rawValue, capability: "play") else {
             throw PlaybackLinkError.unavailableSource
         }
         let tiers = configuration.musicSources?.qualities?[source.rawValue] ?? []
@@ -110,11 +109,9 @@ final class SongQualityRepository: SongQualityLoading {
         let hasDownload = config.musicSources?.sources?[source.rawValue]?.capabilities?.contains("download") == true
         if source != .kgLite && !hasDownload {
             // 下载能力关闭时，仍可读取自有网关的公共音质元数据。
-            guard let base = config.endpoint("msBaseUrl"), var target = URLComponents(url: base.appendingPathComponent("api/v1/\(source.rawValue)/song/quality"), resolvingAgainstBaseURL: false) else { throw APIError.invalidRequest }
+            guard let base = config.endpoint("msBaseUrl") else { throw APIError.invalidRequest }
             parameters[0].name = source == .kg ? "hash" : (source == .qq && !id.allSatisfy(\.isNumber) ? "mid" : "id")
-            target.queryItems = parameters
-            guard let url = target.url else { throw APIError.invalidRequest }
-            let envelope: QualityGatewayEnvelope = try await gateway.request(.get, url: url, snapshot: config)
+            let envelope: QualityGatewayEnvelope = try await gateway.get(base: base, path: "api/v1/\(source.rawValue)/song/quality", query: parameters, snapshot: config)
             guard envelope.code == 0, envelope.success == true, let data = envelope.data else { throw APIError.invalidResponse }
             return data
         }
@@ -137,19 +134,19 @@ final class SongQualityRepository: SongQualityLoading {
     }
 }
 
-private struct QualityGatewayEnvelope: Decodable {
+nonisolated private struct QualityGatewayEnvelope: Decodable, Sendable {
     let code: Int
     let success: Bool?
     let data: QualityPayload?
 }
 
-private struct QualityPayload: Decodable {
+nonisolated private struct QualityPayload: Decodable, Sendable {
     let songId: String
     let source: String?
     let qualities: [QualityEntry]
 }
 
-private struct QualityEntry: Decodable {
+nonisolated private struct QualityEntry: Decodable, Sendable {
     let key: String?
     let value: String?
     let quality: String?
@@ -159,7 +156,7 @@ private struct QualityEntry: Decodable {
     let bitrate: Int?
     let format: String?
 
-    enum CodingKeys: String, CodingKey { case key, value, quality, state, exists, size, sizeBytes, bitrate, extName, extname, format }
+    nonisolated enum CodingKeys: String, CodingKey { case key, value, quality, state, exists, size, sizeBytes, bitrate, extName, extname, format }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         key = try c.decodeIfPresent(String.self, forKey: .key)
