@@ -14,6 +14,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.ui.dialog.PmLoadingDialog
 import java.io.ByteArrayOutputStream
 import java.io.InterruptedIOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -74,19 +75,23 @@ internal object ImageUploadController {
 
     /** 不信任外部 ContentProvider 报告的文件大小；只读入有界原图副本。须在 IO 线程调用。 */
     fun sourceFromUri(context: Context, uri: Uri): ImageDecoder.Source {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(32 * 1024)
-            while (true) {
-                checkInterrupted()
-                val count = input.read(buffer)
-                if (count < 0) break
-                require(output.size() + count <= MAX_SOURCE_BYTES) { "图片原图不能超过 32MiB" }
-                output.write(buffer, 0, count)
-            }
-            output.toByteArray().also { require(it.isNotEmpty()) { "图片为空" } }
-        } ?: error("无法读取图片")
-        return ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+        return ImageDecoder.createSource(ByteBuffer.wrap(readSourceBytes(context, uri)))
+    }
+
+    fun readSourceBytes(context: Context, uri: Uri): ByteArray =
+        context.contentResolver.openInputStream(uri)?.use { readBoundedBytes(it) } ?: error("无法读取图片")
+
+    fun readBoundedBytes(input: InputStream, maxBytes: Int = MAX_SOURCE_BYTES): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(32 * 1024)
+        while (true) {
+            checkInterrupted()
+            val count = input.read(buffer)
+            if (count < 0) break
+            require(count <= maxBytes - output.size()) { "图片原图超过大小限制" }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray().also { require(it.isNotEmpty()) { "图片为空" } }
     }
 
     suspend fun prepare(

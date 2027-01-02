@@ -49,10 +49,9 @@ enum class CropDragHandle {
 
 object PmImageEditorMath {
     const val MIN_CROP_FRACTION = 0.12f
-    const val MIN_LOCKED_EDGE_FRACTION = 0.02f
 
     fun initialCropRect(imageAspect: Float, targetAspect: Float?): NormalizedCropRect {
-        if (targetAspect == null || targetAspect <= 0f || imageAspect <= 0f) {
+        if (targetAspect == null || !targetAspect.isFinite() || targetAspect <= 0f || !imageAspect.isFinite() || imageAspect <= 0f) {
             return NormalizedCropRect()
         }
         val normRatio = targetAspect / imageAspect
@@ -60,10 +59,10 @@ object PmImageEditorMath {
         val h: Float
         if (normRatio >= 1f) {
             w = 1f
-            h = (1f / normRatio).coerceIn(MIN_LOCKED_EDGE_FRACTION, 1f)
+            h = (1f / normRatio).coerceAtMost(1f)
         } else {
             h = 1f
-            w = normRatio.coerceIn(MIN_LOCKED_EDGE_FRACTION, 1f)
+            w = normRatio.coerceAtMost(1f)
         }
         val left = (1f - w) * 0.5f
         val top = (1f - h) * 0.5f
@@ -86,15 +85,15 @@ object PmImageEditorMath {
         imageAspect: Float = 1f,
         lockedAspect: Float? = null,
     ): NormalizedCropRect {
-        if (handle == CropDragHandle.NONE) return start
+        if (handle == CropDragHandle.NONE || !dxNorm.isFinite() || !dyNorm.isFinite()) return start
         if (handle == CropDragHandle.MOVE) {
-            val w = start.width.coerceIn(MIN_LOCKED_EDGE_FRACTION, 1f)
-            val h = start.height.coerceIn(MIN_LOCKED_EDGE_FRACTION, 1f)
+            val w = start.width.coerceIn(0f, 1f)
+            val h = start.height.coerceIn(0f, 1f)
             val newLeft = (start.left + dxNorm).coerceIn(0f, 1f - w)
             val newTop = (start.top + dyNorm).coerceIn(0f, 1f - h)
             return NormalizedCropRect(newLeft, newTop, newLeft + w, newTop + h)
         }
-        if (lockedAspect != null && lockedAspect > 0f && imageAspect > 0f) {
+        if (lockedAspect != null && lockedAspect.isFinite() && lockedAspect > 0f && imageAspect.isFinite() && imageAspect > 0f) {
             return adjustLockedCropRect(
                 start = start,
                 handle = handle,
@@ -151,7 +150,7 @@ object PmImageEditorMath {
         dyNorm: Float,
         normRatio: Float,
     ): NormalizedCropRect {
-        val minW = maxOf(MIN_CROP_FRACTION, MIN_CROP_FRACTION * normRatio)
+        val minW = MIN_CROP_FRACTION * minOf(1f, normRatio)
         val minH = minW / normRatio
         return when (handle) {
             CropDragHandle.TOP_LEFT,
@@ -226,6 +225,7 @@ object PmImageEditorMath {
         rect: NormalizedCropRect,
         bitmapWidth: Int,
         bitmapHeight: Int,
+        lockedAspect: Float? = null,
     ): IntArray {
         val w = bitmapWidth.coerceAtLeast(1)
         val h = bitmapHeight.coerceAtLeast(1)
@@ -237,6 +237,41 @@ object PmImageEditorMath {
         val top = (t * h).toInt().coerceIn(0, h - 1)
         val right = (r * w).toInt().coerceIn(left + 1, w)
         val bottom = (b * h).toInt().coerceIn(top + 1, h)
-        return intArrayOf(left, top, right - left, bottom - top)
+        var cropWidth = right - left
+        var cropHeight = bottom - top
+        if (lockedAspect != null && lockedAspect.isFinite() && lockedAspect > 0f) {
+            // 像素取整后再次约束比例，尤其是极窄图像的正方形裁剪。
+            if (cropWidth.toDouble() / cropHeight > lockedAspect) {
+                cropWidth = kotlin.math.round(cropHeight * lockedAspect).toInt().coerceIn(1, cropWidth)
+            } else {
+                cropHeight = kotlin.math.round(cropWidth / lockedAspect).toInt().coerceIn(1, cropHeight)
+            }
+        }
+        return intArrayOf(left + (right - left - cropWidth) / 2, top + (bottom - top - cropHeight) / 2, cropWidth, cropHeight)
     }
+}
+
+/** 每张图仅保存归一化指令，切换图片后仍可撤销最近 20 步。 */
+internal sealed interface PmImageEditOperation {
+    data class Stroke(val value: NormalizedStroke) : PmImageEditOperation
+    data object Rotate : PmImageEditOperation
+    data class Crop(val rect: NormalizedCropRect, val aspect: Float?) : PmImageEditOperation
+}
+
+internal data class PmImageEditHistory(
+    val fingerprint: String? = null,
+    val operations: List<PmImageEditOperation> = emptyList(),
+    val undoFloor: Int = 0,
+) {
+    val isEdited get() = operations.isNotEmpty()
+    val canUndo get() = operations.size > undoFloor
+
+    fun append(operation: PmImageEditOperation): PmImageEditHistory {
+        val next = operations + operation
+        return copy(operations = next, undoFloor = maxOf(undoFloor, next.size - 20))
+    }
+
+    fun undo(): PmImageEditHistory = if (canUndo) copy(operations = operations.dropLast(1)) else this
+
+    fun reset(): PmImageEditHistory = copy(operations = emptyList(), undoFloor = 0)
 }

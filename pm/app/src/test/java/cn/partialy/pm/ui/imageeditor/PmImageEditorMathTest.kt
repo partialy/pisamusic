@@ -94,4 +94,30 @@ class PmImageEditorMathTest {
         assertEquals(300, bounds[2])
         assertEquals(300, bounds[3])
     }
+
+    @Test
+    fun lockedSquareOnExtremeImageStaysSquareAfterMoving() {
+        for ((width, height) in listOf(2048 to 20, 20 to 2048, 2048 to 1)) {
+            val aspect = width.toFloat() / height
+            val start = PmImageEditorMath.initialCropRect(aspect, 1f)
+            val moved = PmImageEditorMath.adjustCropRect(start, CropDragHandle.MOVE, 0.15f, 0.15f, aspect, 1f)
+            val bounds = PmImageEditorMath.toPixelCropBounds(moved, width, height, 1f)
+            assertEquals(bounds[2], bounds[3])
+            assertTrue(bounds[0] + bounds[2] <= width)
+            assertTrue(bounds[1] + bounds[3] <= height)
+        }
+    }
+
+    @Test
+    fun historyRestoresGeometryAndLimitsUndoWithoutLosingEarlierEdits() {
+        val crop = PmImageEditOperation.Crop(NormalizedCropRect(0.2f, 0f, 0.8f, 1f), 1f)
+        val first = PmImageEditHistory(fingerprint = "source").append(crop)
+        var history = first
+        repeat(20) { history = history.append(PmImageEditOperation.Rotate) }
+        repeat(20) { history = history.undo() }
+        assertEquals(listOf(crop), history.operations)
+        assertFalse(history.canUndo)
+        assertEquals("source", history.reset().fingerprint)
+        assertFalse(history.reset().isEdited)
+    }
 }
