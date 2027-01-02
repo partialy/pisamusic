@@ -4,6 +4,7 @@ import UIKit
 extension EnvironmentValues {
     @Entry var usesSearchTab = false
     @Entry var dockScrollMargin: CGFloat = 76
+    @Entry var homeCatalog: HomeCatalogStore? = nil
     @Entry var openAccount: () -> Void = {}
     @Entry var openAccountFeature: (AccountFeature) -> Void = { _ in }
 }
@@ -14,6 +15,7 @@ struct ContentView: View {
     @State private var presentation = PlayerPresentationCoordinator(
         style: UIDevice.current.userInterfaceIdiom == .pad ? .slide : .jelly
     )
+    @State private var homeCatalog: HomeCatalogStore?
     @State private var searchHistory = SearchHistoryStore()
     @State private var collectionFavorites = CollectionFavoritesStore()
     @State private var libraryPlaylists = LibraryPlaylistStore()
@@ -34,8 +36,9 @@ struct ContentView: View {
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(catalog: any MusicCatalogRepository) {
+    init(catalog: any MusicCatalogRepository, homeRepository: (any HomeCatalogLoading)? = nil) {
         self.catalog = catalog
+        _homeCatalog = State(initialValue: homeRepository.map { HomeCatalogStore(repository: $0) })
         _rootSidebar = State(initialValue: RootSidebarStore())
         let account = AccountSessionStore(demoProfile: catalog.library.profile)
         _accountSession = State(initialValue: account)
@@ -71,6 +74,7 @@ struct ContentView: View {
         .environment(\.openAccount, openAccount)
         .environment(\.openAccountFeature, openAccountFeature)
         .environment(\.isPhoneLayoutPreview, isPhonePreviewActive)
+        .environment(\.homeCatalog, homeCatalog)
         .environment(\.postMessage, { message = $0 })
         .environment(router)
         .environment(presentation)

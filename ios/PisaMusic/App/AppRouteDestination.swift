@@ -7,6 +7,7 @@ struct AppRouteDestination: View {
     var onClose: (() -> Void)? = nil
 
     @Environment(AccountLibraryStore.self) private var accountLibrary
+    @Environment(\.homeCatalog) private var homeCatalog
     @Environment(CollectionFavoritesStore.self) private var collectionFavorites
     @Environment(LibraryPlaylistStore.self) private var libraryPlaylists
 
@@ -16,14 +17,38 @@ struct AppRouteDestination: View {
             SearchView(catalog: catalog, initialQuery: initialQuery)
         case .settings:
             SettingsView(library: catalog.library)
-        case .collection, .dailyRecommendation, .radarPlaylist, .favorites, .thirdPartyFavorites, .downloads, .history:
+        case .dailyRecommendation:
+            if let homeCatalog {
+                HomeRemoteCollectionView(summary: HomeRemoteCollectionView.dailySummary, home: homeCatalog, onClose: onClose)
+            } else {
+                MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
+            }
+        case .collection(let summary):
+            if let homeCatalog, HomeRemoteCollectionView.supports(summary.reference) {
+                HomeRemoteCollectionView(summary: summary, home: homeCatalog, onClose: onClose)
+            } else {
+                MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
+            }
+        case .favorites, .thirdPartyFavorites, .downloads, .history:
             MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
         case .localMusic, .cloud:
             LocalMusicView(initialTab: route == .cloud ? .cloud : .local, importCandidates: catalog.home.tracks, onClose: onClose)
         case .localMusicGroup(let key):
             LocalMusicGroupView(key: key, onClose: onClose)
-        case .playlistSquare, .musicSpace:
-            PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists, onClose: onClose)
+        case .playlistSquare, .radarPlaylist:
+            if let homeCatalog {
+                HomePublicPlaylistDirectory(title: route.title, home: homeCatalog, onClose: onClose)
+            } else if route == .radarPlaylist {
+                MusicCollectionDestination(route: route, catalog: catalog, onClose: onClose)
+            } else {
+                PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists, onClose: onClose)
+            }
+        case .musicSpace:
+            if let homeCatalog {
+                HomeRemoteCollectionView(summary: HomeRemoteCollectionView.cloudSummary, home: homeCatalog, onClose: onClose)
+            } else {
+                PlaylistDirectoryView(title: route.title, collections: catalog.home.playlists, onClose: onClose)
+            }
         case .playlists:
             PlaylistDirectoryView(
                 title: route.title,

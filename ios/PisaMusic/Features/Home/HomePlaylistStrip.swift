@@ -45,7 +45,9 @@ private struct HomePlaylistTile: View {
     var body: some View {
         AppRouteLink(route: AppRoute.collection(playlist)) {
             VStack(alignment: .leading, spacing: 6) {
-                MusicArtworkView(asset: playlist.artwork, cornerRadius: 12)
+                MusicArtworkView(
+                    asset: playlist.artwork, cornerRadius: 12,
+                    remoteURL: playlist.remoteArtworkURL, reference: playlist.artworkReference)
                     .frame(width: width, height: width)
                     .overlay(alignment: .bottom) {
                         HStack(spacing: 4) {

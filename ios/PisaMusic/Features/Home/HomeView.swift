@@ -4,6 +4,8 @@ import UIKit
 struct HomeView: View {
     let feed: HomeRecommendationFeed
     @Environment(AppRouter.self) private var router
+    @Environment(\.homeCatalog) private var homeCatalog
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
@@ -37,15 +39,49 @@ struct HomeView: View {
                 HomeFocusCards()
                 HomeRecommendationSections(feed: feed, viewportSize: viewportSize)
             case .cloud:
-                FeatureCard(route: .cloud, subtitle: "\(feed.cloudTracks.count) 首云端歌曲", tone: .sky, prominent: true)
+                let page = homeCatalog?.cloud.value
+                let tracks = homeCatalog == nil ? feed.cloudTracks : page?.tracks ?? []
+                let count = homeCatalog == nil ? feed.cloudTracks.count : page?.total
+                let route = homeCatalog == nil ? AppRoute.cloud : .collection(HomeRemoteCollectionView.cloudSummary)
+                FeatureCard(
+                    route: route, subtitle: count.map { "\($0) 首云端歌曲" } ?? "浏览公共云盘曲库",
+                    tone: .sky, prominent: true)
                 DashboardSectionHeader(title: "云盘音乐")
-                ForEach(feed.cloudTracks) { track in
-                    TrackRow(track: track, queue: feed.cloudTracks, queueTitle: "音乐云盘")
+                if let homeCatalog, page == nil {
+                    HomeCatalogFeedback(title: "云盘音乐", failed: homeCatalog.cloud.failed) {
+                        await homeCatalog.loadCloud(force: true)
+                    }
+                } else if tracks.isEmpty {
+                    DashboardEmptyState(symbol: "icloud", message: "暂无云端歌曲", artwork: "DefaultTrackCover")
+                } else {
+                    ForEach(tracks) { track in
+                        TrackRow(track: track, queue: tracks, queueTitle: "音乐云盘")
+                    }
+                    if let homeCatalog, page?.nextOffset != nil {
+                        HomeLoadMore(isLoading: homeCatalog.cloud.isLoading, failed: homeCatalog.cloud.failed) {
+                            await homeCatalog.loadMoreCloud()
+                        }
+                    }
                 }
             case .playlists:
                 DashboardSectionHeader(title: "精选歌单", tone: .violet)
-                CollectionGrid(collections: feed.playlists)
+                if let homeCatalog {
+                    if let playlists = homeCatalog.playlists.value {
+                        CollectionGrid(collections: playlists)
+                    } else {
+                        HomeCatalogFeedback(title: "精选歌单", failed: homeCatalog.playlists.failed) {
+                            await homeCatalog.loadPlaylists(force: true)
+                        }
+                    }
+                } else {
+                    CollectionGrid(collections: feed.playlists)
+                }
             }
+        }
+        .task(id: router.homeSection) { await loadSection() }
+        .refreshable { await loadSection(force: true) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await loadSection() } }
         }
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
@@ -60,6 +96,15 @@ struct HomeView: View {
             }
             .sharedBackgroundVisibility(.hidden)
             RootToolbar()
+        }
+    }
+
+    private func loadSection(force: Bool = false) async {
+        guard let homeCatalog else { return }
+        switch router.homeSection {
+        case .recommendation: await homeCatalog.loadRecommendations(force: force)
+        case .cloud: await homeCatalog.loadCloud(force: force)
+        case .playlists: await homeCatalog.loadPlaylists(force: force)
         }
     }
 

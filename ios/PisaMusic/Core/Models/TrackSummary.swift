@@ -18,3 +18,13 @@ struct TrackSummary: Identifiable, Hashable, Codable {
     var musicServiceExtra: [String: String]? = nil
     var playable: Bool? = nil
 }
+
+extension TrackSummary {
+    static func catalogTrack(source: String, id: String, name: String, singer: String, album: String, cover: String?, duration: Double, urlParam: String? = nil, coverSize: ArtworkSizes? = nil, extra: [String: String]? = nil, playable: Bool? = nil) -> TrackSummary {
+        let source = source.lowercased()
+        let label = MusicSource(rawValue: source)?.shortLabel ?? source.uppercased()
+        let reference = ArtworkReference(raw: cover, source: source, sizes: coverSize)
+        return .init(id: "account-\(source):\(id)", title: name.isEmpty ? "未知歌曲" : name, artist: singer, album: album, artwork: "DefaultTrackCover",
+            duration: duration.isFinite ? max(0, duration) : 0, sourceTag: label, remoteArtworkURL: reference.candidates(size: 480).first, syncSource: source, syncID: id, syncURLParam: urlParam, artworkReference: reference, musicServiceExtra: MusicSource(rawValue: source)?.playbackFields(extra), playable: playable)
+    }
+}

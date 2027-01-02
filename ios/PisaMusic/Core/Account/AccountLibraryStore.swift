@@ -17,7 +17,7 @@ struct AccountLibrarySnapshot {
         }.compactMap(Self.track)
         favorites = Self.detail(.favorites, title: "我的收藏", artwork: "FavoritesCover", tracks: Self.ordered(favoriteTracks, policy: sorts["favorites"] ?? nil))
         self.recent = Self.detail(.history, title: "听歌足迹", artwork: "HomeRadarFeature", tracks: recent.map { item in
-            Self.track(source: item.source, id: item.songId, name: item.title, singer: item.artist, album: item.album, cover: item.coverUrl, duration: (item.durationMs ?? 0) / 1000)
+            TrackSummary.catalogTrack(source: item.source, id: item.songId, name: item.title, singer: item.artist, album: item.album, cover: item.coverUrl, duration: (item.durationMs ?? 0) / 1000)
         })
         let trackRecords = Dictionary(grouping: live.filter { $0.itemType == "playlist_track" }) { $0.itemKey.split(separator: "|", maxSplits: 1).first.map(String.init) ?? "" }
         owned = live.filter { $0.itemType == "user_playlist" }.sorted { $0.version > $1.version }.compactMap { record in
@@ -71,16 +71,8 @@ struct AccountLibrarySnapshot {
         guard let p = record.payload else { return nil }
         let key = record.itemKey.split(separator: "|", maxSplits: 1).last.map(String.init) ?? record.itemKey
         guard let source = p.source ?? keyParts(key)?.0, let id = p.id ?? keyParts(key)?.1, !id.isEmpty else { return nil }
-        return track(source: source, id: id, name: p.name ?? "未知歌曲", singer: p.singer ?? "未知歌手", album: p.album ?? "", cover: p.cover,
+        return TrackSummary.catalogTrack(source: source, id: id, name: p.name ?? "未知歌曲", singer: p.singer ?? "未知歌手", album: p.album ?? "", cover: p.cover,
                      duration: p.durationMs.map { $0 / 1000 } ?? (source == "local" ? 0 : p.duration ?? 0), urlParam: p.urlParam, coverSize: p.coverSize, extra: p.musicServiceExtra, playable: p.playable)
-    }
-
-    private static func track(source: String, id: String, name: String, singer: String, album: String, cover: String?, duration: Double, urlParam: String? = nil, coverSize: ArtworkSizes? = nil, extra: [String: String]? = nil, playable: Bool? = nil) -> TrackSummary {
-        let source = source.lowercased()
-        let label = MusicSource(rawValue: source)?.shortLabel ?? source.uppercased()
-        let reference = ArtworkReference(raw: cover, source: source, sizes: coverSize)
-        return .init(id: "account-\(source):\(id)", title: name.isEmpty ? "未知歌曲" : name, artist: singer, album: album, artwork: "DefaultTrackCover",
-            duration: duration.isFinite ? max(0, duration) : 0, sourceTag: label, remoteArtworkURL: reference.candidates(size: 480).first, syncSource: source, syncID: id, syncURLParam: urlParam, artworkReference: reference, musicServiceExtra: MusicSource(rawValue: source)?.playbackFields(extra), playable: playable)
     }
 
     private static func keyParts(_ key: String) -> (String, String)? {
