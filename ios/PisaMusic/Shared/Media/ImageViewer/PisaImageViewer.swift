@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import Photos
-import ImageIO
 
 /// 通用全屏可缩放多图查看器：
 /// - 支持双指缩放、双击放大/还原、多图横滑切换、单击关闭及下拉关闭；
@@ -12,19 +11,16 @@ struct PisaImageViewer: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var currentIndex: Int
+    @State private var isVisible = false
     @State private var zoomResetToken = 0
     @State private var pullOffset: CGFloat = 0
-    @State private var loadedImages: [String: LoadedImage] = [:]
-    @State private var failedIDs: Set<String> = []
-    @State private var retryTokens: [String: Int] = [:]
+    @State private var loadedImages: [Int: UIImage] = [:]
+    @State private var failedIDs: Set<Int> = []
+    @State private var retryTokens: [Int: Int] = [:]
     @State private var notice: PisaMessage?
     @State private var isSaving = false
+    @State private var saveTask: Task<Void, Never>?
     @State private var sharePayload: SharePayload?
-
-    private struct LoadedImage {
-        let image: UIImage
-        let rawData: Data?
-    }
 
     private struct SharePayload: Identifiable {
         let id = UUID()
@@ -64,8 +60,8 @@ struct PisaImageViewer: View {
                 }
             } else {
                 TabView(selection: $currentIndex) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        pageContent(for: item)
+                    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                        pageContent(for: item, at: index)
                             .tag(index)
                     }
                 }
@@ -98,8 +94,18 @@ struct PisaImageViewer: View {
         .sheet(item: $sharePayload) { payload in
             ActivityShareSheet(items: payload.items)
         }
-        .onChange(of: currentIndex) { _, _ in
+        .onAppear { isVisible = true }
+        .onChange(of: currentIndex) { _, next in
             zoomResetToken += 1
+            loadedImages = loadedImages.filter { abs($0.key - next) <= 1 }
+            failedIDs = failedIDs.filter { abs($0 - next) <= 1 }
+            retryTokens = retryTokens.filter { abs($0.key - next) <= 1 }
+        }
+        .onDisappear {
+            isVisible = false
+            saveTask?.cancel()
+            saveTask = nil
+            loadedImages.removeAll()
         }
     }
 
@@ -149,7 +155,11 @@ struct PisaImageViewer: View {
 
             if options.allowsSaveToPhotos {
                 Button {
-                    Task { await saveCurrentToPhotos() }
+                    guard saveTask == nil else { return }
+                    saveTask = Task {
+                        await saveCurrentToPhotos()
+                        saveTask = nil
+                    }
                 } label: {
                     Group {
                         if isSaving {
@@ -182,18 +192,16 @@ struct PisaImageViewer: View {
         .opacity(1 - Double(pullProgress) * 1.4)
     }
 
-    private var currentLoaded: LoadedImage? {
-        guard let item = currentItem else { return nil }
-        return loadedImages[item.id]
-    }
+    private var currentLoaded: UIImage? { loadedImages[currentIndex] }
 
     @ViewBuilder
-    private func pageContent(for item: PisaImageViewerItem) -> some View {
-        let retry = retryTokens[item.id] ?? 0
+    private func pageContent(for item: PisaImageViewerItem, at index: Int) -> some View {
+        let retry = retryTokens[index] ?? 0
+        let shouldLoad = abs(index - currentIndex) <= 1
         ZStack {
-            if let loaded = loadedImages[item.id] {
+            if let loaded = loadedImages[index] {
                 PisaZoomableImageView(
-                    image: loaded.image,
+                    image: loaded,
                     resetToken: zoomResetToken,
                     allowsPullDown: options.dismissOnPullDown,
                     onSingleTap: options.dismissOnSingleTap ? { dismiss() } : nil,
@@ -211,7 +219,7 @@ struct PisaImageViewer: View {
                     }
                 )
                 .ignoresSafeArea()
-            } else if failedIDs.contains(item.id) {
+            } else if failedIDs.contains(index) {
                 VStack(spacing: 12) {
                     Image(systemName: "photo.badge.exclamationmark")
                         .font(.system(size: 36))
@@ -220,8 +228,8 @@ struct PisaImageViewer: View {
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.85))
                     Button("重试") {
-                        failedIDs.remove(item.id)
-                        retryTokens[item.id] = retry + 1
+                        failedIDs.remove(index)
+                        retryTokens[index] = retry + 1
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
@@ -238,147 +246,108 @@ struct PisaImageViewer: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
         .onTapGesture {
-            if options.dismissOnSingleTap, loadedImages[item.id] == nil {
+            if options.dismissOnSingleTap, loadedImages[index] == nil {
                 dismiss()
             }
         }
-        .task(id: "\(item.id)|\(retry)") {
-            guard loadedImages[item.id] == nil else { return }
-            failedIDs.remove(item.id)
-            if let loaded = await PisaViewerImageLoader.load(item.source, maxPixels: options.maxDisplayPixels) {
-                guard !Task.isCancelled else { return }
-                loadedImages[item.id] = LoadedImage(image: loaded.image, rawData: loaded.rawData)
-            } else if !Task.isCancelled {
-                failedIDs.insert(item.id)
+        .task(id: "\(index)|\(retry)|\(shouldLoad)") {
+            guard shouldLoad, loadedImages[index] == nil else { return }
+            failedIDs.remove(index)
+            do {
+                let loaded = try await PisaViewerImageLoader.load(item.source, maxPixels: options.maxDisplayPixels)
+                try Task.checkCancellation()
+                guard isVisible, abs(index - currentIndex) <= 1 else { return }
+                loadedImages[index] = loaded
+            } catch is CancellationError {
+                return
+            } catch {
+                if isVisible && !Task.isCancelled && abs(index - currentIndex) <= 1 { failedIDs.insert(index) }
             }
         }
     }
 
     private func presentShare() {
         guard let loaded = currentLoaded else { return }
-        sharePayload = SharePayload(items: [loaded.image])
+        sharePayload = SharePayload(items: [loaded])
     }
 
     private func saveCurrentToPhotos() async {
-        guard !isSaving, let loaded = currentLoaded else { return }
+        guard !isSaving, let item = currentItem, let loaded = currentLoaded else { return }
         isSaving = true
         defer { isSaving = false }
 
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard isVisible, !Task.isCancelled else { return }
         guard status == .authorized || status == .limited else {
             notice = .init("请先在系统设置中允许访问相册以保存图片", tone: .warning)
             return
         }
 
-        let imageData = loaded.rawData ?? loaded.image.jpegData(compressionQuality: 0.92)
-        guard let data = imageData else {
-            notice = .init("图片保存失败，请重试", tone: .error)
-            return
-        }
         do {
+            let data: Data
+            if let original = try await PisaViewerImageLoader.rawData(item.source) {
+                try await ImageProcessingTask.run {
+                    let source = try ImageThumbnailDecoder.validatedSource(original)
+                    _ = try ImageThumbnailDecoder.thumbnail(source, size: 64)
+                }
+                data = original
+            } else if let cg = loaded.cgImage {
+                data = try await ImageProcessingTask.run {
+                    guard let encoded = UIImage(cgImage: cg).jpegData(compressionQuality: 0.92) else {
+                        throw APIError.imageCompression
+                    }
+                    return encoded
+                }
+            } else {
+                throw APIError.imageInvalid
+            }
+            try Task.checkCancellation()
+            guard isVisible else { return }
             try await PHPhotoLibrary.shared().performChanges {
                 let request = PHAssetCreationRequest.forAsset()
                 request.addResource(with: .photo, data: data, options: nil)
             }
-            notice = .init("已保存到相册", tone: .success)
+            if !Task.isCancelled { notice = .init("已保存到相册", tone: .success) }
+        } catch is CancellationError {
+            return
         } catch {
-            notice = .init("保存到相册失败，请重试", tone: .error)
+            if !Task.isCancelled { notice = .init("保存到相册失败，请重试", tone: .error) }
         }
     }
 }
 
-/// 独立无 Cookie 的查看器图片加载器（公共封面复用 `ArtworkLoader`）。
+/// 仅展示时保留降采样图；保存原图时按需重新读取有界数据。
 private enum PisaViewerImageLoader {
-    private static let session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpShouldSetCookies = false
-        config.httpCookieStorage = nil
-        config.urlCache = nil
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 30
-        return URLSession(configuration: config)
-    }()
-
-    static func load(_ source: PisaImageSource, maxPixels: Int) async -> (image: UIImage, rawData: Data?)? {
+    static func rawData(_ source: PisaImageSource) async throws -> Data? {
         switch source {
-        case .asset(let name):
-            guard let img = UIImage(named: name) else { return nil }
-            return (img, nil)
-
-        case .data(let data):
-            guard let img = await decodeDownsampled(data, maxPixels: maxPixels) else { return nil }
-            return (img, data)
-
-        case .file(let url):
-            let loaded = await Task.detached(priority: .userInitiated) { () -> (CGImage, Data)? in
-                guard let data = try? UserImageCompression.readBoundedData(from: url),
-                      let cg = decodeCGImage(data, maxPixels: maxPixels) else { return nil }
-                return (cg, data)
-            }.value
-            guard let (cg, data) = loaded else { return nil }
-            return (UIImage(cgImage: cg), data)
-
-        case .remote(let url, let publicArtwork):
-            if publicArtwork, let cached = await ArtworkLoader.shared.image(candidates: [url], size: min(1536, maxPixels), publicArtwork: true) {
-                return (cached, nil)
-            }
-            guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
-                return nil
-            }
-            var request = URLRequest(url: url)
-            request.setValue("image/avif,image/webp,image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
-            if let referer = ArtworkReference.referer(for: url) {
-                request.setValue(referer, forHTTPHeaderField: "Referer")
-            }
-            guard let (bytes, response) = try? await session.bytes(for: request),
-                  let http = response as? HTTPURLResponse,
-                  (200...299).contains(http.statusCode) else {
-                return nil
-            }
-            if http.expectedContentLength > Int64(UserImageCompression.maxSourceBytes) {
-                return nil
-            }
-            var data = Data()
-            if http.expectedContentLength > 0 {
-                data.reserveCapacity(min(Int(http.expectedContentLength), UserImageCompression.maxSourceBytes))
-            }
-            do {
-                for try await byte in bytes {
-                    try Task.checkCancellation()
-                    if data.count >= UserImageCompression.maxSourceBytes {
-                        return nil
-                    }
-                    data.append(byte)
-                }
-            } catch {
-                return nil
-            }
-            guard !data.isEmpty,
-                  let img = await decodeDownsampled(data, maxPixels: maxPixels) else {
-                return nil
-            }
-            return (img, data)
-        }
-    }
-
-    private static func decodeDownsampled(_ data: Data, maxPixels: Int) async -> UIImage? {
-        guard let cg = await Task.detached(priority: .userInitiated, operation: {
-            decodeCGImage(data, maxPixels: maxPixels)
-        }).value else { return nil }
-        return UIImage(cgImage: cg)
-    }
-
-    nonisolated private static func decodeCGImage(_ data: Data, maxPixels: Int) -> CGImage? {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(256, maxPixels),
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else {
+        case .asset:
             return nil
+        case .data(let data):
+            guard !data.isEmpty, data.count <= ImageThumbnailDecoder.maxSourceBytes else { throw APIError.imageInvalid }
+            return data
+        case .file(let url):
+            return try await ImageProcessingTask.run { try UserImageCompression.readBoundedData(from: url) }
+        case .remote(let url, let publicArtwork):
+            if publicArtwork, let data = await ArtworkLoader.shared.encodedArtwork(url) {
+                try Task.checkCancellation()
+                return data
+            }
+            try Task.checkCancellation()
+            return try await ImageDataLoader.shared.load(url, maxBytes: ImageThumbnailDecoder.maxSourceBytes).0
         }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    static func load(_ source: PisaImageSource, maxPixels: Int) async throws -> UIImage {
+        if case .asset(let name) = source {
+            guard let image = UIImage(named: name) else { throw APIError.imageInvalid }
+            return image
+        }
+        guard let data = try await rawData(source) else { throw APIError.imageInvalid }
+        let image = try await ImageProcessingTask.run {
+            let validated = try ImageThumbnailDecoder.validatedSource(data)
+            return try ImageThumbnailDecoder.thumbnail(validated, size: min(2048, max(256, maxPixels)))
+        }
+        return UIImage(cgImage: image)
     }
 }
 
