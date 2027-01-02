@@ -7,7 +7,7 @@ struct PisaActionButton: View {
 
         var foreground: Color {
             switch self {
-            case .primary: .white
+            case .primary: PisaTheme.adaptive(0xFFFFFF, 0x111318)
             case .secondary: PisaTheme.brand
             case .destructive: FeatureTone.rose.accent
             }
@@ -15,7 +15,7 @@ struct PisaActionButton: View {
 
         var background: Color {
             switch self {
-            case .primary: PisaTheme.brand
+            case .primary: PisaTheme.adaptive(0x005BC7, 0x38BDF8)
             case .secondary: PisaTheme.brand.opacity(0.10)
             case .destructive: FeatureTone.rose.accent.opacity(0.08)
             }
@@ -38,6 +38,8 @@ struct PisaActionButton: View {
                 Text(title).font(.subheadline.weight(.semibold))
             }
             .foregroundStyle(isEnabled ? style.foreground : PisaTheme.tertiary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: height)
             .background(isEnabled ? style.background : PisaTheme.mutedSurface, in: Capsule())
             .contentShape(Rectangle())

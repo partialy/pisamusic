@@ -17,6 +17,7 @@ struct LocalScanControls: View {
     let onImport: () -> Void
     let onFolder: () -> Void
     let onScan: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -27,16 +28,23 @@ struct LocalScanControls: View {
                     .font(.subheadline).foregroundStyle(PisaTheme.secondary)
             }
             if isEmpty || isScanning {
-                HStack(spacing: 12) {
-                    Button("导入歌曲", systemImage: "plus", action: onImport).buttonStyle(.borderedProminent)
-                    Button("文件夹", systemImage: "folder", action: onFolder).buttonStyle(.bordered)
-                    Button("扫描", systemImage: "arrow.clockwise", action: onScan).buttonStyle(.bordered)
+                ViewThatFits(in: .horizontal) {
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        HStack(spacing: 8) { actions }
+                    }
+                    VStack(spacing: 8) { actions }
                 }
-                .font(.caption.weight(.semibold))
                 .disabled(isScanning)
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, isEmpty || isScanning ? 12 : 0)
     }
+
+    @ViewBuilder private var actions: some View {
+        PisaActionButton(title: "导入歌曲", symbol: "plus", height: 44, action: onImport)
+        PisaActionButton(title: "文件夹", symbol: "folder", style: .secondary, height: 44, action: onFolder)
+        PisaActionButton(title: "扫描", symbol: "arrow.clockwise", style: .secondary, height: 44, action: onScan)
+    }
+
 }
