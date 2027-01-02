@@ -3,6 +3,7 @@ import SwiftUI
 struct MusicCollectionView: View {
     let detail: MusicCollectionDetail
     var onClose: (() -> Void)? = nil
+    var nextPage: TrackListNextPage? = nil
     @Environment(PlaybackStore.self) private var playback
     @Environment(AccountLibraryStore.self) private var accountLibrary
     @Environment(\.postMessage) private var postMessage
@@ -80,7 +81,7 @@ struct MusicCollectionView: View {
         // 背景独立扩展到完整顶端，滚动列表仍保留导航安全区，吸顶操作栏因此不会被遮挡。
         GeometryReader { full in
             CollectionHeroArtwork(
-                artwork: detail.summary.artwork, height: totalHeight,
+                summary: detail.summary, height: totalHeight,
                 scrollOffset: scrollOffset, immersive: true
             )
             .offset(y: -scrollOffset)
@@ -143,6 +144,10 @@ struct MusicCollectionView: View {
                         .padding(.horizontal, 16)
                         .accessibilityIdentifier("collection.track.\(track.id)")
                 }
+            }
+            if let nextPage, state.query.isEmpty, !state.isSelecting {
+                TrackListPagingFooter(page: nextPage)
+                    .id(nextPage.offset)
             }
         } header: {
             CollectionTrackActions(

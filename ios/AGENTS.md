@@ -27,6 +27,7 @@
 
 - 主导航采用首页 / FM / 发现 / 我的四个入口，紧凑窗口从顶栏进入当前导航栈的搜索页，iPad 宽窗口使用独立搜索 Tab。第一版 FM、发现展示明确占位，首页包含推荐、云盘、歌单，随听空间入口保留注释，供后续恢复。「我的」、FM、发现的左上角共用 `RootTitleToolbarItem` 原生工具栏按钮与系统共享背景，随原生返回按钮过渡；我的标题支持回到页面顶部。
 - 首页推荐 / 云盘 / 歌单在顶部导航栏左侧共用 `AppRouter` 保存的窗口级栏目状态，宽窄导航容器切换时保留选择。手机和平板空间足够时均复用 `Shared/SectionTabs.swift` 的 SwiftUI 原生等宽分段器（`Picker(.segmented)`），空间不足或使用辅助字号时使用原生下拉菜单，iPad 窄窗口为系统窗口管理按钮预留空间。三张推荐卡片并排时，每日推荐优先分配宽度，窄窗口将每日推荐单列展示。每日推荐通过 `DailyLottieArtwork` 使用 Swift Package Manager 固定版本的原生 Lottie 4.6.1，复用 Android `pm/app/src/main/res/raw[-night]/pisa_daily_*.json` 的七日深浅色主题（800×250、30fps、4 秒循环）；主题资源随应用打包至 `Resources/DailyRecommendation/`，右侧品牌图案等比显示，静态图用于加载失败和减少动态效果，离开视口、后台或打开全屏播放器时暂停。
+- 歌单详情的普通页头和沉浸侧拉背景复用同一远程封面引用；推荐歌单曲目及公共云盘滚到列表末尾自动分页，失败时在列表内提供重试。
 - 首页正式运行由 `HomeCatalogRepository` 使用启动配置中的自有网关获取公开推荐歌曲、歌单及分页曲目，公共云盘读取当前环境的 V2 分页接口。每日推荐的窗口数据于上海时间零点失效，回前台或重新进入栏目时补拉；上一个日期的迟到响应不覆盖新数据。`HomeCatalogStore` 统一管理加载、下拉刷新、失败重试和分页，Debug 指定页预览保留现有模拟目录。
 - 首页推荐区通过 `Features/Home/HomeRecommendationLayout.swift` 按实际视口计算横滑网格。`HomePlaylistStrip` 采用两行正方形封面（低高度横屏单行），`HomeSongStrip` 采用竖屏六行、横屏三行，辅助字号减少行数并放宽卡片；两者使用 SwiftUI 原生 `ScrollView` 与 `LazyHGrid`。推荐歌曲支持播放全部、收藏及更多操作，播放队列由 `PlaybackStore` 统一管理。首页推荐末尾保留歌曲推荐区域。`Core/Catalog/MockHomeRecommendationData.swift` 扩充推荐目录，个人歌单维持独立数据。
 - 「我的」页面由 `Features/Library/LibraryDashboardLayout.swift` 根据实际内容宽度适配：宽窗口采用横向个人资料与统计、左侧收藏概览和右侧四个资产入口、最多五列正方形歌单网格；紧凑窗口自动折行与减少列数。歌单区由 `LibraryPlaylistSection` 管理本地/收藏筛选、网格/列表模式和管理选择，复用窗口级 `CollectionFavoritesStore`；`Core/Catalog/LibraryPlaylistStore.swift` 提供窗口内模拟新增、移除及详情目录，未接入持久化或后端。页面仍使用原生顶部工具栏及共享迷你播放器布局。

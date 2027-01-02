@@ -19,22 +19,6 @@ struct HomeCatalogFeedback: View {
     }
 }
 
-struct HomeLoadMore: View {
-    let isLoading: Bool
-    let failed: Bool
-    let load: () async -> Void
-
-    var body: some View {
-        if isLoading {
-            ProgressView("正在加载…").padding(.vertical, 12)
-        } else {
-            Button(failed ? "重试加载更多" : "加载更多") { Task { await load() } }
-                .buttonStyle(.bordered)
-                .padding(.vertical, 8)
-        }
-    }
-}
-
 struct HomePublicPlaylistDirectory: View {
     let title: String
     let home: HomeCatalogStore
@@ -106,22 +90,18 @@ struct HomeRemoteCollectionView: View {
     ) -> some View {
         Group {
             if let page = resource.value {
-                collection(page.tracks)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
-                        if page.nextOffset != nil {
-                            HomeLoadMore(isLoading: resource.isLoading, failed: resource.failed, load: more)
-                                .frame(maxWidth: .infinity)
-                                .background(PisaTheme.canvas)
-                        }
-                    }
+                let next = page.nextOffset.map {
+                    TrackListNextPage(offset: $0, isLoading: resource.isLoading, failed: resource.failed, load: more)
+                }
+                collection(page.tracks, nextPage: next)
             } else {
                 feedback(failed: resource.failed, retry: load)
             }
         }
     }
 
-    private func collection(_ tracks: [TrackSummary]) -> some View {
-        MusicCollectionView(detail: .init(summary: summary, tracks: tracks), onClose: onClose)
+    private func collection(_ tracks: [TrackSummary], nextPage: TrackListNextPage? = nil) -> some View {
+        MusicCollectionView(detail: .init(summary: summary, tracks: tracks), onClose: onClose, nextPage: nextPage)
     }
 
     private func feedback(failed: Bool, retry: @escaping () async -> Void) -> some View {

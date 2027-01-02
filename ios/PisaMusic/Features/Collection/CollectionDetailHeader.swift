@@ -39,7 +39,7 @@ struct CollectionDetailHeader: View {
                 Color.clear.frame(height: artworkHeight)
             } else {
                 CollectionHeroArtwork(
-                    artwork: summary.artwork, height: artworkHeight, scrollOffset: scrollOffset, remoteURL: summary.remoteArtworkURL
+                    summary: summary, height: artworkHeight, scrollOffset: scrollOffset
                 )
             }
         }
@@ -88,17 +88,17 @@ struct CollectionDetailHeader: View {
 
 // 封面可作为普通页头，也可独立绘制在紧凑窗口的导航栏和状态栏下方。
 struct CollectionHeroArtwork: View {
-    let artwork: String
+    let summary: MusicCollectionSummary
     let height: CGFloat
     let scrollOffset: CGFloat
     var immersive = false
-    var remoteURL: URL? = nil
-    var reference: ArtworkReference? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
-            ArtworkImage(asset: artwork, remoteURL: remoteURL, reference: reference, pixelSize: 1024)
+            ArtworkImage(
+                asset: summary.artwork, remoteURL: summary.remoteArtworkURL,
+                reference: summary.artworkReference, pixelSize: 1024)
                 .frame(width: proxy.size.width, height: proxy.size.height + 64)
                 .offset(y: -32 + (reduceMotion ? 0 : min(32, max(0, scrollOffset * 0.12))))
                 .clipped()

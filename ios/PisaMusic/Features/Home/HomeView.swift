@@ -57,10 +57,11 @@ struct HomeView: View {
                     ForEach(tracks) { track in
                         TrackRow(track: track, queue: tracks, queueTitle: "音乐云盘")
                     }
-                    if let homeCatalog, page?.nextOffset != nil {
-                        HomeLoadMore(isLoading: homeCatalog.cloud.isLoading, failed: homeCatalog.cloud.failed) {
+                    if let homeCatalog, let offset = page?.nextOffset {
+                        TrackListPagingFooter(page: .init(offset: offset, isLoading: homeCatalog.cloud.isLoading, failed: homeCatalog.cloud.failed) {
                             await homeCatalog.loadMoreCloud()
-                        }
+                        })
+                        .id(offset)
                     }
                 }
             case .playlists:
