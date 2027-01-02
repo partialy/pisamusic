@@ -115,8 +115,7 @@ struct ThirdPartyAccountsView: View {
             get: { webLoginSpec.map { WebSpecBox(spec: $0) } },
             set: { webLoginSpec = $0?.spec }
         )) { box in
-            ThirdPartyWebLoginSheet(spec: box.spec) { cookies, storage in
-                try await store.importWebCookie(provider: box.spec.provider, cookieMap: cookies, localStorage: storage)
+            ThirdPartyWebLoginSheet(spec: box.spec) {
                 notice = .init("\(box.spec.provider.title)凭据已保存", tone: .success)
             }
         }
@@ -182,6 +181,7 @@ struct ThirdPartyAccountsView: View {
     private func accountActions(_ provider: ThirdPartyProvider) -> some View {
         if provider.isCorePlatform {
             Button { Task { await refresh(provider) } } label: { Label("刷新", systemImage: "arrow.clockwise") }
+                .disabled(store.isRefreshing || store.checkingProviders.contains(provider))
         }
         Button { openLogin(provider) } label: { Label("重新登录", systemImage: "person.crop.circle") }
         Button(role: .destructive) { confirmClear(provider) } label: {
@@ -205,8 +205,16 @@ struct ThirdPartyAccountsView: View {
             confirmTitle: "确认清除",
             destructive: true
         ) {
-            store.clear(provider)
-            notice = .init("已清除\(name)登录信息", tone: .success)
+            Task {
+                do {
+                    try await store.clear(provider)
+                    notice = .init("已清除\(name)登录信息", tone: .success)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    notice = .init(error.localizedDescription, tone: .error)
+                }
+            }
         }
     }
 

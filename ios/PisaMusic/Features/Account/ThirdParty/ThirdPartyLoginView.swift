@@ -11,8 +11,9 @@ struct ThirdPartyLoginView: View {
     @Environment(ThirdPartyAccountStore.self) private var store
     @FocusState private var focused: Field?
     @State private var form: ThirdPartyLoginState
-    @State private var pollTask: Task<Void, Never>?
+    @State private var attempt: ThirdPartyLoginAttempt?
     @State private var webSheetPresented = false
+    @State private var didAuthorize = false
 
     private enum Field: Hashable { case phone, code }
 
@@ -25,7 +26,7 @@ struct ThirdPartyLoginView: View {
     var body: some View {
         VStack(spacing: 0) {
             PisaModalHeader(title: "\(request.provider.title)登录", titleIdentifier: "thirdParty.login.title",
-                            backIdentifier: "thirdParty.login.close", onBack: { dismiss() }) {
+                            backIdentifier: "thirdParty.login.close", onBack: { cancelAttempt(); dismiss() }) {
                 if focused != nil {
                     Button("完成") { focused = nil }
                         .font(.subheadline.weight(.semibold))
@@ -86,29 +87,27 @@ struct ThirdPartyLoginView: View {
         }
         .foregroundStyle(PisaTheme.text)
         .background(PisaTheme.canvas.ignoresSafeArea())
-        .onDisappear {
-            cancelPolling()
-            store.proxyClient?.resetSession()
-        }
+        .onDisappear { cancelAttempt() }
         .onChange(of: form.phone) { _, _ in
             form.smsCandidates = []
             form.selectedCandidateID = nil
-            store.proxyClient?.resetSMSAttempts()
+            attempt?.proxy?.resetSession()
         }
-        .sheet(isPresented: $webSheetPresented) {
+        .onChange(of: attempt?.isActive) { _, active in
+            if active == false { dismiss() }
+        }
+        .sheet(isPresented: $webSheetPresented, onDismiss: {
+            if !didAuthorize && attempt == nil { prepareMethod() }
+        }) {
             if let spec = WebMusicLoginSpec.spec(for: request.provider) {
-                ThirdPartyWebLoginSheet(spec: spec) { cookies, storage in
-                    try await store.importWebCookie(provider: request.provider, cookieMap: cookies, localStorage: storage)
+                ThirdPartyWebLoginSheet(spec: spec) {
+                    didAuthorize = true
                     onAuthorized()
                     dismiss()
                 }
             }
         }
-        .task {
-            if form.method == .qr && !store.isMock {
-                await startQR()
-            }
-        }
+        .task { prepareMethod() }
     }
 
     private var qrContent: some View {
@@ -177,17 +176,19 @@ struct ThirdPartyLoginView: View {
                 TextField("请输入手机号", text: $form.phone)
                     .keyboardType(.phonePad)
                     .focused($focused, equals: .phone)
+                    .disabled(form.isBusy)
                     .accessibilityIdentifier("thirdParty.login.phone")
             }
             PisaInputRow(symbol: "checkmark.shield", focused: focused == .code) {
                 TextField("请输入验证码", text: $form.code)
                     .keyboardType(.numberPad)
                     .focused($focused, equals: .code)
+                    .disabled(form.isBusy)
                     .accessibilityIdentifier("thirdParty.login.code")
                 TimelineView(.periodic(from: .now, by: 1)) { timeline in
                     let remaining = form.remainingSMSSeconds(at: timeline.date)
                     Button(remaining > 0 ? "\(remaining)s" : "获取验证码") {
-                        Task { await sendSMS() }
+                        runSMS(verify: false)
                     }
                     .font(.subheadline.weight(.semibold).monospacedDigit())
                     .frame(minHeight: 44)
@@ -249,18 +250,19 @@ struct ThirdPartyLoginView: View {
             switch form.method {
             case .qr:
                 PisaActionButton(title: form.qrStage == .idle ? "获取二维码" : "刷新二维码", style: form.qrStage == .idle ? .primary : .secondary) {
-                    Task { await startQR() }
+                    startQR()
                 }
                 .disabled(form.isBusy)
                 .accessibilityIdentifier("thirdParty.login.refreshQR")
             case .sms:
                 PisaActionButton(title: form.isBusy ? "正在登录…" : (form.smsCandidates.isEmpty ? "确认登录" : "使用所选账号登录")) {
-                    Task { await verifySMS() }
+                    runSMS(verify: true)
                 }
                 .disabled(form.isBusy || (!form.smsCandidates.isEmpty && form.selectedCandidateID == nil))
                 .accessibilityIdentifier("thirdParty.login.confirmSMS")
             case .web:
                 PisaActionButton(title: "打开网页登录") {
+                    cancelAttempt()
                     webSheetPresented = true
                 }
                 .accessibilityIdentifier("thirdParty.login.web")
@@ -268,7 +270,9 @@ struct ThirdPartyLoginView: View {
 
             if form.supportsWebFallback && form.method != .web {
                 PisaActionButton(title: "网页登录兜底", style: .secondary) {
-                    cancelPolling()
+                    cancelAttempt()
+                    form.resetQR()
+                    form.isBusy = false
                     webSheetPresented = true
                 }
                 .accessibilityIdentifier("thirdParty.login.webFallback")
@@ -280,21 +284,51 @@ struct ThirdPartyLoginView: View {
 
     private func changeMethod(_ method: ThirdPartyLoginMethod) {
         focused = nil
-        cancelPolling()
-        store.proxyClient?.resetSession()
+        cancelAttempt()
         form.switchMethod(method)
-        if method == .qr && !store.isMock {
-            Task { await startQR() }
+        prepareMethod()
+    }
+
+    private func cancelAttempt() {
+        if let old = attempt {
+            attempt = nil
+            store.cancelLogin(old)
         }
     }
 
-    private func cancelPolling() {
-        pollTask?.cancel()
-        pollTask = nil
+    private func newAttempt() -> ThirdPartyLoginAttempt? {
+        cancelAttempt()
+        let next = store.beginLogin(request.provider)
+        attempt = next
+        if next == nil { form.feedback = .init(text: "正在清除凭据，请稍后重试", isError: true) }
+        return next
     }
 
-    private func startQR() async {
-        cancelPolling()
+    private func isCurrent(_ candidate: ThirdPartyLoginAttempt) -> Bool {
+        attempt === candidate && candidate.isActive && !Task.isCancelled
+    }
+
+    private func prepareMethod() {
+        guard !didAuthorize, attempt == nil, !webSheetPresented else { return }
+        if form.method == .qr && !store.isMock { startQR() }
+        else { _ = newAttempt() }
+    }
+
+    private func startQR() {
+        guard let next = newAttempt() else { return }
+        next.run { candidate in await fetchQR(candidate) }
+    }
+
+    private func runSMS(verify: Bool) {
+        guard !form.isBusy, let current = attempt ?? newAttempt() else { return }
+        current.run { candidate in
+            if verify { await verifySMS(candidate) }
+            else { await sendSMS(candidate) }
+        }
+    }
+
+    private func fetchQR(_ candidate: ThirdPartyLoginAttempt) async {
+        guard isCurrent(candidate) else { return }
         form.feedback = nil
         if store.isMock {
             form.qrStage = .waiting
@@ -308,101 +342,114 @@ struct ThirdPartyLoginView: View {
                 let device = form.kgDevice ?? KGNativeAuthClient.newDeviceContext()
                 form.kgDevice = device
                 qr = try await kgClient.startQR(profile: profile, device: device)
-            } else if request.provider == .wy, let proxy = store.proxyClient {
+            } else if request.provider == .wy, let proxy = candidate.proxy {
                 qr = try await proxy.startWYQR()
-            } else if request.provider == .qq, let proxy = store.proxyClient {
+            } else if request.provider == .qq, let proxy = candidate.proxy {
                 qr = try await proxy.startQQQR()
             } else {
                 throw ThirdPartyAuthError.invalidInput("当前平台不支持扫码登录")
             }
+            guard isCurrent(candidate) else { return }
             form.qrStart = qr
             form.qrStage = .waiting
-            beginPolling(qr: qr)
+            await pollQR(qr: qr, candidate: candidate)
         } catch is CancellationError {} catch {
+            guard isCurrent(candidate) else { return }
             form.qrStage = .idle
             form.feedback = .init(text: error.localizedDescription, isError: true)
         }
     }
 
-    private func beginPolling(qr: ThirdPartyQRStart) {
-        cancelPolling()
-        pollTask = Task {
-            var transientFailures = 0
-            while !Task.isCancelled {
-                if Date() >= qr.expiresAt {
-                    form.qrStage = .expired
-                    store.proxyClient?.resetSession()
-                    return
-                }
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                guard !Task.isCancelled else { return }
-                do {
-                    let outcome: ThirdPartyQRPollOutcome
-                    if let profile = request.provider.kgProfile,
-                       let kgClient = store.kgClient,
-                       let device = form.kgDevice,
-                       let vault = store.vaultStore {
-                        outcome = try await kgClient.pollQR(profile: profile, device: device, qrKey: qr.upstreamKey, vault: vault)
-                    } else if request.provider == .wy, let proxy = store.proxyClient {
-                        outcome = try await proxy.pollWYQR(key: qr.upstreamKey)
-                    } else if request.provider == .qq, let proxy = store.proxyClient {
-                        outcome = try await proxy.pollQQQR(identifier: qr.upstreamKey)
-                    } else { return }
+    private func pollQR(qr: ThirdPartyQRStart, candidate: ThirdPartyLoginAttempt) async {
+        var transientFailures = 0
+        while isCurrent(candidate) {
+            if Date() >= qr.expiresAt {
+                form.qrStage = .expired
+                candidate.proxy?.resetSession()
+                return
+            }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard isCurrent(candidate) else { return }
+            do {
+                let outcome: ThirdPartyQRPollOutcome
+                if let profile = request.provider.kgProfile,
+                   let kgClient = store.kgClient,
+                   let device = form.kgDevice,
+                   let vault = store.vaultStore {
+                    outcome = try await kgClient.pollQR(profile: profile, device: device, qrKey: qr.upstreamKey, vault: vault)
+                } else if request.provider == .wy, let proxy = candidate.proxy {
+                    outcome = try await proxy.pollWYQR(key: qr.upstreamKey)
+                } else if request.provider == .qq, let proxy = candidate.proxy {
+                    outcome = try await proxy.pollQQQR(identifier: qr.upstreamKey)
+                } else { return }
 
-                    transientFailures = 0
-                    switch outcome {
-                    case .waitingScan:
-                        form.qrStage = .waiting
-                    case .waitingConfirm:
-                        form.qrStage = .scanned
-                    case .expired:
-                        form.qrStage = .expired
-                        store.proxyClient?.resetSession()
-                        return
-                    case .rejected(let reason):
-                        form.qrStage = .expired
-                        form.feedback = .init(text: reason, isError: true)
-                        store.proxyClient?.resetSession()
-                        return
-                    case .authorized(let payload):
-                        try await store.commitAuthorized(payload)
-                        store.proxyClient?.resetSession()
+                guard isCurrent(candidate) else { return }
+                transientFailures = 0
+                switch outcome {
+                case .waitingScan:
+                    form.qrStage = .waiting
+                case .waitingConfirm:
+                    form.qrStage = .scanned
+                case .expired:
+                    form.qrStage = .expired
+                    candidate.proxy?.resetSession()
+                    return
+                case .rejected(let reason):
+                    form.qrStage = .expired
+                    form.feedback = .init(text: reason, isError: true)
+                    candidate.proxy?.resetSession()
+                    return
+                case .authorized(let payload):
+                    do {
+                        try await store.commitAuthorized(payload, attempt: candidate)
+                        guard isCurrent(candidate) else { return }
+                        didAuthorize = true
                         onAuthorized()
                         dismiss()
+                    } catch is CancellationError {
                         return
-                    }
-                } catch is CancellationError {
-                    return
-                } catch let error as ThirdPartyAuthError {
-                    switch error {
-                    case .protocolError(let msg), .expired(let msg), .gatewayUnavailable(let msg):
+                    } catch {
+                        guard isCurrent(candidate) else { return }
                         form.qrStage = .expired
-                        form.feedback = .init(text: msg, isError: true)
-                        store.proxyClient?.resetSession()
-                        return
-                    case .network(let msg), .invalidInput(let msg):
-                        transientFailures += 1
-                        form.feedback = .init(text: msg, isError: true)
-                        if transientFailures >= 3 {
-                            form.qrStage = .expired
-                            store.proxyClient?.resetSession()
-                            return
-                        }
+                        form.feedback = .init(text: error.localizedDescription, isError: true)
                     }
-                } catch {
+                    candidate.proxy?.resetSession()
+                    return
+                }
+            } catch is CancellationError {
+                return
+            } catch let error as ThirdPartyAuthError {
+                guard isCurrent(candidate) else { return }
+                switch error {
+                case .protocolError(let msg), .expired(let msg), .gatewayUnavailable(let msg):
+                    form.qrStage = .expired
+                    form.feedback = .init(text: msg, isError: true)
+                    candidate.proxy?.resetSession()
+                    return
+                case .network(let msg), .invalidInput(let msg):
                     transientFailures += 1
-                    form.feedback = .init(text: error.localizedDescription, isError: true)
+                    form.feedback = .init(text: msg, isError: true)
                     if transientFailures >= 3 {
                         form.qrStage = .expired
-                        store.proxyClient?.resetSession()
+                        candidate.proxy?.resetSession()
                         return
                     }
+                }
+            } catch {
+                guard isCurrent(candidate) else { return }
+                transientFailures += 1
+                form.feedback = .init(text: error.localizedDescription, isError: true)
+                if transientFailures >= 3 {
+                    form.qrStage = .expired
+                    candidate.proxy?.resetSession()
+                    return
                 }
             }
         }
     }
 
-    private func sendSMS() async {
+    private func sendSMS(_ candidate: ThirdPartyLoginAttempt) async {
+        guard isCurrent(candidate) else { return }
         focused = nil
         form.feedback = nil
         if store.isMock {
@@ -411,20 +458,21 @@ struct ThirdPartyLoginView: View {
             return
         }
         form.isBusy = true
-        defer { form.isBusy = false }
+        defer { if isCurrent(candidate) { form.isBusy = false } }
         do {
             let outcome: ThirdPartySMSSendOutcome
             if let profile = request.provider.kgProfile, let kgClient = store.kgClient {
                 let device = form.kgDevice ?? KGNativeAuthClient.newDeviceContext()
                 form.kgDevice = device
                 outcome = try await kgClient.sendSMS(profile: profile, device: device, rawMobile: form.phone)
-            } else if request.provider == .wy, let proxy = store.proxyClient {
+            } else if request.provider == .wy, let proxy = candidate.proxy {
                 outcome = try await proxy.sendWYSMS(phone: form.phone)
-            } else if request.provider == .qq, let proxy = store.proxyClient {
+            } else if request.provider == .qq, let proxy = candidate.proxy {
                 outcome = try await proxy.sendQQSMS(phone: form.phone)
             } else {
                 throw ThirdPartyAuthError.invalidInput("当前平台不支持手机号登录")
             }
+            guard isCurrent(candidate) else { return }
             switch outcome {
             case .sent(let masked, let cooldown):
                 form.smsCooldownUntil = cooldown
@@ -433,11 +481,13 @@ struct ThirdPartyLoginView: View {
                 form.feedback = .init(text: msg, isError: true)
             }
         } catch is CancellationError {} catch {
+            guard isCurrent(candidate) else { return }
             form.feedback = .init(text: error.localizedDescription, isError: true)
         }
     }
 
-    private func verifySMS() async {
+    private func verifySMS(_ candidate: ThirdPartyLoginAttempt) async {
+        guard isCurrent(candidate) else { return }
         focused = nil
         form.feedback = nil
         if store.isMock {
@@ -447,7 +497,7 @@ struct ThirdPartyLoginView: View {
             return
         }
         form.isBusy = true
-        defer { form.isBusy = false }
+        defer { if isCurrent(candidate) { form.isBusy = false } }
         do {
             let outcome: ThirdPartySMSVerifyOutcome
             if let profile = request.provider.kgProfile,
@@ -463,17 +513,20 @@ struct ThirdPartyLoginView: View {
                     selectedUserID: form.selectedCandidateID,
                     vault: vault
                 )
-            } else if request.provider == .wy, let proxy = store.proxyClient {
+            } else if request.provider == .wy, let proxy = candidate.proxy {
                 outcome = try await proxy.verifyWYSMS(phone: form.phone, code: form.code)
-            } else if request.provider == .qq, let proxy = store.proxyClient {
+            } else if request.provider == .qq, let proxy = candidate.proxy {
                 outcome = try await proxy.verifyQQSMS(phone: form.phone, code: form.code)
             } else {
                 throw ThirdPartyAuthError.invalidInput("当前平台不支持手机号登录")
             }
+            guard isCurrent(candidate) else { return }
             switch outcome {
             case .authorized(let payload):
-                try await store.commitAuthorized(payload)
-                store.proxyClient?.resetSession()
+                try await store.commitAuthorized(payload, attempt: candidate)
+                guard isCurrent(candidate) else { return }
+                candidate.proxy?.resetSession()
+                didAuthorize = true
                 onAuthorized()
                 dismiss()
             case .selectAccount(let candidates):
@@ -484,6 +537,7 @@ struct ThirdPartyLoginView: View {
                 form.feedback = .init(text: msg, isError: true)
             }
         } catch is CancellationError {} catch {
+            guard isCurrent(candidate) else { return }
             form.feedback = .init(text: error.localizedDescription, isError: true)
         }
     }

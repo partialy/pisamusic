@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// 凭据与私钥按构建环境隔离保存在设备 Keychain，不进入偏好项、普通缓存或日志。
-struct CredentialVault {
+nonisolated struct CredentialVault: Sendable {
     let service: String
 
     init(environment: APIEnvironment) {

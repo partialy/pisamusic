@@ -53,7 +53,7 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
 
-    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, cloudRepository: CloudMusicRepository? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, libraryPlaylistStore: LibraryPlaylistStore? = nil, downloadManager: DownloadManager? = nil, account: AccountSessionStore? = nil) {
+    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, cloudRepository: CloudMusicRepository? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, libraryPlaylistStore: LibraryPlaylistStore? = nil, downloadManager: DownloadManager? = nil, account: AccountSessionStore? = nil, thirdPartyAccounts: ThirdPartyAccountStore? = nil) {
         self.catalog = catalog
         self.bootstrapStore = bootstrapStore
         self.searchRepository = searchRepository
@@ -63,7 +63,7 @@ struct ContentView: View {
         let account = account ?? AccountSessionStore(demoProfile: catalog.library.profile)
         _accountSession = State(initialValue: account)
         _accountLibrary = State(initialValue: AccountLibraryStore(account: account))
-        _thirdPartyAccounts = State(initialValue: ThirdPartyAccountStore(mock: bootstrapStore == nil, services: account.services, initialAccountID: account.userID))
+        _thirdPartyAccounts = State(initialValue: thirdPartyAccounts ?? ThirdPartyAccountStore())
         _searchHistory = State(initialValue: SearchHistoryStore(persistent: searchRepository != nil))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog, repository: searchRepository))
         _libraryPlaylists = State(initialValue: libraryPlaylistStore ?? LibraryPlaylistStore())
@@ -250,6 +250,7 @@ struct ContentView: View {
                 cardNotifications.post(.init(title: "启动提示", message: error.localizedDescription, tone: .error, duration: nil))
             }
         }
+        .task { await thirdPartyAccounts.restore() }
         .task { await localMusic.restore() }
         .task { await libraryPlaylists.restore() }
         .task {
@@ -272,7 +273,6 @@ struct ContentView: View {
             if signedIn { pendingQuotaLogin = false }
         }
         .task(id: accountSession.identityGeneration) {
-            thirdPartyAccounts.configureAccountScope(userID: accountSession.userID)
             downloadManager?.accountDidChange()
             playback.configureAccountLibrary(accountLibrary, playbackFeedback: { text, success in
                 message = .init(text, tone: success ? .info : .error)

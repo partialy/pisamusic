@@ -302,16 +302,15 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
         extra: [String: String],
         vault: ThirdPartyVaultStore
     ) async throws -> ThirdPartyAuthorizedPayload {
-        var binding = await MainActor.run { vault.loadKGBinding(profile: profile, userID: userID) } ?? device
+        var binding = try await vault.loadKGBinding(profile: profile, userID: userID) ?? device
         if !ThirdPartyCookiePolicy.isValidDFID(binding.dfid) {
             // 与 Android `KgDeviceRegistration.registerBinding` 一致：未绑定 dfid 时必须完成 V3 设备注册。
             let registered = try await registerDevice(profile: profile, device: binding, userID: userID, token: token)
             binding.dfid = registered
-            let finalBinding = binding
             do {
-                try await MainActor.run {
-                    try vault.saveKGBinding(finalBinding, profile: profile, userID: userID)
-                }
+                try await vault.saveKGBinding(binding, profile: profile, userID: userID)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 throw ThirdPartyAuthError.protocolError("设备注册信息保存失败，请重试")
             }

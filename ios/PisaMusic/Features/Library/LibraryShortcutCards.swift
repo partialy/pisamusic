@@ -149,7 +149,7 @@ struct LibraryShortcutCards: View {
 
     private func sourceStatus(_ provider: ThirdPartyProvider) -> some View {
         Button {
-            if !accountLibrary.isActive && thirdPartyAccounts.accounts[provider]?.validity == .valid {
+            if thirdPartyAccounts.isMock && thirdPartyAccounts.accounts[provider]?.validity == .valid {
                 router.open(.thirdPartyFavorites(provider))
             } else {
                 openAccountFeature(.thirdPartyAccounts)

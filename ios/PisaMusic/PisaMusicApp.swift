@@ -7,6 +7,7 @@ struct PisaMusicApp: App {
     @State private var localMusic: LocalMusicStore
     @State private var downloadManager: DownloadManager?
     @State private var dialogs = AppDialogQueue()
+    @State private var thirdPartyAccounts: ThirdPartyAccountStore
     @StoredPreference(PreferenceKeys.appearance) private var appearance
     private let account: AccountSessionStore?
     private let catalog: any MusicCatalogRepository
@@ -25,6 +26,7 @@ struct PisaMusicApp: App {
             homeRepository = nil
             cloudRepository = nil
             searchRepository = nil
+            _thirdPartyAccounts = State(initialValue: ThirdPartyAccountStore())
             _localPlaylists = State(initialValue: LibraryPlaylistStore())
             _localMusic = State(initialValue: LocalMusicStore(library: catalog.library))
             _playback = State(initialValue: PlaybackStore.mock(tracks: catalog.home.tracks))
@@ -34,6 +36,9 @@ struct PisaMusicApp: App {
         let services = PisaNetworkServices.shared
         let account = AccountSessionStore(demoProfile: catalog.library.profile, services: services)
         self.account = account
+        let thirdPartyAccounts = ThirdPartyAccountStore(mock: false, services: services, account: account)
+        _thirdPartyAccounts = State(initialValue: thirdPartyAccounts)
+        account.onIdentityChange = { [weak thirdPartyAccounts] in thirdPartyAccounts?.accountDidChange() }
         services.bootstrap.bind(account)
         bootstrapStore = services.bootstrap
         homeRepository = services.home
@@ -57,7 +62,7 @@ struct PisaMusicApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, cloudRepository: cloudRepository, searchRepository: searchRepository, localMusicStore: localMusic, libraryPlaylistStore: localPlaylists, downloadManager: downloadManager, account: account)
+            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, cloudRepository: cloudRepository, searchRepository: searchRepository, localMusicStore: localMusic, libraryPlaylistStore: localPlaylists, downloadManager: downloadManager, account: account, thirdPartyAccounts: thirdPartyAccounts)
                 .environment(playback)
                 .environment(dialogs)
                 .preferredColorScheme(appearance.colorScheme)

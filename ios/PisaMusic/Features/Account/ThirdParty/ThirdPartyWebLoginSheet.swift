@@ -8,21 +8,23 @@ import WebKit
 /// - 右上角点击「导入COOKIE」抓取目标域有效 Cookie（千千额外读取 `localStorage`）。
 struct ThirdPartyWebLoginSheet: View {
     let spec: WebMusicLoginSpec
-    let onImport: ([String: String], [String: String]) async throws -> Void
+    let onAuthorized: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(ThirdPartyAccountStore.self) private var store
     @State private var controller = WebLoginController()
+    @State private var attempt: ThirdPartyLoginAttempt?
     @State private var isImporting = false
     @State private var notice: PisaMessage?
 
     var body: some View {
         VStack(spacing: 0) {
-            PisaModalHeader(title: "\(spec.provider.title)网页登录", onBack: { dismiss() }) {
+            PisaModalHeader(title: "\(spec.provider.title)网页登录", onBack: { cancelAttempt(); dismiss() }) {
                 Button(isImporting ? "导入中…" : "导入COOKIE") {
-                    Task { await importCredentials() }
+                    attempt?.run { candidate in await importCredentials(candidate) }
                 }
                 .font(.subheadline.weight(.semibold))
-                .disabled(isImporting)
+                .disabled(isImporting || attempt?.isActive != true)
                 .accessibilityIdentifier("thirdParty.web.importCookie")
             }
 
@@ -43,11 +45,28 @@ struct ThirdPartyWebLoginSheet: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(PisaTheme.canvas)
-        .onDisappear { controller.cleanup() }
+        .task {
+            if attempt == nil { attempt = store.beginLogin(spec.provider) }
+            if attempt == nil { notice = .init("正在清除凭据，请稍后重试", tone: .warning) }
+        }
+        .onChange(of: attempt?.isActive) { _, active in
+            if active == false { dismiss() }
+        }
+        .onDisappear {
+            cancelAttempt()
+            controller.cleanup()
+        }
     }
 
-    private func importCredentials() async {
-        guard !isImporting else { return }
+    private func cancelAttempt() {
+        if let attempt {
+            self.attempt = nil
+            store.cancelLogin(attempt)
+        }
+    }
+
+    private func importCredentials(_ candidate: ThirdPartyLoginAttempt) async {
+        guard candidate.isActive, !Task.isCancelled, !isImporting else { return }
         guard let currentURL = controller.currentURL, spec.isTargetOrigin(url: currentURL) else {
             notice = .init("请先在当前网页完成登录，返回官网页面后再点击导入", tone: .warning)
             return
@@ -57,9 +76,18 @@ struct ThirdPartyWebLoginSheet: View {
         defer { isImporting = false }
         let (cookies, storage) = await controller.captureCredentials(spec: spec)
         do {
-            try await onImport(cookies, storage)
+            try candidate.check()
+            guard let url = controller.currentURL, spec.isTargetOrigin(url: url) else {
+                throw ThirdPartyAuthError.invalidInput("当前网页已离开官网，请重新导入")
+            }
+            try await store.importWebCookie(attempt: candidate, cookieMap: cookies, localStorage: storage)
+            try candidate.check()
+            onAuthorized()
             dismiss()
+        } catch is CancellationError {
+            return
         } catch {
+            guard candidate.isActive else { return }
             notice = .init(error.localizedDescription, tone: .error)
         }
     }

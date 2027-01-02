@@ -10,6 +10,7 @@ final class AccountSessionStore {
     private var session: ServerAccountSession?
     private var revision = 0
     private(set) var identityGeneration = 0
+    @ObservationIgnored var onIdentityChange: (() -> Void)?
     private(set) var listeningSummary: ListeningSummary?
     private(set) var isUpdatingProfile = false
     private var didRestore = false
@@ -65,12 +66,14 @@ final class AccountSessionStore {
         try services.vault.save(result, for: sessionKey)
         PreferenceStore.shared.set(false, for: revokedKey)
         revision += 1
-        if session?.user.id != result.user.id {
+        let identityChanged = session?.user.id != result.user.id
+        if identityChanged {
             identityGeneration += 1
             listeningSummary = nil
         }
         session = result
         details = AccountProfileDetails(serverUser: result.user, environment: services.environment)
+        if identityChanged { onIdentityChange?() }
     }
 
     func applyStartup(_ result: StartupAccount, expectedToken: String?) throws {
@@ -200,5 +203,6 @@ final class AccountSessionStore {
         listeningSummary = nil
         session = nil
         details = nil
+        onIdentityChange?()
     }
 }

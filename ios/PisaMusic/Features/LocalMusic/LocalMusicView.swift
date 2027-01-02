@@ -114,7 +114,7 @@ struct LocalMusicView: View {
         .sheet(item: $loginRequest) { request in
             PisaModal(size: .compact, phoneDetents: [.height(520), .large]) {
                 ThirdPartyLoginView(request: request) {
-                    notice = .init("模拟登录成功", tone: .success)
+                    notice = .init(accounts.isMock ? "模拟登录成功" : "登录成功", tone: .success)
                 }
             }
         }
