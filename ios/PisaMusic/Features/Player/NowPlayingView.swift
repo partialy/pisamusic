@@ -128,7 +128,7 @@ struct NowPlayingView: View {
         .coordinateSpace(name: PlayerPresentationHostCoordinateSpace.expandedName)
         .ignoresSafeArea(edges: viewportSize == nil ? .all : [])
         .environment(\.colorScheme, .dark)
-        .environment(\.playerVisualsActive, !isTabletMoving && activeSheet == nil)
+        .environment(\.playerVisualsActive, !isMorphing && !isTabletMoving && activeSheet == nil)
         .onChange(of: presentation.isFullyExpanded, initial: true) { _, expanded in
             if expanded, let action = presentation.takePendingMoreAction() {
                 handleMoreAction(action)

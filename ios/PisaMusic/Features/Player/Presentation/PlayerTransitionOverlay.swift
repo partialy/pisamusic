@@ -89,17 +89,19 @@ struct PlayerTransitionOverlay: View {
 
                     // 2. 迷你条液态玻璃表面层（仅在收拢尾段混合接棒，消除双层灰白）。
                     if morphActive && frame.surfaceBlend > 0.005 {
-                        RoundedRectangle(cornerRadius: frame.cardCornerRadius, style: .continuous)
-                            .fill(palette.base.opacity(0.28 * frame.surfaceBlend * (1 - frame.surfaceBlend)))
-                            .overlay {
-                                Color.clear
-                                    .nativeGlassSurface(
-                                        in: RoundedRectangle(cornerRadius: frame.cardCornerRadius, style: .continuous),
-                                        fallbackFill: PisaTheme.canvas.opacity(0.72)
-                                    )
-                                    .opacity(frame.surfaceBlend)
-                            }
-                            .frame(width: frame.cardBounds.width, height: frame.cardBounds.height)
+                        let width = max(1, anchor.containerRect.width)
+                        let height = max(1, anchor.containerRect.height)
+                        Color.clear
+                            .nativeGlassSurface(
+                                in: RoundedRectangle(cornerRadius: anchor.cornerRadius, style: .continuous),
+                                fallbackFill: PisaTheme.canvas.opacity(0.72)
+                            )
+                            .frame(width: width, height: height)
+                            .scaleEffect(
+                                x: frame.cardBounds.width / width, y: frame.cardBounds.height / height, anchor: .topLeading)
+                            .opacity(frame.surfaceBlend)
+                            .frame(width: frame.cardBounds.width, height: frame.cardBounds.height, alignment: .topLeading)
+                            .background(palette.base.opacity(0.28 * frame.surfaceBlend * (1 - frame.surfaceBlend)))
                             .allowsHitTesting(false)
                     }
 
@@ -147,27 +149,31 @@ struct PlayerTransitionOverlay: View {
                         let titleText = playback.currentTrack?.title ?? "暂无播放"
                         let artistText = playback.currentTrack?.artist ?? ""
                         let baseFontSize = target.titleFontSize
+                        let titleScale = max(0.01, frame.titleScale)
                         let localX = frame.titleLeft - frame.cardBounds.minX
                         let localY = frame.titleCenterY - frame.cardBounds.minY
                         let titleWidth = max(1, frame.availableTitleWidth)
                         let artistColor = Color.white.opacity(0.72).mix(with: PisaTheme.secondary, by: frame.surfaceBlend)
                         let artistFontSize = min(17, miniArtistFontSize)
+                        let miniTitleScale = max(0.01, min(23, miniTitleFontSize) / max(1, baseFontSize))
 
                         HStack(spacing: 0) {
                             Text(titleText)
-                                .font(.system(size: baseFontSize * frame.titleScale, weight: frame.surfaceBlend > 0.5 ? .semibold : .bold))
+                                .font(.system(size: baseFontSize, weight: frame.surfaceBlend > 0.5 ? .semibold : .bold))
                                 .foregroundStyle(Color.white.mix(with: PisaTheme.text, by: frame.surfaceBlend))
                                 .lineLimit(1)
                                 .layoutPriority(1)
 
                             if anchor.layout == .compact && !artistText.isEmpty && frame.artistSuffixAlpha > 0.01 {
                                 Text(" - \(artistText)")
-                                    .font(.system(size: artistFontSize))
+                                    .font(.system(size: artistFontSize / miniTitleScale))
                                     .foregroundStyle(artistColor)
                                     .opacity(frame.artistSuffixAlpha)
                                     .lineLimit(1)
                             }
                         }
+                        .frame(width: titleWidth / titleScale, alignment: .leading)
+                        .scaleEffect(titleScale, anchor: .leading)
                         .frame(width: titleWidth, alignment: .leading)
                         .clipped()
                         .overlay(alignment: .topLeading) {
@@ -187,13 +193,17 @@ struct PlayerTransitionOverlay: View {
                 }
                 .frame(width: frame.cardBounds.width, height: frame.cardBounds.height, alignment: .topLeading)
                 .clipShape(RoundedRectangle(cornerRadius: frame.cardCornerRadius, style: .continuous))
+                .background {
+                    // 阴影只处理轮廓，避免把播放器内容绘制成离屏阴影输入。
+                    if morphActive {
+                        RoundedRectangle(cornerRadius: frame.cardCornerRadius, style: .continuous)
+                            .fill(.black)
+                            .shadow(color: .black, radius: 16, y: 7)
+                            .opacity(0.28 * (1 - progress * 0.4) * (1 - frame.surfaceBlend))
+                    }
+                }
                 .scaleEffect(frame.pressLiftScale)
                 .position(x: frame.cardBounds.midX, y: frame.cardBounds.midY)
-                .shadow(
-                    color: .black.opacity(0.28 * (1 - progress * 0.4) * (1 - frame.surfaceBlend)),
-                    radius: 20 * (1 - progress * 0.5),
-                    y: 8 * (1 - progress * 0.5)
-                )
             }
             .frame(width: destination.width, height: destination.height, alignment: .topLeading)
             .modifier(PlayerDismissGestureModifier(travelDistance: dismissTravelDistance))
