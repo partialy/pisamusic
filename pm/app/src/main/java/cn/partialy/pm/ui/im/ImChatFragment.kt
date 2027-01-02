@@ -65,6 +65,7 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
 import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
+import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.imageupload.PmImageExportHelper
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
@@ -1774,16 +1775,8 @@ class ImChatFragment : Fragment() {
                     val mime = response.header("Content-Type") ?: msg.payload?.mimeType ?: "image/webp"
                     PmImageExportHelper.saveToGallery(appContext, fileName, mime) { output ->
                         body.byteStream().use { input ->
-                            val buffer = ByteArray(32 * 1024)
-                            var total = 0L
-                            while (!call.isCanceled()) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                if (count > limit - total) return@saveToGallery false
-                                output.write(buffer, 0, count)
-                                total += count
-                            }
-                            !call.isCanceled() && total > 0 && (body.contentLength() < 0 || total == body.contentLength())
+                            val total = ImageUploadController.copyBounded(input, output, limit, call::isCanceled)
+                            body.contentLength() < 0 || total == body.contentLength()
                         }
                     }
                 }

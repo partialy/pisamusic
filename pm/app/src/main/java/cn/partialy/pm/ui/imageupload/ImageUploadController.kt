@@ -15,6 +15,7 @@ import cn.partialy.pm.ui.dialog.PmLoadingDialog
 import java.io.ByteArrayOutputStream
 import java.io.InterruptedIOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -88,15 +89,30 @@ internal object ImageUploadController {
 
     fun readBoundedBytes(input: InputStream, maxBytes: Int = MAX_SOURCE_BYTES): ByteArray {
         val output = ByteArrayOutputStream()
+        copyBounded(input, output, maxBytes.toLong())
+        return output.toByteArray()
+    }
+
+    fun copyBounded(
+        input: InputStream,
+        output: OutputStream,
+        maxBytes: Long,
+        isCancelled: () -> Boolean = { Thread.currentThread().isInterrupted },
+    ): Long {
+        require(maxBytes > 0)
         val buffer = ByteArray(32 * 1024)
+        var total = 0L
         while (true) {
-            checkInterrupted()
+            if (isCancelled()) throw InterruptedIOException("图片处理已取消")
             val count = input.read(buffer)
             if (count < 0) break
-            require(count <= maxBytes - output.size()) { "图片原图超过大小限制" }
+            require(count <= maxBytes - total) { "图片原图超过大小限制" }
             output.write(buffer, 0, count)
+            total += count
         }
-        return output.toByteArray().also { require(it.isNotEmpty()) { "图片为空" } }
+        if (isCancelled()) throw InterruptedIOException("图片处理已取消")
+        require(total > 0) { "图片为空" }
+        return total
     }
 
     suspend fun prepare(

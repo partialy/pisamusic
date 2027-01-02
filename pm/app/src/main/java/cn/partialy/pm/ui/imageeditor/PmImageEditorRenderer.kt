@@ -14,6 +14,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
+import android.util.Xml
 import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.utils.imagecache.disableSharedImageCache
 import coil.Coil
@@ -23,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import java.io.InterruptedIOException
+import org.xmlpull.v1.XmlPullParser
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import kotlin.math.min
@@ -59,7 +61,7 @@ internal object PmImageEditorRenderer {
         checkCancelled()
         var width = 0
         var height = 0
-        val bitmap = if (allowSvg && context.contentResolver.getType(uri) == "image/svg+xml") {
+        val bitmap = if (allowSvg && context.contentResolver.getType(uri) == "image/svg+xml" && isSvg(bytes)) {
             // IM 原图策略允许 SVG，复用现有 Coil SVG 解码器，输入使用已经限量读取的副本。
             val request = ImageRequest.Builder(context.applicationContext)
                 .data(ByteBuffer.wrap(bytes))
@@ -92,6 +94,34 @@ internal object PmImageEditorRenderer {
         }
         val initial = PmImageEditSnapshot(bitmap, bitmap, emptyList(), history.copy(fingerprint = fingerprint), width, height)
         return replay(initial, initial.history)
+    }
+
+    private fun isSvg(bytes: ByteArray): Boolean = runCatching {
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
+        bytes.inputStream().use { input ->
+            parser.setInput(input, null)
+            while (parser.eventType != XmlPullParser.START_TAG && parser.eventType != XmlPullParser.END_DOCUMENT) {
+                checkCancelled()
+                parser.next()
+            }
+            parser.eventType == XmlPullParser.START_TAG && parser.name == "svg"
+        }
+    }.getOrDefault(false)
+
+    fun thumbnail(value: PmImageEditSnapshot, maxEdge: Int): Bitmap {
+        val base = value.workingBitmap
+        val scale = minOf(1f, maxEdge.toFloat() / maxOf(base.width, base.height))
+        val small = Bitmap.createScaledBitmap(
+            base, (base.width * scale).roundToInt().coerceAtLeast(1),
+            (base.height * scale).roundToInt().coerceAtLeast(1), true,
+        )
+        if (value.strokes.isEmpty()) return small
+        try {
+            return composite(small, value.strokes)
+        } finally {
+            if (small !== base) small.recycle()
+        }
     }
 
     fun replay(snapshot: PmImageEditSnapshot, history: PmImageEditHistory): PmImageEditSnapshot {

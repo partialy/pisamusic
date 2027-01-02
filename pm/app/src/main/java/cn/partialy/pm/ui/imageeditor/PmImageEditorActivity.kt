@@ -478,17 +478,19 @@ class PmImageEditorActivity : BaseActivity() {
             if (holder.requestedHistory != history) {
                 holder.requestedHistory = history
                 holder.job?.cancel()
+                val active = binding.editorCanvasView.exportSnapshot()
+                    ?.takeIf { boundIndex == idx && it.history == history }
                 holder.job = lifecycleScope.launch {
                     // 先让当前图片的解码和编辑进入串行工作队列。
                     delay(180)
                     val thumbnail = try {
                         runInterruptible(PmImageEditorRenderer.dispatcher) {
-                            val value = PmImageEditorRenderer.load(
-                                this@PmImageEditorActivity, uri, history, maxEdge = dp(96),
+                            val maxEdge = dp(96)
+                            val value = active ?: PmImageEditorRenderer.load(
+                                this@PmImageEditorActivity, uri, history, maxEdge = maxEdge,
                                 allowSvg = allowOriginalToggle,
                             )
-                            if (value.strokes.isEmpty()) value.workingBitmap
-                            else PmImageEditorRenderer.composite(value.workingBitmap, value.strokes)
+                            PmImageEditorRenderer.thumbnail(value, maxEdge)
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
