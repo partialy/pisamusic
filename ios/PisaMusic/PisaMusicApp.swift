@@ -22,7 +22,7 @@ struct PisaMusicApp: App {
         let services = PisaNetworkServices.shared
         homeRepository = services.home
         searchRepository = services.search
-        _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics)))
+        _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics), qualityRepository: services.qualities))
     }
 
     var body: some Scene {

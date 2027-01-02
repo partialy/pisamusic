@@ -9,10 +9,18 @@ struct PlaybackIdentity: Equatable {
 struct ResolvedPlaybackLink {
     let url: URL
     let qualityKey: String?
+    var qualityLabel: String? = nil
 }
 
 protocol PlaybackLinkResolving {
     func resolve(track: TrackSummary, quality: AudioQualityOption, identity: PlaybackIdentity) async throws -> ResolvedPlaybackLink
+    func resolve(track: TrackSummary, quality: AudioQualityOption, exactQualityKey: String?, identity: PlaybackIdentity) async throws -> ResolvedPlaybackLink
+}
+
+extension PlaybackLinkResolving {
+    func resolve(track: TrackSummary, quality: AudioQualityOption, exactQualityKey: String?, identity: PlaybackIdentity) async throws -> ResolvedPlaybackLink {
+        try await resolve(track: track, quality: quality, identity: identity)
+    }
 }
 
 enum PlaybackLinkError: LocalizedError {
@@ -22,6 +30,7 @@ enum PlaybackLinkError: LocalizedError {
     case missingIdentity
     case notPlayable
     case mediaFailed
+    case qualityUnavailable
     var errorDescription: String? {
         switch self {
         case .unavailable: "当前音质暂无可播放链接"
@@ -30,6 +39,7 @@ enum PlaybackLinkError: LocalizedError {
         case .missingIdentity: "当前歌曲尚未接入播放音源"
         case .notPlayable: "当前歌曲暂不可播放"
         case .mediaFailed: "音频加载失败，请重试"
+        case .qualityUnavailable: "当前音质已不可用"
         }
     }
 }
@@ -53,6 +63,10 @@ final class SystemPlaybackLinkResolver: PlaybackLinkResolving {
     }
 
     func resolve(track: TrackSummary, quality: AudioQualityOption, identity: PlaybackIdentity) async throws -> ResolvedPlaybackLink {
+        try await resolve(track: track, quality: quality, exactQualityKey: nil, identity: identity)
+    }
+
+    func resolve(track: TrackSummary, quality: AudioQualityOption, exactQualityKey: String?, identity: PlaybackIdentity) async throws -> ResolvedPlaybackLink {
         guard let key = track.syncSource, let source = MusicSource(rawValue: key), let id = track.syncID, !id.isEmpty else { throw PlaybackLinkError.missingIdentity }
         if source == .local { throw PlaybackLinkError.noLocalFile }
         guard track.playable != false else { throw PlaybackLinkError.notPlayable }
@@ -63,20 +77,32 @@ final class SystemPlaybackLinkResolver: PlaybackLinkResolving {
         if let config = bootstrap.musicSources?.sources?[source.rawValue],
            config.enabled == false || (config.capabilities.map { !$0.contains("play") } ?? false) { throw PlaybackLinkError.unavailableSource }
         let tiers = bootstrap.musicSources?.qualities?[source.rawValue] ?? []
-        let choices = PlaybackQualityRouter.choices(source: source, requested: quality, catalog: tiers)
+        let choices: [PlaybackQualityRouter.Choice]
+        if let exactQualityKey {
+            guard let entry = tiers.first(where: { $0.key == exactQualityKey }) else { throw PlaybackLinkError.qualityUnavailable }
+            choices = [.init(key: entry.key, value: entry.value)]
+        } else {
+            choices = PlaybackQualityRouter.choices(source: source, requested: quality, catalog: tiers)
+        }
         let credentials = try await device.credentials()
         var current = credentials
         for (index, choice) in choices.enumerated() {
             try Task.checkCancellation()
             do {
-                return try await fetch(track: track, id: id, source: source, choice: choice, identity: identity, device: current)
+                return labelled(try await fetch(track: track, id: id, source: source, choice: choice, identity: identity, device: current), tiers: tiers)
             } catch let error as APIError where error.errorKey == "DEVICE_IDENTITY_INVALID" {
                 current = try await device.credentials(replacing: current.token)
-                return try await fetch(track: track, id: id, source: source, choice: choice, identity: identity, device: current)
+                return labelled(try await fetch(track: track, id: id, source: source, choice: choice, identity: identity, device: current), tiers: tiers)
             } catch PlaybackLinkError.unavailable where index + 1 < choices.count { continue }
             catch let error as APIError where error.httpStatus == 502 && index + 1 < choices.count { continue }
         }
         throw PlaybackLinkError.unavailable
+    }
+
+    private func labelled(_ link: ResolvedPlaybackLink, tiers: [GatewayBootstrap.MusicSources.Quality]) -> ResolvedPlaybackLink {
+        var result = link
+        result.qualityLabel = tiers.first { $0.key == link.qualityKey }?.label
+        return result
     }
 
     private func fetch(track: TrackSummary, id: String, source: MusicSource, choice: PlaybackQualityRouter.Choice, identity: PlaybackIdentity, device: DeviceCredentials) async throws -> ResolvedPlaybackLink {
@@ -107,16 +133,35 @@ final class SystemPlaybackLinkResolver: PlaybackLinkResolving {
 enum PlaybackQualityRouter {
     struct Choice: Equatable { let key: String?; let value: String? }
 
-    static func badge(_ key: String) -> String {
+    static func normalizedValue(_ key: String) -> String {
+        let value = key.split(separator: ":").last.map(String.init) ?? key
+        guard key.hasPrefix("wy-br:"), let bitrate = Int(value) else { return value }
+        switch bitrate {
+        case ...128000: return "standard"
+        case ...192000: return "higher"
+        case ...320000: return "exhigh"
+        default: return "lossless"
+        }
+    }
+
+    static func badge(_ key: String, label: String? = nil) -> String {
         let value = key.split(separator: ":").last.map(String.init) ?? key
         switch value {
         case "128", "128000", "standard", "low": return "标准"
         case "320", "320000", "higher", "high", "exhigh": return key.hasPrefix("kg:high") || key.hasPrefix("kg-lite:high") ? "Hi-Res" : "高品"
         case "flac", "lossless": return "SQ 无损"
-        case "hires", "jymaster", "master": return "Hi-Res"
+        case "hires": return "Hi-Res"
+        case "jymaster", "master", "viper_tape": return "母带"
+        case "jyeffect", "sky", "spatial", "vivid", "viper_atmos": return "环绕声"
+        case "dolby": return "杜比"
+        case "viper_clear": return "超清"
+        case "viper_hifi": return "HiFi"
+        case "multichannel": return "多声道"
+        case "acappella": return "纯人声"
+        case "super": return "至臻"
         case "preview": return "试听"
         case "default": return "默认"
-        default: return value.uppercased()
+        default: return label ?? value.uppercased()
         }
     }
 

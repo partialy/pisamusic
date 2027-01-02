@@ -31,6 +31,27 @@ final class NativePlaybackService: PlaybackService {
     private var pendingSeek: TimeInterval?
     private var seeking = false
     private var qualityKey: String?
+    private var qualityLabel: String?
+    private var qualityPreferences: [String: String]
+    private var qualityResolution: Task<Void, Never>?
+    private var pendingQualityKey: String?
+    private var qualityRequestID = UUID()
+    private var qualityRollback: QualityRollback?
+
+    private struct QualityRollback {
+        let url: URL
+        let key: String?
+        let label: String?
+        let source: String
+        let preference: String?
+    }
+
+    private var currentPreferredQuality: String? {
+        snapshotTrackSource.flatMap { qualityPreferences[$0] }
+    }
+    private var snapshotTrackSource: String? { queueState.snapshot.currentTrack?.syncSource }
+    private var qualityPreferencesKey: String { "pisa.playback.quality.\(environment.rawValue)" }
+
     private var activeLink: URL?
     private var retriedMedia = false
     private var failure: PlaybackFailure?
@@ -48,17 +69,21 @@ final class NativePlaybackService: PlaybackService {
         result.clockSampleUptime = clockSampleUptime
         result.clockRevision = seekRevision
         result.lyricState = lyricState
+        result.effectiveQualityLabel = qualityLabel
+        result.requestedQualityKey = pendingQualityKey ?? currentPreferredQuality
+        result.isSwitchingQuality = qualityResolution != nil || qualityRollback != nil
         return result
     }
     var isNative: Bool { true }
 
     init(resolver: any PlaybackLinkResolving, environment: APIEnvironment, lyrics: (any LyricLoading)? = nil, audio: AVPlayerAudioEngine? = nil) {
         self.environment = environment
+        qualityPreferences = UserDefaults.standard.dictionary(forKey: "pisa.playback.quality.\(environment.rawValue)") as? [String: String] ?? [:]
         self.resolver = resolver
         self.lyrics = lyrics
         self.audio = audio ?? .init()
         queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(defaults: .standard, key: "pisa.queueHistory.\(environment.rawValue).guest"), includeExamples: false)
-        queueState.selectQuality(.high)
+        queueState.selectQuality(UserDefaults.standard.string(forKey: "pisa.playback.defaultQuality.\(environment.rawValue)").flatMap(AudioQualityOption.init(rawValue:)) ?? .high)
         self.audio.setVolume(snapshot.volume)
         self.audio.onEvent = { [weak self] event in self?.handle(event) }
         configureSystemControls()
@@ -73,7 +98,7 @@ final class NativePlaybackService: PlaybackService {
             synchronizePosition()
             queueState.archiveCurrentQueue()
             let quality = snapshot.selectedQuality, tuning = snapshot.tuning, volume = snapshot.volume
-            cancelLyrics(); cancelMedia(); requested = false; phase = .idle; failure = nil; qualityKey = nil
+            cancelLyrics(); cancelMedia(); requested = false; phase = .idle; failure = nil; qualityKey = nil; qualityLabel = nil
             audio.deactivateSession()
             queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(defaults: .standard,
                 key: "pisa.queueHistory.\(environment.rawValue).\(next.userID ?? "guest")"), includeExamples: false)
@@ -142,10 +167,73 @@ final class NativePlaybackService: PlaybackService {
     func togglePlayMode() { queueState.togglePlayMode(); publish() }
     func toggleFavorite(_ trackID: String) { queueState.toggleFavorite(trackID); publish() }
     func selectQuality(_ option: AudioQualityOption) {
-        guard snapshot.selectedQuality != option else { return }
-        synchronizePosition(); queueState.selectQuality(option)
-        if snapshot.currentTrack != nil, phase != .idle { begin(position: snapshot.elapsed, play: requested, newSession: false) }
-        else { publish() }
+        guard snapshot.selectedQuality != option || currentPreferredQuality != nil else { return }
+        synchronizePosition()
+        queueState.selectQuality(option)
+        UserDefaults.standard.set(option.rawValue, forKey: "pisa.playback.defaultQuality.\(environment.rawValue)")
+        if let source = snapshotTrackSource, !["local", "cloud"].contains(source) {
+            switchQuality(key: nil, source: source)
+        } else { publish() }
+    }
+
+    func selectQuality(key: String) {
+        guard let source = snapshotTrackSource, !["local", "cloud"].contains(source),
+              key.hasPrefix(source + ":") || (source == "wy" && (key.hasPrefix("wy-level:") || key.hasPrefix("wy-br:"))) else { return }
+        guard key != pendingQualityKey, key != currentPreferredQuality || key != qualityKey else { return }
+        if qualityResolution == nil, phase == .ready, key == qualityKey {
+            saveQuality(key, source: source); publish(); return
+        }
+        switchQuality(key: key, source: source)
+    }
+
+    private func saveQuality(_ key: String?, source: String) {
+        qualityPreferences[source] = key
+        UserDefaults.standard.set(qualityPreferences, forKey: qualityPreferencesKey)
+    }
+
+    /// 先取得新档位链接，成功后才替换当前 AVPlayerItem，保留 Session 与最新进度。
+    private func switchQuality(key: String?, source: String) {
+        guard let track = snapshot.currentTrack else { return }
+        synchronizePosition()
+        guard phase == .ready, let previousURL = activeLink else {
+            saveQuality(key, source: source)
+            if phase != .idle { begin(position: snapshot.elapsed, play: requested, newSession: false) }
+            else { publish() }
+            return
+        }
+        qualityResolution?.cancel()
+        let id = UUID(), expected = generation, scope = identityProvider(), option = snapshot.selectedQuality
+        qualityRequestID = id
+        pendingQualityKey = key
+        failure = nil
+        qualityResolution = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await resolver.resolve(track: track, quality: option, exactQualityKey: key, identity: scope)
+                try Task.checkCancellation()
+                guard self.qualityRequestID == id, self.generation == expected, self.identityProvider().generation == scope.generation else { return }
+                self.synchronizePosition()
+                let position = self.pendingSeek ?? self.snapshot.elapsed
+                let rollback = QualityRollback(url: previousURL, key: self.qualityKey, label: self.qualityLabel, source: source, preference: self.currentPreferredQuality)
+                self.qualityResolution = nil
+                self.cancelMedia()
+                self.qualityRollback = rollback
+                self.saveQuality(key, source: source)
+                self.pendingSeek = position
+                self.phase = .preparing
+                self.activeLink = result.url
+                self.qualityKey = result.qualityKey
+                self.qualityLabel = result.qualityLabel
+                self.audio.load(result.url)
+                self.publish(position: position)
+            } catch {
+                guard self.qualityRequestID == id, self.generation == expected, !Task.isCancelled else { return }
+                self.qualityResolution = nil; self.pendingQualityKey = nil
+                self.failure = .init(message: error.localizedDescription)
+                self.publish()
+            }
+        }
+        publish()
     }
     func updateTuning(_ tuning: PlaybackTuning) {
         // AVPlayer 提供保音高倍速；独立升降调需后续 DSP 音频处理。
@@ -211,17 +299,24 @@ final class NativePlaybackService: PlaybackService {
     private func begin(position: TimeInterval, play: Bool, newSession: Bool = true) {
         guard let track = snapshot.currentTrack else { return }
         if newSession || playbackSessionID == nil { startLyricsSession(track) }
-        cancelMedia(); requested = play; phase = .resolving; pendingSeek = max(0, position); failure = nil; qualityKey = nil
-        let expected = generation, choice = snapshot.selectedQuality, scope = identityProvider()
+        cancelMedia(); requested = play; phase = .resolving; pendingSeek = max(0, position); failure = nil; qualityKey = nil; qualityLabel = nil
+        let expected = generation, choice = snapshot.selectedQuality, scope = identityProvider(), exactKey = currentPreferredQuality
         publish(position: pendingSeek)
         resolution = Task { [weak self] in
             guard let self else { return }
             do {
-                let result = try await resolver.resolve(track: track, quality: choice, identity: scope)
+                let result: ResolvedPlaybackLink
+                do {
+                    result = try await resolver.resolve(track: track, quality: choice, exactQualityKey: exactKey, identity: scope)
+                } catch PlaybackLinkError.qualityUnavailable {
+                    guard self.generation == expected, !Task.isCancelled else { return }
+                    if let source = track.syncSource { self.saveQuality(nil, source: source) }
+                    result = try await resolver.resolve(track: track, quality: choice, identity: scope)
+                }
                 try Task.checkCancellation()
                 let active = identityProvider()
                 guard generation == expected, snapshot.currentTrack?.id == track.id, active.userID == scope.userID, active.generation == scope.generation else { return }
-                activeLink = result.url; qualityKey = result.qualityKey; phase = .preparing
+                activeLink = result.url; qualityKey = result.qualityKey; qualityLabel = result.qualityLabel; phase = .preparing
                 audio.load(result.url); publish(position: pendingSeek)
             } catch is CancellationError {} catch {
                 guard generation == expected else { return }
@@ -232,6 +327,7 @@ final class NativePlaybackService: PlaybackService {
 
     private func cancelMedia() {
         generation += 1; seekRevision += 1; resolution?.cancel(); resolution = nil; pendingSeek = nil; seeking = false
+        qualityResolution?.cancel(); qualityResolution = nil; qualityRequestID = UUID(); pendingQualityKey = nil; qualityRollback = nil
         activeLink = nil; retriedMedia = false
         audio.stop()
     }
@@ -241,6 +337,7 @@ final class NativePlaybackService: PlaybackService {
         case .ready:
             guard phase == .preparing else { return }
             phase = .ready
+            qualityRollback = nil
             if let position = pendingSeek, position > 0 { performSeek(position) }
             else { pendingSeek = nil; if requested { startAudio() } else { publish() } }
         case .changed:
@@ -253,8 +350,19 @@ final class NativePlaybackService: PlaybackService {
             else { skip(by: 1) }
         case .failed:
             guard phase == .ready || phase == .preparing else { return }
-            retryInitialMediaOrFail()
+            if let rollback = qualityRollback { restoreQuality(rollback) }
+            else { retryInitialMediaOrFail() }
         }
+    }
+
+    private func restoreQuality(_ rollback: QualityRollback) {
+        let position = pendingSeek ?? snapshot.elapsed
+        cancelMedia()
+        saveQuality(rollback.preference, source: rollback.source)
+        qualityKey = rollback.key; qualityLabel = rollback.label; activeLink = rollback.url
+        pendingSeek = position; phase = .preparing
+        failure = .init(message: "新音质播放失败，已恢复原音质")
+        audio.load(rollback.url); publish(position: position)
     }
 
     /// 首次起播的瞬时媒体错误允许同一已发放链接重建一次，不重复取链或扣游客次数。
@@ -304,6 +412,7 @@ final class NativePlaybackService: PlaybackService {
 
     private func fail(_ message: String) {
         let position = pendingSeek ?? (phase == .ready ? audio.state.position : snapshot.elapsed)
+        qualityResolution?.cancel(); qualityResolution = nil; qualityRequestID = UUID(); pendingQualityKey = nil; qualityRollback = nil
         requested = false; phase = .failed; failure = .init(message: message)
         activeLink = nil
         audio.stop(); audio.deactivateSession(); pendingSeek = nil; seeking = false; publish(position: position)

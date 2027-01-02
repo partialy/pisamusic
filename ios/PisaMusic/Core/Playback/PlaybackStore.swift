@@ -7,6 +7,7 @@ final class PlaybackStore {
     @ObservationIgnored private var service: any PlaybackService
     // 服务在命令调用期间可能同步发布快照，回调不能再次读取正在原地修改的 existential。
     let isNative: Bool
+    @ObservationIgnored private let qualityRepository: (any SongQualityLoading)?
     private var presentationSnapshot: PlaybackSnapshot
     @ObservationIgnored private var clockSnapshot: PlaybackSnapshot
     private(set) var volume: Double
@@ -19,7 +20,8 @@ final class PlaybackStore {
     @ObservationIgnored private var playbackFeedback: ((String, Bool) -> Void)?
     @ObservationIgnored private var announcedTrackID: String?
 
-    init(service: any PlaybackService) {
+    init(service: any PlaybackService, qualityRepository: (any SongQualityLoading)? = nil) {
+        self.qualityRepository = qualityRepository
         self.service = service
         isNative = service.isNative
         let initial = service.snapshot
@@ -65,8 +67,22 @@ final class PlaybackStore {
     var playbackFailure: PlaybackFailure? { snapshot.failure }
     var effectiveQualityKey: String? { snapshot.effectiveQualityKey }
     var qualityBadgeText: String {
-        if let key = effectiveQualityKey { return PlaybackQualityRouter.badge(key) }
+        if let key = effectiveQualityKey { return PlaybackQualityRouter.badge(key, label: snapshot.effectiveQualityLabel) }
         return isNative ? "音质" : selectedQuality.badgeText
+    }
+    var isSwitchingQuality: Bool { snapshot.isSwitchingQuality }
+    var requestedQualityKey: String? { snapshot.requestedQualityKey }
+    var qualityQueryID: String {
+        "\(currentTrack?.id ?? "")|\(accountLibrary?.playbackIdentity.generation ?? 0)"
+    }
+    func songQualities(for track: TrackSummary) async throws -> SongQualityCatalog {
+        guard let qualityRepository else { return .init(options: []) }
+        let identity = accountLibrary?.playbackIdentity ?? .init()
+        let result = try await qualityRepository.qualities(for: track, identity: identity)
+        try Task.checkCancellation()
+        let active = accountLibrary?.playbackIdentity ?? .init()
+        guard currentTrack?.id == track.id, active.userID == identity.userID, active.generation == identity.generation else { throw CancellationError() }
+        return result
     }
     var canTogglePlayback: Bool { currentTrack != nil }
     var canPlayNext: Bool { queue.count > 1 }
@@ -204,6 +220,11 @@ final class PlaybackStore {
                 favoriteFeedback?(enabled ? "收藏已同步" : "已取消收藏", true)
             } catch is CancellationError {} catch { favoriteFeedback?(error.localizedDescription, false) }
         }
+    }
+
+    func selectQuality(key: String) {
+        service.selectQuality(key: key)
+        accept(service.snapshot)
     }
 
     func selectQuality(_ option: AudioQualityOption) {

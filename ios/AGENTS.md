@@ -14,6 +14,7 @@
 | `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、本地模拟目录和模拟素材数据 |
 | `Core/Search/` | 搜索音源能力、签名请求、元数据映射及远程集合曲目 |
 | `Core/Playback/` | 播放服务接口、AVPlayer 原生引擎、统一取链、播放 Session、媒体时钟、共享可观察播放状态、队列顺序与本地历史快照 |
+| `Core/Playback/Quality/` | 音源档位及逐曲音质、权限和文件元数据查询 |
 | `Core/Lyrics/` | 统一歌词仓库、音源协议适配、逐字/逐行解析和翻译音译对齐 |
 | `Features/` | 按首页、FM、发现、我的音乐、搜索、音乐集合详情、播放器、设置拆分业务页面及其状态 |
 | `Features/Player/Background/` | 封面主色提取缓存与原生 `MeshGradient` 流光封面动态底盘 |
@@ -79,6 +80,7 @@
 - 用户头像使用 `Core/Images/UserImageCompression.swift` 的统一图片策略，先校验源文件 ≤32MiB、单边 ≤16384px、像素 ≤3200 万，按方向等比缩小至 ≤1024px/300KiB，优先 WebP，支持 JPEG 回退，重编码清除元数据。压缩完成后才申请头像 V2 上传凭证，`UserImageUploader` 支持七牛 POST / R2 PUT，通过 `avatarSessionId` 确认归属；账号切换、失败、取消时停用旧上传。后续用户图片上传在同一模块注册策略。
 
 - `Core/Playback/PlaybackLinkResolver.swift` 是统一播放取链入口，读取加密启动配置的音源能力及音质目录，使用 `SystemAPIClient.requestRaw` 调用 Server V2 播放代理并解析音源原始响应、实际音质头及错误。仅向系统 API 发送 JWT 和设备凭证；媒体 URL 只在当前播放任务内使用，不持久化或作为公共缓存。游客配额、权限错误由 Server 统一裁决；概念版单次降档由 Server 编排。
+- `SongQualityRepository` 按需查询 KG/KL/WY/QQ 单曲音质，KL 通过设备绑定接口获取四态权益，其他动态音源按能力使用 Server 或自有签名网关读取元数据。音质面板展示启动目录映射、实际存在的档位、文件大小/码率及未知状态；查询失败可重试，其他音源使用配置档位。用户选择的具体音源档位和全局默认偏好本地持久化。当前播放切换先获取新链接，保留进度、播停和 Session，失败时保留或恢复原播放项；实际音质以 Server 响应头为准。
 - `NativePlaybackService` 联合 `PlaybackQueueState` 与 `AVPlayerAudioEngine`，处理取消旧取链、账号代际切换、播放/暂停、切歌、进度、队列恢复、实际时长、倍速、音量、睡眠定时、系统音频中断和后台控制。播放器 UI 读取统一 `PlaybackStore` 快照；实际播放历史按账号环境隔离。独立升降调、听歌统计上报及真实本地文件映射尚待接入。
 - `Core/Lyrics/LyricRepository.swift` 复用加密启动配置及音乐网关签名，按音源能力获取 KG/KL 的 KRC/LRC、WY 的 YRC/LRC 及各自副歌词、QQ QRC/LRC 结构化响应、其他已启用微服务歌词、云盘受管歌词文本。解析在后台任务完成，`LyricParser` 统一秒级绝对时间、LRC 偏移/多时间戳、KRC 内嵌语言、QQ XML、50ms 精确及 800ms 近邻副行匹配；只缓存当前能力允许的公开歌词文档（16 条/30 分钟），云盘临时地址及歌词不写公共缓存、队列历史或账号数据。
 - 原生播放每次选择曲目或自然重复建立独立 UUID Session，暂停、跳播、倍速及音质重载保留 Session，账号切换立即取消旧取链及歌词任务。AVPlayer 每 200ms 校准实际播放位置，使用单调系统时钟限幅 320ms 外推，缓冲和暂停时停止外推。高频时钟样本独立于可观察 UI 快照，歌词视口仅在当前行或间奏变化时更新跟随，高帧率动画限于活跃行，副歌词和间奏独立限帧。锁屏、控制中心和后台通过原生 AVAudioSession / MPRemoteCommandCenter 共用播放状态；当前 Session UUID 可供后续听歌片段上报使用。

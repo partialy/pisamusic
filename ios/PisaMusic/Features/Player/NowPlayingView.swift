@@ -188,7 +188,7 @@ struct NowPlayingView: View {
         .sheet(item: $activeSheet, onDismiss: playerSheetDidDismiss) { sheet in
             PisaModal(
                 size: sheet == .lyricSettings ? .form : .compact,
-                phoneDetents: sheet == .lyricSettings ? [.large] : [.medium],
+                phoneDetents: sheet == .lyricSettings ? [.large] : sheet == .quality ? [.medium, .large] : [.medium],
                 tabletIdealHeight: 400,
                 usesMaterial: sheet != .lyricSettings
             ) {

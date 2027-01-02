@@ -12,6 +12,9 @@ struct PlaybackSnapshot: Equatable {
     var isBuffering = false
     var failure: PlaybackFailure?
     var effectiveQualityKey: String?
+    var effectiveQualityLabel: String?
+    var requestedQualityKey: String?
+    var isSwitchingQuality = false
     var elapsed: TimeInterval = 0
     var updatedAt = Date()
     var playbackSessionID: UUID?
@@ -75,6 +78,7 @@ protocol PlaybackService {
     mutating func togglePlayMode()
     mutating func toggleFavorite(_ trackID: String)
     mutating func selectQuality(_ option: AudioQualityOption)
+    mutating func selectQuality(key: String)
     mutating func updateTuning(_ tuning: PlaybackTuning)
     mutating func setSleepTimer(_ minutes: Int?)
     mutating func setVolume(_ volume: Double)
@@ -87,4 +91,5 @@ extension PlaybackService {
     mutating func configureIdentity(_ provider: @escaping () -> PlaybackIdentity) {}
     var isNative: Bool { false }
     mutating func retryLyrics() {}
+    mutating func selectQuality(key: String) {}
 }

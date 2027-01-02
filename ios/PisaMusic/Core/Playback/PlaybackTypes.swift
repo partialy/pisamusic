@@ -33,7 +33,7 @@ enum PlayMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-/// 音质选项（模拟展示）。
+/// 默认音质偏好，实际单曲档位来自音源配置和查询结果。
 enum AudioQualityOption: String, CaseIterable, Identifiable {
     case standard
     case high
