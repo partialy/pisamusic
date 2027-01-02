@@ -111,7 +111,7 @@ class AccountProfileActivity : BaseActivity() {
         val uri = result?.items?.firstOrNull()?.outputUri ?: return@registerForActivityResult
         if (selection == null) return@registerForActivityResult
         uploadAvatar(R.string.account_profile_avatar_upload_failed, selection) {
-            ImageUploadController.sourceFromUri(this@AccountProfileActivity, uri)
+            ImageUploadController.sourceFromUriAsync(this@AccountProfileActivity, uri)
         }
     }
 

@@ -18,6 +18,8 @@ import java.io.InputStream
 import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
@@ -78,6 +80,9 @@ internal object ImageUploadController {
         return ImageDecoder.createSource(ByteBuffer.wrap(readSourceBytes(context, uri)))
     }
 
+    suspend fun sourceFromUriAsync(context: Context, uri: Uri): ImageDecoder.Source =
+        runInterruptible(Dispatchers.IO) { sourceFromUri(context, uri) }
+
     fun readSourceBytes(context: Context, uri: Uri): ByteArray =
         context.contentResolver.openInputStream(uri)?.use { readBoundedBytes(it) } ?: error("无法读取图片")
 
@@ -122,8 +127,10 @@ internal object ImageUploadController {
     ): List<PreparedImage> {
         val results = ArrayList<PreparedImage>(items.size)
         for ((fileBaseName, source) in items) {
+            currentCoroutineContext().ensureActive()
             results.add(prepare(context, fileBaseName, policy, maxBytes, source))
         }
+        currentCoroutineContext().ensureActive()
         return results
     }
 
@@ -143,6 +150,7 @@ internal object ImageUploadController {
     /** 返回压缩字节及实际输出宽高；调用方必须在 IO 线程执行。 */
     @Suppress("DEPRECATION")
     fun encodeWithSize(source: ImageDecoder.Source, policy: Policy, maxBytes: Long = policy.maxBytes): EncodedImage {
+        checkInterrupted()
         val budget = minOf(policy.maxBytes, maxBytes)
         require(budget > 0)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -181,6 +189,7 @@ internal object ImageUploadController {
                     checkInterrupted()
                     val output = ByteArrayOutputStream()
                     check(current.compress(format, quality, output) && output.size() > 0) { "图片压缩失败" }
+                    checkInterrupted()
                     if (output.size() <= budget) return EncodedImage(output.toByteArray(), current.width, current.height)
                 }
                 check(maxOf(current.width, current.height) > 256) { "图片无法压缩到目标大小" }

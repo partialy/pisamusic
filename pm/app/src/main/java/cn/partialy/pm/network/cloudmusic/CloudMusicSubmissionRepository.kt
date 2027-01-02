@@ -100,7 +100,7 @@ class CloudMusicSubmissionRepository @Inject constructor(
             throw CloudMusicSubmissionException.InvalidFile("封面原图不能超过 32MiB")
         }
         val image = ImageUploadController.prepare(context, "cover", ImageUploadController.Policy.SUBMISSION_COVER) {
-            ImageUploadController.sourceFromUri(context, file.uri)
+            ImageUploadController.sourceFromUriAsync(context, file.uri)
         }
         return file.copy(displayName = image.fileName, size = image.bytes.size.toLong(),
             mimeType = image.mimeType, preparedBytes = image.bytes)

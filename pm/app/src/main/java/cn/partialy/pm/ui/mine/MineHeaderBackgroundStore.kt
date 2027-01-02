@@ -29,7 +29,7 @@ internal class MineHeaderBackgroundStore(private val context: Context) {
             context = context,
             fileBaseName = "mine-header-background",
             policy = ImageUploadController.Policy.MINE_BACKGROUND,
-            source = { ImageUploadController.sourceFromUri(context, uri) },
+            source = { ImageUploadController.sourceFromUriAsync(context, uri) },
         )
         val staged = File.createTempFile("mine-header-", ".webp", context.noBackupFilesDir)
         try {

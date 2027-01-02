@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -656,16 +657,18 @@ class FeedbackFragment : SettingsPageFragment() {
     }
 
     private suspend fun prepareImages(images: List<Uri>, maxImageBytes: Long): List<ImageUploadController.PreparedImage> =
-        images.mapIndexed { index, uri ->
-            val image = ImageUploadController.prepare(
-                context = settingsHost,
-                fileBaseName = "image_${index + 1}",
-                policy = ImageUploadController.Policy.FEEDBACK,
-                maxBytes = maxImageBytes,
-                source = { ImageUploadController.sourceFromUri(settingsHost, uri) },
-            )
-            if (image.bytes.size > maxImageBytes) throw FeedbackImageTooLargeException()
-            image
+        ImageUploadController.prepareBatch(
+            context = settingsHost,
+            items = images.mapIndexed { index, uri ->
+                val source: suspend () -> ImageDecoder.Source = {
+                    ImageUploadController.sourceFromUriAsync(settingsHost, uri)
+                }
+                "image_${index + 1}" to source
+            },
+            policy = ImageUploadController.Policy.FEEDBACK,
+            maxBytes = maxImageBytes,
+        ).also { prepared ->
+            if (prepared.any { it.bytes.size > maxImageBytes }) throw FeedbackImageTooLargeException()
         }
 
     private suspend fun uploadFeedback(
