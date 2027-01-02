@@ -17,8 +17,8 @@ struct HomePublicPlaylistDirectory: View {
                 .pisaDetailNavigation(title: title, onClose: onClose)
             }
         }
-        .task(id: bootstrapStore?.catalogRoutingKey) {
-            home.updateRouting(bootstrapStore?.catalogRoutingKey)
+        .task(id: bootstrapStore?.homeCatalogRoutingKey) {
+            home.updateRouting(bootstrapStore?.homeCatalogRoutingKey)
             await home.loadPlaylists()
         }
     }
@@ -55,8 +55,8 @@ struct HomeRemoteCollectionView: View {
                             .pisaDetailNavigation(title: summary.title, onClose: onClose)
                     }
                 }
-                .task(id: bootstrapStore?.catalogRoutingKey) {
-                    home.updateRouting(bootstrapStore?.catalogRoutingKey)
+                .task(id: bootstrapStore?.homeCatalogRoutingKey) {
+                    home.updateRouting(bootstrapStore?.homeCatalogRoutingKey)
                     await home.loadSongs()
                 }
             default:

@@ -20,14 +20,14 @@ struct HomeRecommendationSections: View {
                     HomePlaylistStrip(playlists: playlists, layout: layout)
                 } else {
                     CatalogLoadFeedback(title: "推荐歌单", failed: homeCatalog.playlists.failed) {
-                        await homeCatalog.loadPlaylists(force: true)
+                        await homeCatalog.loadRecommendations()
                     }
                 }
                 if let tracks = homeCatalog.songs.value {
                     HomeSongStrip(tracks: tracks, layout: layout)
                 } else {
                     CatalogLoadFeedback(title: "今日歌曲推荐", failed: homeCatalog.songs.failed) {
-                        await homeCatalog.loadSongs(force: true)
+                        await homeCatalog.loadRecommendations()
                     }
                 }
                 HomeTopCardSectionsView(homeCatalog: homeCatalog, layout: layout)

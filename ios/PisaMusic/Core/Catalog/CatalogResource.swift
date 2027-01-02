@@ -48,6 +48,8 @@ final class CatalogResource<Value> {
                 let result = try await operation()
                 guard let self, requestID == id, !Task.isCancelled, expiresAt.map({ Date() < $0 }) ?? true else { return }
                 contents = result; self.expiresAt = expiresAt
+            } catch is CancellationError {
+                // 身份或路由变化作废的请求不产生可见错误。
             } catch {
                 if let self, requestID == id, !Task.isCancelled { failed = true }
             }

@@ -25,9 +25,8 @@ final class HomeCatalogStore {
     }
 
     func updateRouting(_ next: CatalogRoutingKey?) {
-        guard let next, next != routing else { return }
-        defer { routing = next }
-        guard routing != nil else { return }
+        guard next != routing else { return }
+        routing = next
         songs.invalidate(); playlists.invalidate()
         topCardsTask?.cancel(); topCardsTask = nil
         topCardsRequestID = UUID(); topCardsExpiresAt = nil
@@ -36,11 +35,11 @@ final class HomeCatalogStore {
 
     /// 先并行等待主推荐歌单和今日歌曲，随后异步渐进加载 TopCard 3–6，避免阻塞下拉刷新收起。
     func loadRecommendations(force: Bool = false) async {
-        let currentRouting = routing
+        guard let currentRouting = routing else { return }
         async let songLoad: Void = loadSongs(force: force)
         async let playlistLoad: Void = loadPlaylists(force: force)
         _ = await (songLoad, playlistLoad)
-        guard currentRouting == routing else { return }
+        guard currentRouting == routing, !Task.isCancelled else { return }
         let allFailed = songs.failed && playlists.failed && songs.value == nil && playlists.value == nil
         if !allFailed {
             startTopCards(force: force)
@@ -48,6 +47,7 @@ final class HomeCatalogStore {
     }
 
     func loadSongs(force: Bool = false) async {
+        guard routing != nil else { return }
         let deadline = Self.shanghaiDayEnd()
         await songs.load(force: force, expiresAt: deadline) { [repository] in
             try await repository.recommendedTracks()
@@ -55,10 +55,12 @@ final class HomeCatalogStore {
     }
 
     func loadPlaylists(force: Bool = false) async {
+        guard routing != nil else { return }
         await playlists.load(force: force) { [repository] in try await repository.recommendedPlaylists() }
     }
 
     func startTopCards(force: Bool = false) {
+        guard routing != nil else { return }
         let deadline = Self.shanghaiDayEnd()
         let isExpired = topCardsExpiresAt.map { Date() >= $0 } ?? true
         if !isExpired, topCardsTask != nil { return }

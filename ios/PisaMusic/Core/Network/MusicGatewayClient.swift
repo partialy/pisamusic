@@ -37,8 +37,8 @@ final class MusicGatewayClient {
     }
 
     func requireCurrentRouting(_ config: GatewayBootstrap) throws {
-        guard snapshot?.catalogRoutingKey == config.catalogRoutingKey else { throw APIError.invalidResponse }
         try Task.checkCancellation()
+        guard snapshot?.catalogRoutingKey == config.catalogRoutingKey else { throw CancellationError() }
     }
 
     func sourceBaseURL(_ source: MusicSource, snapshot: GatewayBootstrap) -> URL? {

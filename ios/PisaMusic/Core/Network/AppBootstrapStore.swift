@@ -23,6 +23,7 @@ final class AppBootstrapStore {
     var routeRevision: Int64 { configuration?.apiRouteRevision ?? 0 }
 
     var catalogRoutingKey: CatalogRoutingKey? { configuration?.catalogRoutingKey }
+    var homeCatalogRoutingKey: CatalogRoutingKey? { pendingAgreement == nil ? catalogRoutingKey : nil }
 
     @ObservationIgnored private let logger = Logger(subsystem: "cn.partialy.PisaMusic", category: "startup")
     @ObservationIgnored private let gateway: MusicGatewayClient
@@ -91,9 +92,9 @@ final class AppBootstrapStore {
         }
         try account?.applyStartup(result.account, expectedToken: token)
         snapshotIdentity = account?.identityGeneration
-        startupSnapshot = result.presentation
         let accepted = PreferenceStore.shared.value(PreferenceKeys.agreement(environment))
         pendingAgreement = result.agreement.acceptedUpToDate || accepted == result.agreement.version ? nil : result.agreement
+        startupSnapshot = result.presentation
         logger.info("启动配置已更新")
         return result.bootstrap
     }
@@ -134,7 +135,7 @@ final class AppBootstrapStore {
             guard let self else { return }
             defer { self.isLoading = false; self.pending = nil }
             do {
-                let config = try await self.gateway.configuration(refresh: force)
+                let config = try await self.loadConfiguration(refresh: force)
                 if self.configuration == nil { self.configuration = config; self.loadedAt = .now }
                 self.lastError = nil
             } catch is CancellationError {} catch {
@@ -157,5 +158,25 @@ final class AppBootstrapStore {
         }
         pending = task
         await task.value
+    }
+
+    private func loadConfiguration(refresh: Bool) async throws -> GatewayBootstrap {
+        do {
+            return try await gateway.configuration(refresh: refresh)
+        } catch let error as APIError where !isReady && error.isTemporaryStartupFailure {
+            // 首次建立连接遇到短暂网络波动时，保留启动态并重试一次。
+            try await Task.sleep(for: .milliseconds(450))
+            return try await gateway.configuration(refresh: refresh)
+        }
+    }
+}
+
+private extension APIError {
+    var isTemporaryStartupFailure: Bool {
+        switch self {
+        case .network: true
+        case .server(let status, _, _, _, _): !blocksStartup && [502, 503, 504].contains(status)
+        default: false
+        }
     }
 }

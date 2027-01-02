@@ -20,6 +20,9 @@ struct HomeView: View {
     @ScaledMetric(relativeTo: .subheadline) private var segmentedControlWidth: CGFloat = 180
     @State private var viewportSize: CGSize = .zero
 
+    private var routing: CatalogRoutingKey? { bootstrapStore?.homeCatalogRoutingKey }
+    private var needsStartup: Bool { bootstrapStore != nil && routing == nil }
+
     private var hasRoomForSections: Bool {
         viewportSize.width >= minimumInlineWindowWidth
     }
@@ -42,30 +45,22 @@ struct HomeView: View {
 
     var body: some View {
         DashboardScroll(lazy: true) {
-            if let bootstrapStore, !bootstrapStore.isReady, let error = bootstrapStore.lastError {
-                VStack(spacing: 8) {
-                    Text(error.localizedDescription).font(.subheadline)
-                    Button("重新加载配置") {
-                        Task {
-                            await bootstrapStore.load(force: true)
-                            await loadSection(force: true)
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
-            }
             switch router.homeSection {
             case .recommendation:
                 HomeFocusCards()
-                HomeRecommendationSections(feed: feed, viewportSize: viewportSize)
+                if needsStartup {
+                    startupFeedback
+                } else {
+                    HomeRecommendationSections(feed: feed, viewportSize: viewportSize)
+                }
             case .cloud:
                 CloudMusicDashboard(store: cloudMusic, previewTracks: feed.cloudTracks,
                                     availableWidth: viewportSize.width - 2 * (horizontalSizeClass == .regular ? 28 : 16))
             case .playlists:
                 DashboardSectionHeader(title: "精选歌单", tone: .violet)
-                if let homeCatalog {
+                if needsStartup {
+                    startupFeedback
+                } else if let homeCatalog {
                     if let playlists = homeCatalog.playlists.value {
                         CollectionGrid(collections: playlists)
                     } else {
@@ -78,7 +73,7 @@ struct HomeView: View {
                 }
             }
         }
-        .task(id: LoadKey(section: router.homeSection, routing: router.homeSection == .cloud ? nil : bootstrapStore?.catalogRoutingKey,
+        .task(id: LoadKey(section: router.homeSection, routing: router.homeSection == .cloud ? nil : routing,
                            cloudIdentity: router.homeSection == .cloud ? account?.identityGeneration : nil)) { await loadSection() }
         .refreshable {
             await bootstrapStore?.load(force: true)
@@ -87,6 +82,7 @@ struct HomeView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 Task {
+                    await bootstrapStore?.refreshIfStale()
                     await loadSection()
                 }
             }
@@ -108,16 +104,37 @@ struct HomeView: View {
     }
 
     private func loadSection(force: Bool = false) async {
+        guard !Task.isCancelled else { return }
         if router.homeSection == .cloud {
             await cloudMusic?.loadOverview(identity: account?.playbackIdentity ?? .init(), force: force)
             return
         }
         guard let homeCatalog else { return }
-        homeCatalog.updateRouting(bootstrapStore?.catalogRoutingKey)
+        homeCatalog.updateRouting(routing)
+        guard !needsStartup else { return }
         switch router.homeSection {
         case .recommendation: await homeCatalog.loadRecommendations(force: force)
         case .playlists: await homeCatalog.loadPlaylists(force: force)
         case .cloud: break
+        }
+    }
+
+    @ViewBuilder private var startupFeedback: some View {
+        if let bootstrapStore, let error = bootstrapStore.lastError {
+            VStack(spacing: 8) {
+                Text(error.localizedDescription).font(.subheadline)
+                Button("重新加载配置") {
+                    Task {
+                        await bootstrapStore.load(force: true)
+                        await loadSection()
+                    }
+                }
+                .buttonStyle(.bordered)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 20)
+        } else {
+            ProgressView("正在初始化首页…").frame(maxWidth: .infinity, minHeight: 96)
         }
     }
 
