@@ -33,43 +33,78 @@ final class LyricRepository: LyricLoading {
         guard let source = track.syncSource.flatMap(MusicSource.init(rawValue:)),
               let id = track.syncID, !id.isEmpty, track.playable != false else { return nil }
         guard source != .local else { return nil }
-        let configuration = try await gateway.configuration()
-        try Task.checkCancellation()
-        guard configuration.supports(source: source.rawValue, capability: source == .cloud ? "play" : "lyrics") else { return nil }
-        if source == .cloud { return try await cloud(id) }
-
-        guard let base = gateway.sourceBaseURL(source, snapshot: configuration) else { return nil }
-        let extra = source.playbackFields(track.musicServiceExtra) ?? [:]
-        let policy = configuration.clientRequestCache
-        let ttl = min(30 * 86400, policy?.sourceTtlSec?["\(source.rawValue).lyrics"] ?? policy?.ttlSec?["lyrics"] ?? Int64(MediaCacheKind.lyrics.lifetime))
-        let mayCache = policy?.enabled != false && policy?.pmEnabled != false && ttl > 0
-        let key = MediaCacheKey(.lyrics, "v1|\(policy?.epoch ?? 1)|\(ttl)|\(configuration.apiRouteRevision)|\(source.rawValue)|\(base.absoluteString)|\(id)|\(extra.sorted { $0.key < $1.key })")
-        let generation = await cache.generation(.lyrics)
-        if mayCache, let data = await cache.data(for: key) {
-            if let document = await Task.detached(priority: .utility, operation: { try? JSONDecoder().decode(LyricDocument.self, from: data) }).value {
-                try gateway.requireCurrentRouting(configuration)
-                if gateway.currentConfiguration?.clientRequestCache == policy { return document }
+        do {
+            let configuration = try await gateway.configuration()
+            try Task.checkCancellation()
+            guard configuration.supports(source: source.rawValue, capability: source == .cloud ? "play" : "lyrics") else {
+                return await offlineSidecarLyrics(source: source, id: id)
             }
-            await cache.remove(key)
-        }
+            if source == .cloud { return try await cloud(id) }
 
-        let document: LyricDocument?
-        switch source {
-        case .kg, .kgLite: document = try await kg(id, base: base, configuration: configuration)
-        case .wy: document = try await wy(id, base: base, configuration: configuration)
-        case .qq: document = try await qq(track, id: id, base: base, configuration: configuration)
-        case .kw, .soda, .migu, .fivesing, .joox, .qianqian:
-            document = try await musicService(track, source: source, id: id, base: base, configuration: configuration)
-        default: document = nil
+            guard let base = gateway.sourceBaseURL(source, snapshot: configuration) else {
+                return await offlineSidecarLyrics(source: source, id: id)
+            }
+            let extra = source.playbackFields(track.musicServiceExtra) ?? [:]
+            let policy = configuration.clientRequestCache
+            let ttl = min(30 * 86400, policy?.sourceTtlSec?["\(source.rawValue).lyrics"] ?? policy?.ttlSec?["lyrics"] ?? Int64(MediaCacheKind.lyrics.lifetime))
+            let mayCache = policy?.enabled != false && policy?.pmEnabled != false && ttl > 0
+            let key = MediaCacheKey(.lyrics, "v1|\(policy?.epoch ?? 1)|\(ttl)|\(configuration.apiRouteRevision)|\(source.rawValue)|\(base.absoluteString)|\(id)|\(extra.sorted { $0.key < $1.key })")
+            let generation = await cache.generation(.lyrics)
+            if mayCache, let data = await cache.data(for: key) {
+                if let document = await Task.detached(priority: .utility, operation: { try? JSONDecoder().decode(LyricDocument.self, from: data) }).value {
+                    try gateway.requireCurrentRouting(configuration)
+                    if gateway.currentConfiguration?.clientRequestCache == policy { return document }
+                }
+                await cache.remove(key)
+            }
+
+            let document: LyricDocument?
+            switch source {
+            case .kg, .kgLite: document = try await kg(id, base: base, configuration: configuration)
+            case .wy: document = try await wy(id, base: base, configuration: configuration)
+            case .qq: document = try await qq(track, id: id, base: base, configuration: configuration)
+            case .kw, .soda, .migu, .fivesing, .joox, .qianqian:
+                document = try await musicService(track, source: source, id: id, base: base, configuration: configuration)
+            default: document = nil
+            }
+            try Task.checkCancellation()
+            try gateway.requireCurrentRouting(configuration)
+            if mayCache, let document, let data = await Task.detached(priority: .utility, operation: { try? JSONEncoder().encode(document) }).value {
+                if gateway.currentConfiguration?.clientRequestCache == policy {
+                    await cache.put(data, for: key, generation: generation, lifetime: TimeInterval(ttl))
+                }
+            }
+            if let document { return document }
+            return await offlineSidecarLyrics(source: source, id: id)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            if let local = await offlineSidecarLyrics(source: source, id: id) { return local }
+            throw error
         }
-        try Task.checkCancellation()
-        try gateway.requireCurrentRouting(configuration)
-        if mayCache, let document, let data = await Task.detached(priority: .utility, operation: { try? JSONEncoder().encode(document) }).value {
-            if gateway.currentConfiguration?.clientRequestCache == policy {
-                await cache.put(data, for: key, generation: generation, lifetime: TimeInterval(ttl))
+    }
+
+    /// 离线优先播放兜底：当在线歌词不可用时，尝试读取已下载音频同目录的 `.lrc` 旁路文件。
+    private func offlineSidecarLyrics(source: MusicSource, id: String) async -> LyricDocument? {
+        guard source != .local, source != .cloud,
+              let links = try? await DownloadTaskDatabase.shared.findLinks(source: source.rawValue, songID: id) else {
+            return nil
+        }
+        for link in links {
+            guard let audioURL = link.fileURL else { continue }
+            let lrcURL = audioURL.deletingPathExtension().appendingPathExtension("lrc")
+            let text: String? = await Task.detached(priority: .utility) {
+                guard FileManager.default.fileExists(atPath: lrcURL.path),
+                      let values = try? lrcURL.resourceValues(forKeys: [.fileSizeKey]),
+                      let size = values.fileSize, size <= 1024 * 1024,
+                      let data = try? Data(contentsOf: lrcURL) else { return nil }
+                return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16)
+            }.value
+            if let text, let document = await parse(text, format: .lrc) {
+                return document
             }
         }
-        return document
+        return nil
     }
 
     private func kg(_ id: String, base: URL, configuration: GatewayBootstrap) async throws -> LyricDocument? {

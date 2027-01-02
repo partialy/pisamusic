@@ -20,6 +20,7 @@ final class PisaNetworkServices {
     let library: AccountLibraryAPI
     let playback: SystemPlaybackLinkResolver
     let qualities: SongQualityRepository
+    let downloads: SongDownloadAPI
     let lyrics: LyricRepository
     let home: HomeCatalogRepository
     let cloudMusic: CloudMusicRepository
@@ -52,5 +53,6 @@ final class PisaNetworkServices {
         search = MusicSearchRepository(system: system, gateway: gateway, publicPlaylists: publicPlaylists, native: nativeMusic, qqNative: qqNative)
         playback = SystemPlaybackLinkResolver(system: system, device: device, gateway: gateway)
         qualities = SongQualityRepository(system: system, gateway: gateway, device: device)
+        downloads = SongDownloadAPI(system: system, device: device)
     }
 }

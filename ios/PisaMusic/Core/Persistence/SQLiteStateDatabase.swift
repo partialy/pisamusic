@@ -35,7 +35,7 @@ nonisolated final class SQLiteStateDatabase: @unchecked Sendable {
         if let connection { return connection }
         let database = try SQLiteConnection(url: url)
         let version = try database.query("PRAGMA user_version").first?.first?.integer ?? 0
-        guard version <= 2 else { throw SQLiteFailure(code: 1) }
+        guard version <= 3 else { throw SQLiteFailure(code: 1) }
         try database.transaction {
             try database.execute("""
                 CREATE TABLE IF NOT EXISTS playback_queues (
@@ -75,7 +75,60 @@ nonisolated final class SQLiteStateDatabase: @unchecked Sendable {
                 )
                 """)
             try database.execute("CREATE INDEX IF NOT EXISTS local_playlist_order ON local_playlist_items(playlist_id,sort_index)")
-            try database.execute("PRAGMA user_version=2")
+            try database.execute("""
+                CREATE TABLE IF NOT EXISTS download_tasks (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    environment TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    song_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    artist TEXT NOT NULL,
+                    album TEXT NOT NULL,
+                    cover_url TEXT,
+                    duration REAL NOT NULL,
+                    quality_key TEXT NOT NULL,
+                    quality_label TEXT,
+                    extra_json BLOB,
+                    status TEXT NOT NULL,
+                    progress REAL NOT NULL,
+                    downloaded_bytes INTEGER NOT NULL,
+                    total_bytes INTEGER NOT NULL,
+                    error_message TEXT,
+                    pause_reason TEXT,
+                    batch_id TEXT,
+                    protocol_version INTEGER NOT NULL,
+                    actual_source TEXT,
+                    actual_song_id TEXT,
+                    actual_quality_key TEXT,
+                    resource_identity TEXT,
+                    downgraded INTEGER NOT NULL,
+                    resume_etag TEXT,
+                    resume_last_modified TEXT,
+                    resume_total_bytes INTEGER,
+                    staging_file TEXT,
+                    relative_path TEXT,
+                    lyric_relative_path TEXT,
+                    file_size INTEGER,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    completed_at REAL
+                )
+                """)
+            try database.execute("CREATE INDEX IF NOT EXISTS idx_download_tasks_env_status ON download_tasks(environment,status,updated_at)")
+            try database.execute("CREATE INDEX IF NOT EXISTS idx_download_tasks_identity ON download_tasks(environment,source,song_id)")
+            try database.execute("""
+                CREATE TABLE IF NOT EXISTS local_music_links (
+                    relative_path TEXT PRIMARY KEY NOT NULL,
+                    source TEXT NOT NULL,
+                    song_id TEXT NOT NULL,
+                    quality_key TEXT,
+                    quality_label TEXT,
+                    task_id TEXT,
+                    updated_at REAL NOT NULL
+                )
+                """)
+            try database.execute("CREATE INDEX IF NOT EXISTS idx_local_music_links_identity ON local_music_links(source,song_id)")
+            try database.execute("PRAGMA user_version=3")
         }
         connection = database
         return database

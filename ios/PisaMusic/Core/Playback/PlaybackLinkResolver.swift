@@ -57,9 +57,10 @@ final class SystemPlaybackLinkResolver: PlaybackLinkResolving {
     private let system: SystemAPIClient
     private let device: DeviceIdentityService
     private let gateway: MusicGatewayClient
+    private let downloadDatabase: DownloadTaskDatabase
 
-    init(system: SystemAPIClient, device: DeviceIdentityService, gateway: MusicGatewayClient) {
-        self.system = system; self.device = device; self.gateway = gateway
+    init(system: SystemAPIClient, device: DeviceIdentityService, gateway: MusicGatewayClient, downloadDatabase: DownloadTaskDatabase = .shared) {
+        self.system = system; self.device = device; self.gateway = gateway; self.downloadDatabase = downloadDatabase
     }
 
     func resolve(track: TrackSummary, quality: AudioQualityOption, identity: PlaybackIdentity) async throws -> ResolvedPlaybackLink {
@@ -74,6 +75,18 @@ final class SystemPlaybackLinkResolver: PlaybackLinkResolving {
         guard let key = track.syncSource, let source = MusicSource(rawValue: key), let id = track.syncID, !id.isEmpty else { throw PlaybackLinkError.missingIdentity }
         if source == .local { throw PlaybackLinkError.noLocalFile }
         guard track.playable != false else { throw PlaybackLinkError.notPlayable }
+        // 离线优先：未显式指定在线音质时，优先命中已下载并与在线身份关联的本地文件，不消耗播放配额。
+        if exactQualityKey == nil, source != .cloud,
+           let links = try? await downloadDatabase.findLinks(source: source.rawValue, songID: id) {
+            for link in links {
+                if let url = link.fileURL,
+                   let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+                   let size = attrs[.size] as? NSNumber, size.int64Value > 0 {
+                    let label = link.qualityLabel.map { "离线 · \($0)" } ?? "离线"
+                    return .init(url: url, qualityKey: link.qualityKey ?? "local:downloaded", qualityLabel: label)
+                }
+            }
+        }
         if identity.userID != nil && identity.token == nil {
             throw APIError.server(status: 401, code: 401, key: nil, message: "账号登录已失效，请重新登录", retryAfter: nil)
         }

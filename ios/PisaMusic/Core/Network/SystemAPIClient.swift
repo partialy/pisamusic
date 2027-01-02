@@ -75,6 +75,20 @@ final class SystemAPIClient {
         _ method: HTTPMethod, path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil,
         credentials: APIRequestCredentials = .init(), responseMode: SystemResponseMode = .encrypted
     ) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await requestRawWithStatus(
+            method, path: path, query: query, body: body, credentials: credentials, responseMode: responseMode
+        )
+        guard (200...299).contains(response.statusCode) else {
+            throw apiError(from: data, response: response)
+        }
+        return (data, response)
+    }
+
+    /// 返回解密后的响应体与原始 HTTP 状态，供调用方解析 409 配额快照等结构化错误数据。
+    func requestRawWithStatus(
+        _ method: HTTPMethod, path: String, query: [URLQueryItem] = [], body: (any Encodable)? = nil,
+        credentials: APIRequestCredentials = .init(), responseMode: SystemResponseMode = .encrypted
+    ) async throws -> (Data, HTTPURLResponse) {
         let url = try environment.systemURL(path: path, query: query)
         var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
@@ -113,11 +127,15 @@ final class SystemAPIClient {
             data = raw
         }
 
-        guard (200...299).contains(response.statusCode) else {
-            throw serverError(try? decoder.decode(APIResponseStatus.self, from: data), response: response)
+        if (200...299).contains(response.statusCode) {
+            guard responseMode == .plaintext || encrypted?.isEnc == true else { throw APIError.encryption }
         }
-        guard responseMode == .plaintext || encrypted?.isEnc == true else { throw APIError.encryption }
         return (data, response)
+    }
+
+    func apiError(from data: Data, response: HTTPURLResponse) -> APIError {
+        let status = try? JSONDecoder().decode(APIResponseStatus.self, from: data)
+        return serverError(status, response: response)
     }
 
     private func serverError(_ status: APIResponseStatus?, response: HTTPURLResponse) -> APIError {

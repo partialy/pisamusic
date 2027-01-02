@@ -103,6 +103,7 @@ actor LocalMusicLibrary {
         snapshot.excluded.formUnion(paths)
         snapshot.records.removeAll { paths.contains($0.media.relativePath) }
         try save(snapshot)
+        DownloadTaskDatabase.shared.deleteLinks(relativePaths: Array(paths))
         return snapshot
     }
 
