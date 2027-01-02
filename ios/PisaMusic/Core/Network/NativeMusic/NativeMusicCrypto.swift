@@ -3,12 +3,41 @@ import CommonCrypto
 import CryptoKit
 import Security
 
-/// 酷狗 / 网易云官方直连协议加密、编码与零正则校验原语。
-/// 与 Android `NativeMusicCrypto` / `KgProtocolSigner` 字节级对齐，不内置任何账号凭据。
+/// KG（标准版 1005/20489）与 KL（概念版 3116/11440）官方直连协议配置隔离。
+nonisolated enum KGProtocolProfile: Sendable {
+    case kg
+    case kl
+
+    var appID: String {
+        switch self {
+        case .kg: "1005"
+        case .kl: "3116"
+        }
+    }
+
+    var clientVer: String {
+        switch self {
+        case .kg: "20489"
+        case .kl: "11440"
+        }
+    }
+
+    var androidSalt: String {
+        switch self {
+        case .kg: "OIlwieks28dk2k092lksi2UIkp"
+        case .kl: "LnT6xpN3khm36zse0QzvmgTZ3waWdRSA"
+        }
+    }
+
+    var isLite: Bool { self == .kl }
+}
+
+/// 酷狗 / 网易云 / QQ 官方直连协议共享加密、编码与零正则校验原语。
+/// 与 Android `NativeMusicCrypto` / `KgProtocolSigner` / `QqNativeCrypto` 字节级对齐，不内置任何账号凭据。
 nonisolated enum NativeMusicCrypto {
-    static let kgAppID = "1005"
-    static let kgClientVer = "20489"
-    static let kgAndroidSalt = "OIlwieks28dk2k092lksi2UIkp"
+    static let kgAppID = KGProtocolProfile.kg.appID
+    static let kgClientVer = KGProtocolProfile.kg.clientVer
+    static let kgAndroidSalt = KGProtocolProfile.kg.androidSalt
 
     private static let wyRSAPublicKeySPKIBase64 = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB"
     private static let wyWeapiAESKey = Data("0CoJUm6Qyw8W8jud".utf8)
@@ -18,8 +47,10 @@ nonisolated enum NativeMusicCrypto {
     private static let hexLowerTable = Array("0123456789abcdef".utf8)
     private static let hexUpperTable = Array("0123456789ABCDEF".utf8)
 
-    private nonisolated(unsafe) static let wyRSAPublicKey: SecKey? = {
-        guard let spki = Data(base64Encoded: wyRSAPublicKeySPKIBase64), spki.count > 22 else { return nil }
+    private nonisolated(unsafe) static let wyRSAPublicKey: SecKey? = makeRSAPublicKey(spkiBase64: wyRSAPublicKeySPKIBase64)
+
+    static func makeRSAPublicKey(spkiBase64: String) -> SecKey? {
+        guard let spki = Data(base64Encoded: spkiBase64), spki.count > 22 else { return nil }
         // 去掉 22 字节 SubjectPublicKeyInfo 头，提取 140 字节 PKCS#1 RSAPublicKey DER。
         let pkcs1 = Data(spki.dropFirst(22))
         let attributes: [CFString: Any] = [
@@ -33,7 +64,20 @@ nonisolated enum NativeMusicCrypto {
             _ = error?.takeRetainedValue()
         }
         return key
-    }()
+    }
+
+    static func rsaEncryptPKCS1(_ data: Data, key: SecKey) throws -> Data {
+        var error: Unmanaged<CFError>?
+        guard let encrypted = SecKeyCreateEncryptedData(key, .rsaEncryptionPKCS1, data as CFData, &error) as Data? else {
+            _ = error?.takeRetainedValue()
+            throw APIError.encryption
+        }
+        return encrypted
+    }
+
+    static func aes128CBC(_ data: Data, key: Data, iv: Data) throws -> Data {
+        try aes128(data, key: key, iv: iv)
+    }
 
     static func md5Hex(_ string: String) -> String {
         md5Hex(Data(string.utf8))
@@ -68,7 +112,7 @@ nonisolated enum NativeMusicCrypto {
         return String(decoding: ascii, as: UTF8.self)
     }
 
-    static func kgSignAndroid(params: [String: String], body: Data = Data()) -> String {
+    static func kgSignAndroid(params: [String: String], body: Data = Data(), profile: KGProtocolProfile = .kg) -> String {
         let sortedKeys = params.keys
             .filter { $0 != "signature" }
             .sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
@@ -79,7 +123,7 @@ nonisolated enum NativeMusicCrypto {
             canonical.append("=")
             canonical.append(params[key] ?? "")
         }
-        let salt = Data(kgAndroidSalt.utf8)
+        let salt = Data(profile.androidSalt.utf8)
         var hasher = Insecure.MD5()
         hasher.update(data: salt)
         hasher.update(data: Data(canonical.utf8))
@@ -88,8 +132,8 @@ nonisolated enum NativeMusicCrypto {
         return hexLower(hasher.finalize())
     }
 
-    static func kgParamsKey(_ value: String) -> String {
-        md5Hex("\(kgAppID)\(kgAndroidSalt)\(kgClientVer)\(value)")
+    static func kgParamsKey(_ value: String, profile: KGProtocolProfile = .kg) -> String {
+        md5Hex("\(profile.appID)\(profile.androidSalt)\(profile.clientVer)\(value)")
     }
 
     static func randomString(length: Int, alphabet: String? = nil) throws -> String {
@@ -180,8 +224,12 @@ nonisolated enum NativeMusicCrypto {
     // MARK: - 零正则 ASCII 校验
 
     static func isHex32(_ value: String, lowercaseOnly: Bool = false) -> Bool {
+        isHex(value, length: 32, lowercaseOnly: lowercaseOnly)
+    }
+
+    static func isHex(_ value: String, length: Int, lowercaseOnly: Bool = false) -> Bool {
         let utf8 = value.utf8
-        guard utf8.count == 32 else { return false }
+        guard utf8.count == length else { return false }
         for byte in utf8 {
             let isDigit = (48...57).contains(byte)
             let isLower = (97...102).contains(byte)
@@ -255,11 +303,11 @@ nonisolated enum NativeMusicCrypto {
         return buffer
     }
 
-    private static func hexLower<Bytes: Sequence>(_ bytes: Bytes, capacityHint: Int = 32) -> String where Bytes.Element == UInt8 {
+    static func hexLower<Bytes: Sequence>(_ bytes: Bytes, capacityHint: Int = 32) -> String where Bytes.Element == UInt8 {
         encodeHex(bytes, table: hexLowerTable, capacityHint: capacityHint)
     }
 
-    private static func hexUpper<Bytes: Sequence>(_ bytes: Bytes, capacityHint: Int = 64) -> String where Bytes.Element == UInt8 {
+    static func hexUpper<Bytes: Sequence>(_ bytes: Bytes, capacityHint: Int = 64) -> String where Bytes.Element == UInt8 {
         encodeHex(bytes, table: hexUpperTable, capacityHint: capacityHint)
     }
 

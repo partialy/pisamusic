@@ -13,6 +13,7 @@ final class PisaNetworkServices {
     let gateway: MusicGatewayClient
     let bootstrap: AppBootstrapStore
     let nativeMusic: NativeMusicClient
+    let qqNative: QQNativeClient
     let publicPlaylists: PublicPlaylistRepository
     let account: AccountAPI
     let profile: AccountProfileAPI
@@ -38,6 +39,8 @@ final class PisaNetworkServices {
         bootstrap = AppBootstrapStore(gateway: gateway, device: device, environment: environment)
         let nativeMusic = NativeMusicClient(transport: transport)
         self.nativeMusic = nativeMusic
+        let qqNative = QQNativeClient(transport: transport)
+        self.qqNative = qqNative
         let publicPlaylists = PublicPlaylistRepository(gateway: gateway, native: nativeMusic)
         self.publicPlaylists = publicPlaylists
         account = AccountAPI(system: system, device: device)
@@ -46,7 +49,7 @@ final class PisaNetworkServices {
         lyrics = LyricRepository(system: system, gateway: gateway)
         cloudMusic = CloudMusicRepository(system: system)
         home = HomeCatalogRepository(gateway: gateway, native: nativeMusic, publicPlaylists: publicPlaylists)
-        search = MusicSearchRepository(system: system, gateway: gateway, publicPlaylists: publicPlaylists)
+        search = MusicSearchRepository(system: system, gateway: gateway, publicPlaylists: publicPlaylists, native: nativeMusic, qqNative: qqNative)
         playback = SystemPlaybackLinkResolver(system: system, device: device, gateway: gateway)
         qualities = SongQualityRepository(system: system, gateway: gateway, device: device)
     }

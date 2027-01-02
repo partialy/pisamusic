@@ -8,6 +8,7 @@ struct SearchEntryContent: View {
     var onRetryHot: () -> Void = {}
     let onSearch: (String) -> Void
     let onClearHistory: () -> Void
+    var onRemoveHistory: (String) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -29,17 +30,34 @@ struct SearchEntryContent: View {
                         .font(.subheadline)
                         .foregroundStyle(PisaTheme.secondary)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], alignment: .leading, spacing: 8) {
+                    FlowLayout(horizontalSpacing: 8, verticalSpacing: 8) {
                         ForEach(history, id: \.self) { term in
-                            Button { onSearch(term) } label: {
-                                Text(term)
-                                    .font(.subheadline)
-                                    .foregroundStyle(PisaTheme.text)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, minHeight: 36)
-                                    .background(PisaTheme.mutedSurface, in: Capsule())
+                            HStack(spacing: 0) {
+                                Button { onSearch(term) } label: {
+                                    Text(term)
+                                        .font(.subheadline)
+                                        .foregroundStyle(PisaTheme.text)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .padding(.leading, 12)
+                                        .padding(.vertical, 8)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+
+                                Button { onRemoveHistory(term) } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(PisaTheme.tertiary)
+                                        .frame(width: 28, height: 34)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .fixedSize()
+                                .padding(.trailing, 4)
+                                .accessibilityLabel("删除搜索历史 \(term)")
                             }
-                            .buttonStyle(.plain)
+                            .background(PisaTheme.mutedSurface, in: Capsule())
                         }
                     }
                 }

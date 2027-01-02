@@ -91,6 +91,53 @@ final class PreferenceStore {
         defaults.set(id, forKey: key)
         return id
     }
+
+    nonisolated static func readQQDeviceSession(defaults: UserDefaults) -> QQDeviceSessionRecord? {
+        let key = "pisa.native_music.qq_device_v1"
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(QQDeviceSessionRecord.self, from: data)
+    }
+
+    nonisolated static func writeQQDeviceSession(_ record: QQDeviceSessionRecord, defaults: UserDefaults) {
+        let key = "pisa.native_music.qq_device_v1"
+        if let data = try? JSONEncoder().encode(record) {
+            defaults.set(data, forKey: key)
+        }
+    }
+}
+
+/// QQ 匿名设备身份与 24 小时 QIMEI / Session 持久化记录。
+nonisolated struct QQDeviceSessionRecord: Codable, Sendable {
+    var guid: String
+    var guid2: String
+    var androidID: String
+    var q16: String?
+    var q36: String?
+    var qimeiSavedAtSec: Int64?
+    var uid: String?
+    var sid: String?
+    var sessionSavedAtSec: Int64?
+
+    static let ttlSec: Int64 = 86_400
+
+    func validQimei(nowSec: Int64) -> (q16: String, q36: String)? {
+        guard let q36, !q36.isEmpty,
+              let savedAt = qimeiSavedAtSec, savedAt > 0,
+              nowSec >= savedAt, nowSec - savedAt < Self.ttlSec else {
+            return nil
+        }
+        return (q16 ?? "", q36)
+    }
+
+    func validSession(nowSec: Int64) -> (uid: String, sid: String)? {
+        guard let uid, !uid.isEmpty,
+              let sid, !sid.isEmpty,
+              let savedAt = sessionSavedAtSec, savedAt > 0,
+              nowSec >= savedAt, nowSec - savedAt < Self.ttlSec else {
+            return nil
+        }
+        return (uid, sid)
+    }
 }
 
 /// 单键观察，歌词参数拖动不会使无关设置页面刷新。

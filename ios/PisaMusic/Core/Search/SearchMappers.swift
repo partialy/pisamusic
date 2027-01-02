@@ -55,7 +55,7 @@ enum SearchMappers {
         let info = row["audio_info"].exists ? row["audio_info"] : row
         let base = row["base"].exists ? row["base"] : row
         let id = info.string("FileHash", "hash") ?? (platform == .kg ? row.string("SQFileHash", "HQFileHash") : nil)
-        guard let id, id.range(of: "^[A-Fa-f0-9]{32}$", options: .regularExpression) != nil else { return nil }
+        guard let id, NativeMusicCrypto.isHex32(id) else { return nil }
         let authors = row["authors"].items?.compactMap { $0["base"].string("author_name") ?? $0.string("author_name") }.joined(separator: "、")
         let singer = base.string("SingerName", "author_name") ?? authors ?? names(row.array("Singers", "singerinfo"))
         let raw = base.string("SongName", "OriSongName", "audio_name", "songname", "song_name", "name", "filename", "FileName")
@@ -86,9 +86,10 @@ enum SearchMappers {
                 id = row.string("id"); title = row.string("name"); cover = row.string("avatar", "img1v1Url", "picUrl", "cover")
                 count = row.count("musicSize") ?? 0
             case .qq:
-                id = row.string("mid"); title = row.string("name", "title")
-                cover = row.string("pic", "singer_pic") ?? id.map { "https://y.gtimg.cn/music/photo_new/T001R300x300M000\($0).jpg" }
-                count = row.count("song_num") ?? 0
+                id = row.string("mid", "singerMID", "singerMid")
+                title = row.string("name", "singerName", "title")
+                cover = row.string("pic", "singer_pic", "singerPic") ?? id.map { "https://y.gtimg.cn/music/photo_new/T001R300x300M000\($0).jpg" }
+                count = row.count("song_num", "songNum") ?? 0
             default: return nil
             }
         } else {
@@ -101,9 +102,11 @@ enum SearchMappers {
                 id = row.string("id"); title = row.string("name"); cover = row.string("coverImgUrl", "picUrl")
                 count = row.count("trackCount") ?? 0; plays = row.count("playCount")
             case .qq:
-                id = row.string("id", "dissid", "diss_id", "tid"); title = row.string("title", "name")
-                cover = row.string("picurl", "cover"); count = row.count("songnum", "song_count") ?? 0
-                plays = row.count("listennum", "play_count")
+                id = row.string("id", "dissid", "diss_id", "tid")
+                title = row.string("title", "dissname", "name", "dirName")
+                cover = row["cover"].string("default_url") ?? row.string("picurl", "logo", "imgurl", "picUrl", "cover")
+                count = row.count("songnum", "songNum", "song_cnt", "song_count", "song_num") ?? 0
+                plays = row.count("listennum", "playCnt", "play_cnt", "play_count")
             default:
                 guard row.string("source") == (platform == .kw ? "kuwo" : platform.rawValue) else { return nil }
                 id = row.string("id"); title = row.string("name"); cover = row.string("cover")
@@ -111,17 +114,21 @@ enum SearchMappers {
             }
         }
         guard let id, validCollectionID(id, source: platform, artist: artist), let title = clean(title) else { return nil }
-        let artwork = ArtworkReference(raw: normalizedCover(cover), source: platform.rawValue)
+        let artwork = ArtworkReference(raw: cover, source: platform.rawValue)
         let reference = SearchCollectionKey(source: platform, id: id, artist: artist).reference
         return .init(reference: reference, title: title, subtitle: artist ? "歌手 · \(count) 首歌曲" : "\(count) 首歌曲", artwork: "DefaultPlaylistCover",
             trackCount: count, playCount: plays, remoteArtworkURL: artwork.candidates(size: 480).first, artworkReference: artwork)
     }
 
     static func validCollectionID(_ id: String, source: MusicSource, artist: Bool) -> Bool {
-        let pattern = if source == .wy || (source == .qq && !artist) { "^[0-9]{1,19}$" }
-        else if source == .qq && artist { "^[A-Za-z0-9]{1,32}$" }
-        else { "^[A-Za-z0-9_:.|\\-]{1,191}$" }
-        return id != "0" && id.range(of: pattern, options: .regularExpression) != nil
+        guard id != "0" else { return false }
+        if source == .wy || (source == .qq && !artist) {
+            return id.count <= 19 && NativeMusicCrypto.isASCIIUnsignedInt(id)
+        }
+        if source == .qq && artist {
+            return id.count <= 32 && id.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }
+        }
+        return NativeMusicCrypto.isValidKGCollectionID(id)
     }
 
     private static func makeTrack(_ source: MusicSource, id: String?, title: String?, singer: String?, album: String?, cover: String?, duration: Double,
@@ -129,7 +136,7 @@ enum SearchMappers {
         let pattern = source == .joox ? "^[A-Za-z0-9_+/\\-]{1,189}={0,2}$" : "^[A-Za-z0-9_:.|\\-]{1,191}$"
         guard let id, id != "0", id.range(of: pattern, options: .regularExpression) != nil, let title = clean(title) else { return nil }
         return .catalogTrack(source: source.rawValue, id: id, name: title, singer: clean(singer) ?? "", album: clean(album) ?? "",
-            cover: normalizedCover(cover), duration: duration, urlParam: urlParam, extra: extra)
+            cover: cover, duration: duration, urlParam: urlParam, extra: extra)
     }
 
     private static func names(_ values: [SearchPayload]?, separator: String = "、") -> String {
@@ -139,12 +146,6 @@ enum SearchMappers {
     private static func qqCoverMid(_ row: SearchPayload) -> String? {
         [row.string("mid"), row.string("pmid")?.split(separator: "_").first.map(String.init)].compactMap { $0 }
             .first { $0.range(of: "^[A-Za-z0-9]{1,32}$", options: .regularExpression) != nil }
-    }
-
-    private static func normalizedCover(_ value: String?) -> String? {
-        guard let value else { return nil }
-        if value.hasPrefix("//") { return "https:" + value }
-        return value
     }
 
     private static func clean(_ value: String?) -> String? {

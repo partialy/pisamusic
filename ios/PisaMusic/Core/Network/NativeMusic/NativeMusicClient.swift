@@ -77,6 +77,40 @@ nonisolated final class NativeMusicClient: Sendable {
         return songs
     }
 
+    func wyCloudSearch(keyword: String, type: Int, offset: Int, limit: Int) async throws -> APIJSONValue {
+        let payload = try await wyJSON(
+            uri: "/api/cloudsearch/pc",
+            data: [
+                "s": keyword,
+                "type": type,
+                "limit": max(1, min(limit, 100)),
+                "offset": max(0, offset),
+                "total": true,
+            ],
+            weapi: false
+        )
+        guard payload["result"].exists else { throw APIError.invalidResponse }
+        return payload["result"]
+    }
+
+    func wyArtistSongs(artistID: String, offset: Int, limit: Int) async throws -> APIJSONValue {
+        guard NativeMusicCrypto.isASCIIUnsignedInt(artistID) else { throw APIError.invalidRequest }
+        let payload = try await wyJSON(
+            uri: "/api/v1/artist/songs",
+            data: [
+                "id": artistID,
+                "private_cloud": "false",
+                "work_type": 1,
+                "order": "hot",
+                "offset": max(0, offset),
+                "limit": max(1, min(limit, 100)),
+            ],
+            weapi: false
+        )
+        guard payload["songs"].items != nil else { throw APIError.invalidResponse }
+        return payload
+    }
+
     // MARK: - 酷狗官方直连
 
     func kgRecommendedPlaylists(categoryID: Int = 0, page: Int = 1, pageSize: Int = 30) async throws -> [KGSpecialPlaylistDTO] {
@@ -200,7 +234,172 @@ nonisolated final class NativeMusicClient: Sendable {
         return data
     }
 
+    func kgHotSearches() async throws -> [String] {
+        let data = try await kgRaw(
+            path: "/api/v3/search/hot_tab",
+            params: ["navid": "1", "plat": "2"],
+            route: "msearch.kugou.com"
+        )
+        let root = try JSONDecoder().decode(APIJSONValue.self, from: data)
+        let status = root["status"].integer
+        let code = (root["errcode"].exists ? root["errcode"] : root["error_code"]).integer
+        guard status == 1, code == 0 else {
+            throw APIError.server(status: 200, code: code ?? -1, key: nil, message: root["error_msg"].text ?? "", retryAfter: nil)
+        }
+        let payloadData = root["data"]
+        guard let rows = payloadData.array("info", "list") ?? root.array("info") else {
+            throw APIError.invalidResponse
+        }
+        var seen = Set<String>()
+        var terms: [String] = []
+        for group in rows {
+            let children = group["keywords"].items ?? [group]
+            for child in children {
+                guard let keyword = child.string("keyword", "name"), seen.insert(keyword).inserted else { continue }
+                terms.append(keyword)
+            }
+        }
+        if !rows.isEmpty && terms.isEmpty { throw APIError.invalidResponse }
+        return terms
+    }
+
+    func kgSearchSuggestions(keyword: String) async throws -> [String] {
+        let root = try await kgJSON(
+            path: "/v2/getSearchTip",
+            params: [
+                "keyword": keyword,
+                "AlbumTipCount": "10",
+                "CorrectTipCount": "10",
+                "MVTipCount": "10",
+                "MusicTipCount": "10",
+                "radiotip": "1",
+            ],
+            route: "searchtip.kugou.com"
+        )
+        let data = root["data"]
+        let rawTerms: [String]
+        if let groups = data.items {
+            rawTerms = groups
+                .filter { $0.string("LableName") == nil }
+                .flatMap { $0["RecordDatas"].items ?? [] }
+                .compactMap { $0.string("HintInfo") }
+        } else if let rows = data.array("lists") {
+            rawTerms = rows.compactMap { row in
+                row.string("SongName").map { $0 + (row.string("songname_suffix") ?? "") }
+            }
+        } else {
+            throw APIError.invalidResponse
+        }
+        var seen = Set<String>()
+        return Array(rawTerms.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(12))
+    }
+
+    func kgSearchSongs(keyword: String, page: Int, limit: Int, profile: KGProtocolProfile = .kg) async throws -> APIJSONValue {
+        let root = try await kgJSON(
+            path: "/v2/search/song",
+            params: [
+                "keyword": keyword,
+                "page": String(max(1, page)),
+                "pagesize": String(max(1, min(limit, 100))),
+                "platform": "AndroidFilter",
+                "iscorrection": "1",
+                "privilegefilter": "0",
+                "area_code": "1",
+            ],
+            route: "complexsearch.kugou.com",
+            profile: profile
+        )
+        guard root["data"].exists else { throw APIError.invalidResponse }
+        return root["data"]
+    }
+
+    func kgSearchPlaylists(keyword: String, page: Int, limit: Int) async throws -> APIJSONValue {
+        let root = try await kgJSON(
+            path: "/v1/search/special",
+            params: [
+                "albumhide": "0",
+                "iscorrection": "1",
+                "keyword": keyword,
+                "nocollect": "0",
+                "page": String(max(1, page)),
+                "pagesize": String(max(1, min(limit, 100))),
+                "platform": "AndroidFilter",
+            ],
+            route: "complexsearch.kugou.com"
+        )
+        guard root["data"]["lists"].items != nil else { throw APIError.invalidResponse }
+        return root["data"]
+    }
+
+    func kgSearchArtists(keyword: String, page: Int, limit: Int) async throws -> APIJSONValue {
+        let root = try await kgJSON(
+            path: "/v1/search/author",
+            params: [
+                "albumhide": "0",
+                "iscorrection": "1",
+                "keyword": keyword,
+                "nocollect": "0",
+                "page": String(max(1, page)),
+                "pagesize": String(max(1, min(limit, 100))),
+                "platform": "AndroidFilter",
+            ],
+            route: "complexsearch.kugou.com"
+        )
+        guard root["data"]["lists"].items != nil else { throw APIError.invalidResponse }
+        return root["data"]
+    }
+
+    func kgArtistSongs(artistID: String, page: Int, limit: Int) async throws -> APIJSONValue {
+        guard NativeMusicCrypto.isASCIIUnsignedInt(artistID) else { throw APIError.invalidRequest }
+        let root = try await kgJSON(
+            path: "/openapi/kmr/v2/audio_group/author",
+            params: [
+                "author_id": artistID,
+                "area_code": "all",
+                "sort": "1",
+                "page": String(max(1, page)),
+                "pagesize": String(max(1, min(limit, 100))),
+                "replace_api_version": "1",
+                "mvdata_need": "1",
+                "show_audio_honor": "1",
+                "show_audio_tag": "1",
+                "replace_need": "1",
+            ],
+            kgTid: 36
+        )
+        guard root["data"]["songs"].items != nil else { throw APIError.invalidResponse }
+        return root["data"]
+    }
+
     // MARK: - 协议传输内核
+
+    private func kgJSON(
+        path: String,
+        params: [String: String] = [:],
+        host: String = "gateway.kugou.com",
+        route: String? = nil,
+        bodyObject: Any? = nil,
+        kgTid: Int? = nil,
+        profile: KGProtocolProfile = .kg
+    ) async throws -> APIJSONValue {
+        let data = try await kgRaw(
+            path: path, params: params, host: host, route: route,
+            bodyObject: bodyObject, kgTid: kgTid, profile: profile
+        )
+        guard let root = try? JSONDecoder().decode(APIJSONValue.self, from: data) else {
+            throw APIError.invalidResponse
+        }
+        guard root["status"].integer == 1, root["error_code"].integer == 0 else {
+            throw APIError.server(
+                status: 200,
+                code: root["error_code"].integer ?? -1,
+                key: nil,
+                message: root["error_msg"].text ?? root["error"].text ?? "",
+                retryAfter: nil
+            )
+        }
+        return root
+    }
 
     private func kg<Value: Decodable & Sendable>(
         path: String,
@@ -208,8 +407,37 @@ nonisolated final class NativeMusicClient: Sendable {
         host: String = "gateway.kugou.com",
         route: String? = nil,
         bodyObject: Any? = nil,
-        kgTid: Int? = nil
+        kgTid: Int? = nil,
+        profile: KGProtocolProfile = .kg
     ) async throws -> Value {
+        let data = try await kgRaw(
+            path: path, params: params, host: host, route: route,
+            bodyObject: bodyObject, kgTid: kgTid, profile: profile
+        )
+        guard let envelope = try? JSONDecoder().decode(KGEnvelope<Value>.self, from: data) else {
+            throw APIError.invalidResponse
+        }
+        guard envelope.status?.value == 1, envelope.isSuccess, let value = envelope.data else {
+            throw APIError.server(
+                status: 200,
+                code: envelope.resolvedErrorCode,
+                key: nil,
+                message: envelope.errorMsg ?? envelope.error ?? "",
+                retryAfter: nil
+            )
+        }
+        return value
+    }
+
+    private func kgRaw(
+        path: String,
+        params: [String: String] = [:],
+        host: String = "gateway.kugou.com",
+        route: String? = nil,
+        bodyObject: Any? = nil,
+        kgTid: Int? = nil,
+        profile: KGProtocolProfile = .kg
+    ) async throws -> Data {
         guard host == "kugou.com" || host.hasSuffix(".kugou.com"), path.hasPrefix("/") else {
             throw APIError.invalidRequest
         }
@@ -218,15 +446,19 @@ nonisolated final class NativeMusicClient: Sendable {
             "dfid": "-",
             "mid": mid,
             "uuid": "-",
-            "appid": NativeMusicCrypto.kgAppID,
-            "clientver": NativeMusicCrypto.kgClientVer,
+            "appid": profile.appID,
+            "clientver": profile.clientVer,
             "clienttime": nowSec,
         ]
         for (key, value) in params {
             queryParams[key] = value
         }
         let bodyData = try bodyObject.map { try NativeMusicCrypto.compactJSONData($0) }
-        queryParams["signature"] = NativeMusicCrypto.kgSignAndroid(params: queryParams, body: bodyData ?? Data())
+        queryParams["signature"] = NativeMusicCrypto.kgSignAndroid(
+            params: queryParams,
+            body: bodyData ?? Data(),
+            profile: profile
+        )
 
         var components = URLComponents()
         components.scheme = "https"
@@ -247,6 +479,11 @@ nonisolated final class NativeMusicClient: Sendable {
         request.setValue("-", forHTTPHeaderField: "dfid")
         request.setValue(mid, forHTTPHeaderField: "mid")
         request.setValue(queryParams["clienttime"] ?? nowSec, forHTTPHeaderField: "clienttime")
+        if profile.isLite {
+            request.setValue("5d816a0", forHTTPHeaderField: "kg-thash")
+            request.setValue("1", forHTTPHeaderField: "kg-rec")
+            request.setValue("B9EDA08A64250DEFFBCADDEE00F8F25F", forHTTPHeaderField: "kg-rf")
+        }
         if let route {
             request.setValue(route, forHTTPHeaderField: "x-router")
         }
@@ -258,22 +495,35 @@ nonisolated final class NativeMusicClient: Sendable {
         }
 
         let (data, response) = try await transport.send(request)
-        guard (200...299).contains(response.statusCode),
-              response.value(forHTTPHeaderField: "ssa-code") == nil,
-              data.count <= Self.maxResponseBytes,
-              let envelope = try? JSONDecoder().decode(KGEnvelope<Value>.self, from: data) else {
+        guard (200...299).contains(response.statusCode) else {
+            throw APIError.server(status: response.statusCode, code: response.statusCode, key: nil, message: "", retryAfter: nil)
+        }
+        guard response.value(forHTTPHeaderField: "ssa-code") == nil,
+              data.count <= Self.maxResponseBytes else {
             throw APIError.invalidResponse
         }
-        guard envelope.status?.value == 1, envelope.isSuccess, let value = envelope.data else {
+        return data
+    }
+
+    private func wyJSON(
+        uri: String,
+        data: [String: Any],
+        weapi: Bool = false
+    ) async throws -> APIJSONValue {
+        let raw = try await wyRaw(uri: uri, data: data, weapi: weapi)
+        guard let payload = try? JSONDecoder().decode(APIJSONValue.self, from: raw) else {
+            throw APIError.invalidResponse
+        }
+        guard payload["code"].integer == 200 else {
             throw APIError.server(
-                status: response.statusCode,
-                code: envelope.resolvedErrorCode,
+                status: 200,
+                code: payload["code"].integer ?? -1,
                 key: nil,
-                message: envelope.errorMsg ?? envelope.error ?? "",
+                message: payload["message"].text ?? payload["msg"].text ?? "",
                 retryAfter: nil
             )
         }
-        return value
+        return payload
     }
 
     private func wy<Value: WYEnvelopeChecking>(
@@ -281,6 +531,27 @@ nonisolated final class NativeMusicClient: Sendable {
         data: [String: Any],
         weapi: Bool = false
     ) async throws -> Value {
+        let raw = try await wyRaw(uri: uri, data: data, weapi: weapi)
+        guard let envelope = try? JSONDecoder().decode(Value.self, from: raw) else {
+            throw APIError.invalidResponse
+        }
+        guard envelope.code == 200 else {
+            throw APIError.server(
+                status: 200,
+                code: envelope.code,
+                key: nil,
+                message: envelope.message ?? envelope.msg ?? "",
+                retryAfter: nil
+            )
+        }
+        return envelope
+    }
+
+    private func wyRaw(
+        uri: String,
+        data: [String: Any],
+        weapi: Bool = false
+    ) async throws -> Data {
         guard uri.hasPrefix("/api/") else { throw APIError.invalidRequest }
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let header: [String: String] = [
@@ -330,21 +601,13 @@ nonisolated final class NativeMusicClient: Sendable {
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
 
         let (raw, response) = try await transport.send(request)
-        guard (200...299).contains(response.statusCode),
-              raw.count <= Self.maxResponseBytes,
-              let envelope = try? JSONDecoder().decode(Value.self, from: raw) else {
+        guard (200...299).contains(response.statusCode) else {
+            throw APIError.server(status: response.statusCode, code: response.statusCode, key: nil, message: "", retryAfter: nil)
+        }
+        guard raw.count <= Self.maxResponseBytes else {
             throw APIError.invalidResponse
         }
-        guard envelope.code == 200 else {
-            throw APIError.server(
-                status: response.statusCode,
-                code: envelope.code,
-                key: nil,
-                message: envelope.message ?? envelope.msg ?? "",
-                retryAfter: nil
-            )
-        }
-        return envelope
+        return raw
     }
 
     private func isAllowedHost(_ url: URL, domain: String) -> Bool {

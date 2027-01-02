@@ -63,7 +63,8 @@ struct SearchView: View {
                             hotLoading: model.hotLoading, hotFailed: model.hotFailed,
                             onRetryHot: { Task { await model.loadHotSearches() } },
                             onSearch: { submit($0) },
-                            onClearHistory: { history.clear() }
+                            onClearHistory: { history.clear() },
+                            onRemoveHistory: { history.remove($0) }
                         )
                     } else if model.showsResults {
                         resultContent

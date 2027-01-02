@@ -20,6 +20,14 @@ final class SearchHistoryStore {
         save(Array(values.prefix(12)))
     }
 
+    func remove(_ term: String) {
+        var values = recent
+        let before = values.count
+        values.removeAll { $0.caseInsensitiveCompare(term) == .orderedSame }
+        guard values.count != before else { return }
+        save(values)
+    }
+
     func clear() { save([]) }
 
     private func save(_ values: [String]) {
