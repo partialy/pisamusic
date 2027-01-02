@@ -40,8 +40,23 @@ struct LocalMusicSongs<Header: View>: View {
                         .padding(.vertical, 32)
                     } else {
                         ForEach(visibleTracks) { track in
-                            CompactTrackRow(track: track, queue: visibleTracks, selection: selection(for: track),
-                                            queueTitle: queueTitle, librarySource: source)
+                            CompactTrackRow(
+                                track: track,
+                                queue: visibleTracks,
+                                selection: selection(for: track),
+                                queueTitle: queueTitle,
+                                librarySource: source,
+                                extraMenuActions: [
+                                    TrackMenuExtraAction(
+                                        id: "remove",
+                                        title: "从曲库移除",
+                                        symbol: "trash",
+                                        role: .destructive
+                                    ) {
+                                        confirmRemoval([track])
+                                    }
+                                ]
+                            )
                                 .padding(.horizontal, 16)
                                 .accessibilityIdentifier("local.track.\(track.id)")
                         }
@@ -100,7 +115,13 @@ struct LocalMusicSongs<Header: View>: View {
     }
 
     private func confirmRemoval(_ songs: [TrackSummary]) {
-        dialog = PisaDialog(title: "移除歌曲", message: "从曲库移除选中的 \(songs.count) 首歌曲？本地原始文件将保留。",
+        let message: String
+        if songs.count == 1, let first = songs.first {
+            message = "从曲库移除「\(first.title)」？本地原始文件将保留。"
+        } else {
+            message = "从曲库移除选中的 \(songs.count) 首歌曲？本地原始文件将保留。"
+        }
+        dialog = PisaDialog(title: "移除歌曲", message: message,
                             confirmTitle: "移除", destructive: true) {
             onRemove(songs)
             state.finishSelection()

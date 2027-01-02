@@ -6,6 +6,8 @@ struct TrackRow: View {
     var showsFavorite = false
     var showsAlbum = true
     var queueTitle: String? = nil
+    var menuOptions: TrackMenuOptions = .standard
+    var extraMenuActions: [TrackMenuExtraAction] = []
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
@@ -39,7 +41,13 @@ struct TrackRow: View {
             if showsFavorite {
                 TrackFavoriteButton(track: track)
             }
-            TrackRowMenu(track: track, queue: queue, queueTitle: queueTitle)
+            TrackRowMenu(
+                track: track,
+                queue: queue,
+                queueTitle: queueTitle,
+                options: menuOptions,
+                extraActions: extraMenuActions
+            )
         }
         .padding(.vertical, 3)
     }
@@ -62,40 +70,5 @@ struct TrackFavoriteButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
-    }
-}
-
-struct TrackRowMenu: View {
-    let track: TrackSummary
-    let queue: [TrackSummary]
-    var symbol = "ellipsis"
-    var queueTitle: String? = nil
-    var showsFavoriteAction = false
-    @Environment(PlaybackStore.self) private var playback
-
-    var body: some View {
-        Menu {
-            Button { playback.play(track, queue: queue, queueTitle: queueTitle) } label: {
-                Label { Text("播放") } icon: { PisaIcon.image(for: "play.fill") }
-            }
-            Button { playback.enqueueNext(track) } label: {
-                Label { Text("下一首播放") } icon: { PisaIcon.image(for: "text.line.first.and.arrowtriangle.forward") }
-            }
-            if showsFavoriteAction {
-                Button { playback.toggleFavorite(track) } label: {
-                    Label {
-                        Text(playback.isFavorite(track) ? "取消收藏" : "收藏")
-                    } icon: {
-                        PisaIcon.image(for: playback.isFavorite(track) ? "heart.fill" : "heart")
-                    }
-                }
-            }
-        } label: {
-            PisaIcon(symbol, size: 24)
-                .foregroundStyle(PisaTheme.secondary)
-                .frame(width: 32, height: 44)
-                .contentShape(Rectangle())
-                .accessibilityLabel("更多操作")
-        }
     }
 }

@@ -6,6 +6,8 @@ struct CompactTrackRow: View {
     var selection: Binding<Bool>? = nil
     var queueTitle: String? = nil
     var librarySource: MusicSourceBadgeIdentity? = nil
+    var menuOptions: TrackMenuOptions? = nil
+    var extraMenuActions: [TrackMenuExtraAction] = []
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
@@ -71,8 +73,14 @@ struct CompactTrackRow: View {
                 if librarySource == nil {
                     TrackFavoriteButton(track: track)
                 }
-                TrackRowMenu(track: track, queue: queue, symbol: "ellipsis.vertical", queueTitle: queueTitle,
-                             showsFavoriteAction: librarySource != nil)
+                TrackRowMenu(
+                    track: track,
+                    queue: queue,
+                    symbol: "ellipsis.vertical",
+                    queueTitle: queueTitle,
+                    options: menuOptions ?? (librarySource?.source == .local ? .localOnly : .standard),
+                    extraActions: extraMenuActions
+                )
             }
         }
     }
