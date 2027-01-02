@@ -182,6 +182,7 @@ struct AppleTransportControlsView: View {
 
 private struct PlayerProgressControl: View {
     @Environment(PlaybackStore.self) private var playback
+    @Environment(\.playerVisualsActive) private var playerVisualsActive
     @Binding var remainingTimeMode: Bool
     var onSliderActiveChanged: ((Bool) -> Void)?
     let onOpenQuality: () -> Void
@@ -191,7 +192,7 @@ private struct PlayerProgressControl: View {
     @State private var scrubFraction: Double = 0
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+        TimelineView(.animation(minimumInterval: 0.25, paused: !playerVisualsActive || isScrubbing || !playback.isPlaying)) { context in
             let duration = max(playback.currentTrack?.duration ?? 0, 0)
             let livePosition = playback.position(at: context.date)
             let currentPosition = isScrubbing ? scrubFraction * duration : livePosition

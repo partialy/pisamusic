@@ -9,14 +9,15 @@ struct FlowingCoverBackgroundView: View {
     var reference: ArtworkReference? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @State private var palette: FlowPalette = .fallback
 
     var body: some View {
-        let shouldAnimate = !isPaused && !reduceMotion
+        let shouldAnimate = !isPaused && !reduceMotion && scenePhase == .active && config.motionAmplitude > 0
         let candidates = reference?.candidates(size: 240) ?? remoteURL.map { [$0] } ?? []
 
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !shouldAnimate)) { context in
-            let t = shouldAnimate ? context.date.timeIntervalSinceReferenceDate * config.speedMultiplier : 0
+            let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate * config.speedMultiplier
             let amp = Float(config.motionAmplitude) * 0.24
             let points = meshPoints(time: t, amplitude: amp)
             let colors = meshColors(palette: palette, glow: config.glowIntensity)

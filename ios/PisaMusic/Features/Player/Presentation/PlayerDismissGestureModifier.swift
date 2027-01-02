@@ -33,23 +33,10 @@ struct PlayerDismissGestureModifier: ViewModifier {
             }
             .onChanged { value in
                 if !presentation.isDragging {
-                    let start = value.startLocation
-                    let startsInLyrics = presentation.lyricsInteractionFrame?.contains(start) ?? presentation.isLyricsScrolling
-                    let startsInQueue = presentation.queueInteractionFrame?.contains(start) == true
-                    let vertical = value.translation.height
-                    // 歌词和队列按触摸起点独占滚动，播控周围的留白也能起拖。
-                    guard !startsInLyrics, !startsInQueue,
-                          !presentation.isSliderInteracting, !presentation.isGalleryDragging, !presentation.isTitleSwiping,
-                          abs(vertical) > abs(value.translation.width) * 1.25 else { return }
-
+                    guard presentation.canBeginDismiss(at: value.startLocation, translation: value.translation) else { return }
                     let interruptsTransition = presentation.isSpringRunning || presentation.isTransitioning
-                    if interruptsTransition {
-                        guard presentation.progress > 0.02 else { return }
-                    } else {
-                        guard vertical > 6 else { return }
-                    }
                     dragStartProgress = presentation.progress
-                    dragAnchorY = start.y
+                    dragAnchorY = value.startLocation.y
                     presentation.beginInteractiveDrag(fromInterrupt: interruptsTransition)
                 }
 

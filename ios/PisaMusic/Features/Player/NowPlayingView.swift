@@ -1,6 +1,10 @@
 import SwiftUI
 import UIKit
 
+extension EnvironmentValues {
+    @Entry var playerVisualsActive = true
+}
+
 /// 类 Apple Music 播放页主容器（iOS 唯一播放界面主题）：
 /// - 强制沉浸深色流光 MeshGradient 底盘；
 /// - 竖屏支持「大封面态 / 3D 弧面画廊切歌 / 歌词态 / 5 秒纯歌词模式」无缝共享元素过渡；
@@ -47,6 +51,7 @@ struct NowPlayingView: View {
     @State private var queueTab: PlaybackQueueTab = .queue
 
     private var isMorphing: Bool { morphFrame != nil }
+    private var isTabletMoving: Bool { presentation.style == .slide && presentation.isTransitioning }
     private var activeTrack: TrackSummary? { playback.currentTrack }
     private var queueExpanded: Bool { presentation.isQueuePanelPresented }
     private var panelExpanded: Bool { lyricsExpanded || queueExpanded }
@@ -64,7 +69,7 @@ struct NowPlayingView: View {
                 FlowingCoverBackgroundView(
                     assetName: trackAsset,
                     config: playback.flowBackgroundConfig,
-                    isPaused: isMorphing,
+                    isPaused: isMorphing || isTabletMoving || activeSheet != nil,
                     remoteURL: activeTrack?.remoteArtworkURL, reference: activeTrack?.artworkReference
                 )
                 .frame(width: size.width, height: size.height)
@@ -123,12 +128,14 @@ struct NowPlayingView: View {
         .coordinateSpace(name: PlayerPresentationHostCoordinateSpace.expandedName)
         .ignoresSafeArea(edges: viewportSize == nil ? .all : [])
         .environment(\.colorScheme, .dark)
+        .environment(\.playerVisualsActive, !isTabletMoving && activeSheet == nil)
         .onChange(of: presentation.isFullyExpanded, initial: true) { _, expanded in
             if expanded, let action = presentation.takePendingMoreAction() {
                 handleMoreAction(action)
             }
         }
         .onChange(of: isMorphing) { _, _ in schedulePureLyricsTimer() }
+        .onChange(of: isTabletMoving) { _, _ in schedulePureLyricsTimer() }
         .onChange(of: scenePhase) { _, _ in schedulePureLyricsTimer() }
         .onChange(of: activeTrack?.id) { _, _ in
             if playback.currentLyrics.isEmpty { isPureLyricsMode = false }
@@ -521,7 +528,7 @@ struct NowPlayingView: View {
 
     private var canEnterPureLyrics: Bool {
         scenePhase == .active && presentation.isActive && !usesWideLayout && lyricsExpanded && !queueExpanded
-            && !isPureLyricsMode && !isMorphing && !playback.currentLyrics.isEmpty
+            && !isPureLyricsMode && !isMorphing && !isTabletMoving && !playback.currentLyrics.isEmpty
             && !presentation.isSliderInteracting && !presentation.isLyricsScrolling
             && activeSheet == nil
     }

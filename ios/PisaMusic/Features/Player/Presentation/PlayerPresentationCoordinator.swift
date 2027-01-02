@@ -2,6 +2,12 @@ import Observation
 import QuartzCore
 import SwiftUI
 
+@MainActor
+protocol TabletPlayerSlideRendering: AnyObject {
+    var maximumFrameRate: Int? { get }
+    func movePlayer(to progress: Double)
+}
+
 /// 窗口级播放器展示状态与 60/120Hz CADisplayLink 过渡驱动器。
 @Observable
 @MainActor
@@ -12,7 +18,9 @@ final class PlayerPresentationCoordinator {
 
     private(set) var style: Style
     private(set) var isActive = false
-    private(set) var progress: Double = 0
+    private var jellyProgress = 0.0
+    @ObservationIgnored private var slideProgress = 0.0
+    var progress: Double { style == .slide ? slideProgress : jellyProgress }
     private(set) var isTransitioning = false
     private(set) var isSpringRunning = false
     private(set) var isDragging = false
@@ -36,6 +44,7 @@ final class PlayerPresentationCoordinator {
     var isFullyExpanded: Bool { isActive && !isTransitioning && !isSpringRunning && !isDragging && progress >= 0.999 }
 
     @ObservationIgnored private let inertia = PlayerMorphInertia()
+    @ObservationIgnored private weak var slideRenderer: (any TabletPlayerSlideRendering)?
     @ObservationIgnored private var displayLink: CADisplayLink? = nil
     @ObservationIgnored private var linkTarget: DisplayLinkProxy? = nil
     @ObservationIgnored private var springStartValue: Double = 0
@@ -73,7 +82,7 @@ final class PlayerPresentationCoordinator {
         }
         @objc func tick(_ link: CADisplayLink) {
             MainActor.assumeIsolated {
-                owner?.handleDisplayLinkTick(timestamp: link.timestamp)
+                owner?.handleDisplayLinkTick(timestamp: link.timestamp, targetTimestamp: link.targetTimestamp)
             }
         }
     }
@@ -86,7 +95,7 @@ final class PlayerPresentationCoordinator {
             isQueuePanelPresented = false
             queueInteractionFrame = nil
             targetGeometry = nil
-            progress = 0
+            setProgress(0)
             progressVelocity = 0
             inertia.reset(progress: 0)
             inertiaSnapshot = PlayerMorphInertia.Snapshot(bottomProgress: 0)
@@ -99,7 +108,7 @@ final class PlayerPresentationCoordinator {
             isDragging = false
             isSpringRunning = false
             isTransitioning = false
-            progress = 1
+            setProgress(1)
             progressVelocity = 0
             inertia.reset(progress: 1)
             inertiaSnapshot = PlayerMorphInertia.Snapshot(bottomProgress: 1)
@@ -135,7 +144,7 @@ final class PlayerPresentationCoordinator {
             isDragging = false
             isSpringRunning = false
             isTransitioning = false
-            progress = 0
+            setProgress(0)
             progressVelocity = 0
             isActive = false
             inertia.reset(progress: 0)
@@ -165,23 +174,21 @@ final class PlayerPresentationCoordinator {
         isTransitioning = true
         activeInitialPressScale = 1.0
         if !fromInterrupt {
-            progress = 1.0
+            setProgress(1.0)
             progressVelocity = 0
             inertia.reset(progress: 1.0)
         }
         if style == .jelly {
             lastTickTime = CACurrentMediaTime()
             inertiaSnapshot = inertia.step(targetProgress: progress, dtSec: 0.008)
-            ensureDisplayLinkRunning()
-        } else {
-            stopDisplayLink()
         }
+        ensureDisplayLinkRunning()
     }
 
     func updateInteractiveDrag(progress nextProgress: Double) {
         guard isDragging else { return }
         let clamped = min(1, max(0, nextProgress))
-        progress = clamped
+        setProgress(clamped)
         progressVelocity = 0
         if style == .jelly {
             let dt = resolveDt(now: CACurrentMediaTime())
@@ -234,6 +241,35 @@ final class PlayerPresentationCoordinator {
         finishInteractiveDrag(velocityY: 0, travelDistance: 500, reduceMotion: reduceMotion)
     }
 
+    func canBeginDismiss(at point: CGPoint, translation: CGSize) -> Bool {
+        let startsInLyrics = lyricsInteractionFrame?.contains(point) ?? isLyricsScrolling
+        let startsInQueue = queueInteractionFrame?.contains(point) == true
+        guard isActive, !startsInLyrics, !startsInQueue, !isSliderInteracting, !isGalleryDragging, !isTitleSwiping,
+              abs(translation.height) > abs(translation.width) * 1.25
+        else { return false }
+        return isSpringRunning || isTransitioning ? progress > 0.02 : translation.height > 6
+    }
+
+    func attachSlideRenderer(_ renderer: any TabletPlayerSlideRendering) {
+        slideRenderer = renderer
+        renderer.movePlayer(to: progress)
+        if let displayLink { configureFrameRate(for: displayLink) }
+    }
+
+    func detachSlideRenderer(_ renderer: any TabletPlayerSlideRendering) {
+        if slideRenderer === renderer { slideRenderer = nil }
+    }
+
+    private func setProgress(_ value: Double) {
+        guard progress != value else { return }
+        if style == .slide {
+            slideProgress = value
+            slideRenderer?.movePlayer(to: value)
+        } else {
+            jellyProgress = value
+        }
+    }
+
     private func startSpring(
         to target: Double,
         initialVelocity: Double,
@@ -254,7 +290,8 @@ final class PlayerPresentationCoordinator {
             return
         }
         springParams = params
-        springStartTime = CACurrentMediaTime()
+        // 平板首次布局完成后才开始计时，避免冷启动时跳过入场前几帧。
+        springStartTime = style == .slide ? 0 : CACurrentMediaTime()
         lastTickTime = springStartTime
         isSpringRunning = true
         if style == .jelly {
@@ -267,10 +304,15 @@ final class PlayerPresentationCoordinator {
         guard displayLink == nil else { return }
         let proxy = DisplayLinkProxy(owner: self)
         let link = CADisplayLink(target: proxy, selector: #selector(DisplayLinkProxy.tick(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        configureFrameRate(for: link)
         link.add(to: .main, forMode: .common)
         linkTarget = proxy
         displayLink = link
+    }
+
+    private func configureFrameRate(for link: CADisplayLink) {
+        let maximum = Float(slideRenderer?.maximumFrameRate ?? 120)
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: min(60, maximum), maximum: maximum, preferred: maximum)
     }
 
     private func stopDisplayLink() {
@@ -285,8 +327,10 @@ final class PlayerPresentationCoordinator {
         return min(0.032, raw)
     }
 
-    private func handleDisplayLinkTick(timestamp: CFTimeInterval) {
+    private func handleDisplayLinkTick(timestamp: CFTimeInterval, targetTimestamp: CFTimeInterval) {
         if isDragging && !isSpringRunning {
+            // 平板由原生手势即时更新图层，显示链接仅请求屏幕刷新率。
+            guard style == .jelly else { return }
             let dt = resolveDt(now: timestamp)
             inertiaSnapshot = inertia.step(targetProgress: progress, dtSec: dt)
             if inertia.isSettled(targetProgress: progress) {
@@ -300,8 +344,16 @@ final class PlayerPresentationCoordinator {
             return
         }
 
-        let elapsed = max(0, timestamp - springStartTime)
-        let dt = resolveDt(now: timestamp)
+        let frameTime: CFTimeInterval
+        if style == .slide {
+            guard slideRenderer != nil else { return }
+            frameTime = targetTimestamp
+            if springStartTime == 0 { springStartTime = frameTime }
+        } else {
+            frameTime = timestamp
+        }
+        let elapsed = max(0, frameTime - springStartTime)
+        let dt = resolveDt(now: frameTime)
         let state = PlayerJellySpringMath.sampleSpring(
             start: springStartValue,
             target: springTarget,
@@ -310,7 +362,7 @@ final class PlayerPresentationCoordinator {
             params: springParams
         )
         let clamped = min(1, max(0, state.value))
-        progress = clamped
+        setProgress(clamped)
         progressVelocity = state.velocity
         if style == .jelly {
             inertiaSnapshot = inertia.step(targetProgress: clamped, dtSec: dt)
@@ -332,7 +384,7 @@ final class PlayerPresentationCoordinator {
         let callback = onSettled
         onSettled = nil
         isSpringRunning = false
-        progress = springTarget
+        setProgress(springTarget)
         progressVelocity = 0
         inertia.reset(progress: springTarget)
         inertiaSnapshot = PlayerMorphInertia.Snapshot(bottomProgress: springTarget)

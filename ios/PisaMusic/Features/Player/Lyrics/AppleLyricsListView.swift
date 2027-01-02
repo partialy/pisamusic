@@ -14,6 +14,7 @@ struct AppleLyricsListView: View {
     @Environment(PlayerPresentationCoordinator.self) private var presentation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.playerVisualsActive) private var playerVisualsActive
     @State private var interactionFrame = CGRect.zero
     private var preferences = PlayerLyricPreferences()
 
@@ -76,7 +77,7 @@ struct AppleLyricsListView: View {
                     outro: outro,
                     isPlaying: playback.isPlaying,
                     rate: playback.tuning.speed,
-                    renderingActive: scenePhase == .active && presentation.isActive,
+                    renderingActive: scenePhase == .active && presentation.isActive && playerVisualsActive,
                     isPureMode: isPureLyricsMode,
                     position: { playback.position() },
                     onSeek: { time in
