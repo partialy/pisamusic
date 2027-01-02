@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import coil.drawable.CrossfadeDrawable
 import java.io.File
 import java.io.OutputStream
 import java.util.UUID
@@ -30,27 +31,50 @@ internal object PmImageExportHelper {
      * - 不持有 Coil 缓存原图引用；调用方须在导出结束后负责 `recycle()`。
      */
     fun captureSoftwareBitmap(drawable: Drawable): Bitmap? = runCatching {
-        if (drawable is BitmapDrawable) {
-            val source = drawable.bitmap ?: return@runCatching null
+        val target = (drawable as? CrossfadeDrawable)?.end ?: drawable
+        if (target is BitmapDrawable) {
+            val source = target.bitmap ?: return@runCatching null
             if (source.isRecycled) return@runCatching null
             return@runCatching source.copy(Bitmap.Config.ARGB_8888, false)
         }
-        val width = drawable.intrinsicWidth
-        val height = drawable.intrinsicHeight
+        val width = target.intrinsicWidth
+        val height = target.intrinsicHeight
         if (width <= 0 || height <= 0) return@runCatching null
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val oldBounds = Rect(drawable.bounds)
+        val oldBounds = Rect(target.bounds)
         try {
-            drawable.setBounds(0, 0, width, height)
-            drawable.draw(Canvas(bitmap))
+            target.setBounds(0, 0, width, height)
+            target.draw(Canvas(bitmap))
             bitmap
         } catch (ex: Throwable) {
             if (!bitmap.isRecycled) bitmap.recycle()
             throw ex
         } finally {
-            drawable.bounds = oldBounds
+            target.bounds = oldBounds
         }
     }.getOrNull()
+
+    fun cleanupExpiredFiles(dir: File, retentionMs: Long = SHARE_CACHE_RETENTION_MS) {
+        if (!dir.isDirectory) return
+        val cutoff = System.currentTimeMillis() - retentionMs
+        dir.listFiles()?.forEach { old ->
+            if (old.isFile && old.lastModified() < cutoff) {
+                runCatching { old.delete() }
+            }
+        }
+    }
+
+    private fun normalizeImageMimeType(mimeType: String, fileName: String): String {
+        val cleaned = mimeType.substringBefore(';').trim().lowercase()
+        if (cleaned.startsWith("image/")) return cleaned
+        return when (fileName.substringAfterLast('.', "").lowercase()) {
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "heic", "heif" -> "image/heif"
+            else -> "image/jpeg"
+        }
+    }
 
     fun saveToGallery(
         appContext: Context,
@@ -60,9 +84,10 @@ internal object PmImageExportHelper {
         writer: (OutputStream) -> Boolean,
     ): Boolean {
         val resolver = appContext.contentResolver
+        val safeMime = normalizeImageMimeType(mimeType, fileName)
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-            put(MediaStore.Images.Media.MIME_TYPE, mimeType)
+            put(MediaStore.Images.Media.MIME_TYPE, safeMime)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$relativeSubDir")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
@@ -131,10 +156,7 @@ internal object PmImageExportHelper {
         cacheSubDir: String = "pm_image_share",
     ): Intent {
         val shareDir = File(context.cacheDir, cacheSubDir).apply { mkdirs() }
-        val cutoff = System.currentTimeMillis() - SHARE_CACHE_RETENTION_MS
-        shareDir.listFiles()?.forEach { old ->
-            if (old.lastModified() < cutoff) runCatching { old.delete() }
-        }
+        cleanupExpiredFiles(shareDir)
         val hasAlpha = bitmap.hasAlpha()
         val ext = if (hasAlpha) "png" else "jpg"
         val mime = if (hasAlpha) "image/png" else "image/jpeg"

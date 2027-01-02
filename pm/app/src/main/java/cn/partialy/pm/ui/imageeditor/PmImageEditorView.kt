@@ -149,6 +149,9 @@ class PmImageEditorView @JvmOverloads constructor(
         strokes.clear()
         strokes.addAll(snapshot.strokes)
         undoStack.clear()
+        repeat(min(snapshot.strokes.size, MAX_UNDO_STEPS)) {
+            undoStack.addLast(UndoStep.StrokeAdded)
+        }
         cropRect = PmImageEditorMath.initialCropRect(currentImageAspect, lockedCropAspect)
         activePoints.clear()
         activeCropHandle = CropDragHandle.NONE

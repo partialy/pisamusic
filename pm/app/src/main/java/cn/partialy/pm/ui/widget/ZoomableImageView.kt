@@ -31,7 +31,6 @@ class ZoomableImageView @JvmOverloads constructor(
     private val baseMatrix = Matrix()
     private val suppMatrix = Matrix()
     private val drawMatrix = Matrix()
-    private val matrixValues = FloatArray(9)
     private val displayRect = RectF()
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
@@ -41,6 +40,7 @@ class ZoomableImageView @JvmOverloads constructor(
     private var lastTouchY = 0f
     private var pullStartX = 0f
     private var pullStartY = 0f
+    private var pullDownTime = 0L
     private var pullingToDismiss = false
     private var pullVelocityTracker: VelocityTracker? = null
 
@@ -123,6 +123,13 @@ class ZoomableImageView @JvmOverloads constructor(
         pullingToDismiss = false
     }
 
+    private fun addPullMovement(tracker: VelocityTracker, event: MotionEvent) {
+        val screenEvent = MotionEvent.obtain(event)
+        screenEvent.offsetLocation(event.rawX - event.x, event.rawY - event.y)
+        tracker.addMovement(screenEvent)
+        screenEvent.recycle()
+    }
+
     fun resetZoom() {
         zoomAnimator?.cancel()
         zoomAnimator = null
@@ -138,6 +145,7 @@ class ZoomableImageView @JvmOverloads constructor(
                 lastTouchY = event.y
                 pullStartX = event.rawX
                 pullStartY = event.rawY
+                pullDownTime = event.downTime
                 pullingToDismiss = false
                 parent?.requestDisallowInterceptTouchEvent(currentScale > ZOOM_EPSILON)
             }
@@ -172,14 +180,25 @@ class ZoomableImageView @JvmOverloads constructor(
                     if (!pullingToDismiss && dy > touchSlop && dy > kotlin.math.abs(dx) * 1.35f) {
                         pullingToDismiss = true
                         pullVelocityTracker?.recycle()
-                        pullVelocityTracker = VelocityTracker.obtain()
+                        val tracker = VelocityTracker.obtain()
+                        val downSample = MotionEvent.obtain(
+                            pullDownTime,
+                            pullDownTime,
+                            MotionEvent.ACTION_DOWN,
+                            pullStartX,
+                            pullStartY,
+                            0,
+                        )
+                        tracker.addMovement(downSample)
+                        downSample.recycle()
+                        pullVelocityTracker = tracker
                         parent?.requestDisallowInterceptTouchEvent(true)
                         val cancelEvent = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
                         super.dispatchTouchEvent(cancelEvent)
                         cancelEvent.recycle()
                     }
                     if (pullingToDismiss) {
-                        pullVelocityTracker?.addMovement(event)
+                        pullVelocityTracker?.let { addPullMovement(it, event) }
                         onPullChanged?.invoke(dy.coerceAtLeast(0f))
                         return true
                     }
@@ -193,7 +212,7 @@ class ZoomableImageView @JvmOverloads constructor(
                     val tracker = pullVelocityTracker
                     val dy = (event.rawY - pullStartY).coerceAtLeast(0f)
                     val velocityY = if (event.actionMasked == MotionEvent.ACTION_UP && tracker != null) {
-                        tracker.addMovement(event)
+                        addPullMovement(tracker, event)
                         tracker.computeCurrentVelocity(1000)
                         tracker.yVelocity
                     } else {

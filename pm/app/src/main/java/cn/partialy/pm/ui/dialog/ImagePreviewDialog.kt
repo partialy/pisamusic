@@ -105,6 +105,7 @@ object ImagePreviewDialog {
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         var saving = false
+        var sharing = false
 
         dialog.window?.let { window ->
             window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
@@ -183,6 +184,9 @@ object ImagePreviewDialog {
         binding.dialogImagePreviewRoot.background = rootBackground
 
         fun applyPullProgress(offsetY: Float) {
+            binding.dialogPreviewPager.animate().cancel()
+            binding.dialogPreviewTopBar.animate().cancel()
+            binding.dialogPreviewCaptionText.animate().cancel()
             val clamped = offsetY.coerceAtLeast(0f)
             val progress = (clamped / pullFadeRangePx).coerceIn(0f, 1f)
             binding.dialogPreviewPager.translationY = clamped
@@ -309,11 +313,13 @@ object ImagePreviewDialog {
         }
 
         binding.dialogPreviewShareButton.setOnClickListener {
+            if (sharing) return@setOnClickListener
             val bitmap = currentLoadedBitmap()
             if (bitmap == null) {
                 showWarning(R.string.pm_image_preview_not_ready)
                 return@setOnClickListener
             }
+            sharing = true
             binding.dialogPreviewShareButton.isEnabled = false
             scope.launch {
                 val shareIntent = try {
@@ -326,6 +332,7 @@ object ImagePreviewDialog {
                     null
                 } finally {
                     if (!bitmap.isRecycled) bitmap.recycle()
+                    sharing = false
                     binding.dialogPreviewShareButton.isEnabled = true
                 }
                 if (!dialog.isShowing) return@launch

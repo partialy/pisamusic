@@ -24,8 +24,10 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityPmImageEditorBinding
 import cn.partialy.pm.ui.imageupload.ImageUploadController
+import cn.partialy.pm.ui.imageupload.PmImageExportHelper
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import coil.dispose
 import coil.load
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +49,9 @@ class PmImageEditorActivity : BaseActivity() {
     private val sourceUris = mutableListOf<Uri>()
     private val snapshots = mutableMapOf<Int, PmImageEditorView.EditSnapshot>()
     private val thumbnailHolders = mutableListOf<ThumbnailHolder>()
+    private val bitmapRecycleLock = Any()
+    private var exportingInIo: Boolean = false
+    private val deferredRecycleBitmaps = HashSet<Bitmap>()
     private var currentIndex: Int = 0
     private var boundIndex: Int? = null
     private var allowOriginalToggle: Boolean = false
@@ -114,15 +119,38 @@ class PmImageEditorActivity : BaseActivity() {
         loadImageAt(currentIndex)
     }
 
+    private fun recycleBitmaps(bitmaps: Collection<Bitmap>) {
+        bitmaps.forEach { bmp ->
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+    }
+
     override fun onDestroy() {
-        if (::binding.isInitialized) binding.editorCanvasView.releaseOwnedResources()
-        val recycled = HashSet<Bitmap>()
+        val allBitmaps = HashSet<Bitmap>()
         snapshots.values.forEach { snap ->
-            if (recycled.add(snap.initialBitmap) && !snap.initialBitmap.isRecycled) snap.initialBitmap.recycle()
-            if (recycled.add(snap.workingBitmap) && !snap.workingBitmap.isRecycled) snap.workingBitmap.recycle()
+            allBitmaps.add(snap.initialBitmap)
+            allBitmaps.add(snap.workingBitmap)
         }
         snapshots.clear()
+        if (::binding.isInitialized) {
+            binding.editorCanvasView.releaseOwnedResources(keepBitmaps = allBitmaps)
+        }
+        thumbnailHolders.forEach { holder ->
+            holder.imageView.dispose()
+            holder.imageView.setImageDrawable(null)
+        }
         thumbnailHolders.clear()
+        val recycleNow = synchronized(bitmapRecycleLock) {
+            if (exportingInIo) {
+                deferredRecycleBitmaps.addAll(allBitmaps)
+                false
+            } else {
+                true
+            }
+        }
+        if (recycleNow) {
+            recycleBitmaps(allBitmaps)
+        }
         super.onDestroy()
     }
 
@@ -162,11 +190,7 @@ class PmImageEditorActivity : BaseActivity() {
 
         binding.editorResetBtn.setOnClickListener {
             if (exporting) return@setOnClickListener
-            if (binding.editorCanvasView.resetToOriginal()) {
-                saveCurrentCanvasSnapshot()
-                renderThumbnails()
-                updateActionStates()
-            }
+            binding.editorCanvasView.resetToOriginal()
         }
 
         binding.editorCanvasView.lockedCropAspect = cropAspectRatio
@@ -204,11 +228,7 @@ class PmImageEditorActivity : BaseActivity() {
         buildColorPalette()
 
         binding.editorDoodleUndoBtn.setOnClickListener {
-            if (binding.editorCanvasView.undo()) {
-                saveCurrentCanvasSnapshot()
-                renderThumbnails()
-                updateActionStates()
-            }
+            binding.editorCanvasView.undo()
         }
 
         // 马赛克粗细与撤销
@@ -218,11 +238,7 @@ class PmImageEditorActivity : BaseActivity() {
         selectMosaicLevel(selectedMosaicLevel)
 
         binding.editorMosaicUndoBtn.setOnClickListener {
-            if (binding.editorCanvasView.undo()) {
-                saveCurrentCanvasSnapshot()
-                renderThumbnails()
-                updateActionStates()
-            }
+            binding.editorCanvasView.undo()
         }
 
         // 裁剪子栏
@@ -231,21 +247,14 @@ class PmImageEditorActivity : BaseActivity() {
             setToolMode(PmEditorToolMode.NONE)
         }
         binding.editorCropRotateBtn.setOnClickListener {
-            if (binding.editorCanvasView.rotateClockwise90()) {
-                saveCurrentCanvasSnapshot()
-                renderThumbnails()
-                updateActionStates()
-            }
+            binding.editorCanvasView.rotateClockwise90()
         }
         binding.editorCropResetBtn.setOnClickListener {
             binding.editorCanvasView.resetCropBox()
         }
         binding.editorCropApplyBtn.setOnClickListener {
             binding.editorCanvasView.applyCurrentCrop()
-            saveCurrentCanvasSnapshot()
-            renderThumbnails()
             setToolMode(PmEditorToolMode.NONE)
-            updateActionStates()
         }
 
         // 原图勾选
@@ -465,6 +474,7 @@ class PmImageEditorActivity : BaseActivity() {
             val working = snap?.workingBitmap?.takeIf { !it.isRecycled }
             if (working != null) {
                 if (holder.boundBitmap !== working) {
+                    holder.imageView.dispose()
                     holder.imageView.setImageBitmap(working)
                     holder.boundBitmap = working
                     holder.loadedUri = null
@@ -573,6 +583,7 @@ class PmImageEditorActivity : BaseActivity() {
 
         lifecycleScope.launch {
             try {
+                synchronized(bitmapRecycleLock) { exportingInIo = true }
                 val outSources = ArrayList<String>(uriList.size)
                 val outUris = ArrayList<String>(uriList.size)
                 val outEdited = BooleanArray(uriList.size)
@@ -581,6 +592,7 @@ class PmImageEditorActivity : BaseActivity() {
 
                 withContext(Dispatchers.IO) {
                     val outDir = File(cacheDir, "pm_image_editor").apply { mkdirs() }
+                    PmImageExportHelper.cleanupExpiredFiles(outDir)
                     uriList.forEachIndexed { idx, srcUri ->
                         val snap = snapCopy[idx]
                         outSources.add(srcUri.toString())
@@ -637,6 +649,12 @@ class PmImageEditorActivity : BaseActivity() {
                     this@PmImageEditorActivity,
                     ex.message ?: getString(R.string.pm_image_editor_export_failed),
                 )
+            } finally {
+                val toRecycle = synchronized(bitmapRecycleLock) {
+                    exportingInIo = false
+                    deferredRecycleBitmaps.toList().also { deferredRecycleBitmaps.clear() }
+                }
+                recycleBitmaps(toRecycle)
             }
         }
     }
