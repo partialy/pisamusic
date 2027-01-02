@@ -36,7 +36,19 @@ internal object ImageUploadController {
         PLAYER_BACKGROUND(2048, 1536 * 1024L),
     }
 
-    class PreparedImage(val fileName: String, val bytes: ByteArray, val mimeType: String)
+    class PreparedImage(
+        val fileName: String,
+        val bytes: ByteArray,
+        val mimeType: String,
+        val width: Int = 0,
+        val height: Int = 0,
+    )
+
+    data class EncodedImage(
+        val bytes: ByteArray,
+        val width: Int,
+        val height: Int,
+    )
 
     class ProcessingException(override val message: String, cause: Exception) : Exception(message, cause)
 
@@ -84,16 +96,30 @@ internal object ImageUploadController {
         maxBytes: Long = policy.maxBytes,
         source: suspend () -> ImageDecoder.Source,
     ): PreparedImage {
-        val bytes = try {
+        val encoded = try {
             val imageSource = withContext(Dispatchers.IO) { source() }
-            runInterruptible(Dispatchers.IO) { encode(imageSource, policy, maxBytes) }
+            runInterruptible(Dispatchers.IO) { encodeWithSize(imageSource, policy, maxBytes) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             throw ProcessingException(context.getString(R.string.image_upload_processing_failed), error)
         }
-        return if (policy.jpeg) PreparedImage("$fileBaseName.jpg", bytes, "image/jpeg")
-        else PreparedImage("$fileBaseName.webp", bytes, "image/webp")
+        return if (policy.jpeg) PreparedImage("$fileBaseName.jpg", encoded.bytes, "image/jpeg", encoded.width, encoded.height)
+        else PreparedImage("$fileBaseName.webp", encoded.bytes, "image/webp", encoded.width, encoded.height)
+    }
+
+    /** 完整处理整批图片；任一项失败或取消即整体抛错，不原图兜底或静默跳过。 */
+    suspend fun prepareBatch(
+        context: Context,
+        items: List<Pair<String, suspend () -> ImageDecoder.Source>>,
+        policy: Policy,
+        maxBytes: Long = policy.maxBytes,
+    ): List<PreparedImage> {
+        val results = ArrayList<PreparedImage>(items.size)
+        for ((fileBaseName, source) in items) {
+            results.add(prepare(context, fileBaseName, policy, maxBytes, source))
+        }
+        return results
     }
 
     private fun checkInterrupted() {
@@ -106,8 +132,12 @@ internal object ImageUploadController {
     }
 
     /** 供受管本地导入同步复用；调用方必须在 IO 线程执行。 */
+    fun encode(source: ImageDecoder.Source, policy: Policy, maxBytes: Long = policy.maxBytes): ByteArray =
+        encodeWithSize(source, policy, maxBytes).bytes
+
+    /** 返回压缩字节及实际输出宽高；调用方必须在 IO 线程执行。 */
     @Suppress("DEPRECATION")
-    fun encode(source: ImageDecoder.Source, policy: Policy, maxBytes: Long = policy.maxBytes): ByteArray {
+    fun encodeWithSize(source: ImageDecoder.Source, policy: Policy, maxBytes: Long = policy.maxBytes): EncodedImage {
         val budget = minOf(policy.maxBytes, maxBytes)
         require(budget > 0)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
@@ -146,7 +176,7 @@ internal object ImageUploadController {
                     checkInterrupted()
                     val output = ByteArrayOutputStream()
                     check(current.compress(format, quality, output) && output.size() > 0) { "图片压缩失败" }
-                    if (output.size() <= budget) return output.toByteArray()
+                    if (output.size() <= budget) return EncodedImage(output.toByteArray(), current.width, current.height)
                 }
                 check(maxOf(current.width, current.height) > 256) { "图片无法压缩到目标大小" }
                 val next = Bitmap.createScaledBitmap(
