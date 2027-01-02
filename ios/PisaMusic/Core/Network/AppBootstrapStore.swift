@@ -23,7 +23,6 @@ final class AppBootstrapStore {
     var routeRevision: Int64 { configuration?.apiRouteRevision ?? 0 }
 
     var catalogRoutingKey: CatalogRoutingKey? { configuration?.catalogRoutingKey }
-    var homeCatalogRoutingKey: CatalogRoutingKey? { pendingAgreement == nil ? catalogRoutingKey : nil }
 
     @ObservationIgnored private let logger = Logger(subsystem: "cn.partialy.PisaMusic", category: "startup")
     @ObservationIgnored private let gateway: MusicGatewayClient
@@ -73,8 +72,13 @@ final class AppBootstrapStore {
 
     private func fetch() async throws -> GatewayBootstrap {
         let token = account?.userCredentials?.userToken
-        let revision = account?.startupRevision
+        let identity = account?.identityGeneration
         let version = PreferenceStore.shared.value(PreferenceKeys.agreement(environment))
+        func verifyIdentity() throws {
+            guard account?.identityGeneration == identity, account?.userCredentials?.userToken == token else {
+                throw CancellationError()
+            }
+        }
         let result: StartupSnapshot
         do {
             result = try await device.startup(agreementVersion: version, userToken: token)
@@ -85,10 +89,10 @@ final class AppBootstrapStore {
             lastError = error
             throw error
         }
-        guard account?.startupRevision == revision else { throw CancellationError() }
+        try verifyIdentity()
         if gateway.currentConfiguration?.clientRequestCache != result.bootstrap.clientRequestCache {
             await MediaCacheStore.shared.invalidateWrites(.lyrics)
-            guard account?.startupRevision == revision else { throw CancellationError() }
+            try verifyIdentity()
         }
         try account?.applyStartup(result.account, expectedToken: token)
         snapshotIdentity = account?.identityGeneration
@@ -107,7 +111,7 @@ final class AppBootstrapStore {
 
     func claimStartupAnnouncement() -> StartupAnnouncement? {
         // 服务端排序决定首页优先项，关闭后不轮播剩余历史公告。
-        guard homeCatalogRoutingKey != nil,
+        guard isReady, pendingAgreement == nil,
               let item = startupSnapshot?.announcements.lazy.compactMap(StartupAnnouncement.init).first,
               !PreferenceStore.shared.value(PreferenceKeys.readAnnouncements(environment)).contains(item.id),
               presentedAnnouncements.insert(item.id).inserted else { return nil }
@@ -130,6 +134,7 @@ final class AppBootstrapStore {
     func load(force: Bool = false) async {
         if let pending { await pending.value; return }
         isLoading = true
+        lastError = nil
         let task = Task { [weak self] in
             guard let self else { return }
             defer { self.isLoading = false; self.pending = nil }
@@ -137,7 +142,12 @@ final class AppBootstrapStore {
                 let config = try await self.loadConfiguration(refresh: force)
                 if self.configuration == nil { self.configuration = config; self.loadedAt = .now }
                 self.lastError = nil
-            } catch is CancellationError {} catch {
+            } catch is CancellationError {
+                if !self.isReady {
+                    self.lastError = StartupInterruptedError()
+                    self.logger.info("启动请求中断，等待重新加载")
+                }
+            } catch {
                 self.lastError = error
                 if let api = error as? APIError {
                     switch api {
@@ -162,12 +172,17 @@ final class AppBootstrapStore {
     private func loadConfiguration(refresh: Bool) async throws -> GatewayBootstrap {
         do {
             return try await gateway.configuration(refresh: refresh)
-        } catch let error as APIError where !isReady && error.isTemporaryStartupFailure {
-            // 首次建立连接遇到短暂网络波动时，保留启动态并重试一次。
+        } catch where !Task.isCancelled && (error is CancellationError ||
+                                            (!isReady && (error as? APIError)?.isTemporaryStartupFailure == true)) {
+            // 等旧凭据请求完全结束，用当前身份重新获取快照。
             try await Task.sleep(for: .milliseconds(450))
             return try await gateway.configuration(refresh: refresh)
         }
     }
+}
+
+private struct StartupInterruptedError: LocalizedError {
+    var errorDescription: String? { "首页初始化中断，请重试" }
 }
 
 private extension APIError {

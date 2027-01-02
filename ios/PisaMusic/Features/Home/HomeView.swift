@@ -20,7 +20,7 @@ struct HomeView: View {
     @ScaledMetric(relativeTo: .subheadline) private var segmentedControlWidth: CGFloat = 180
     @State private var viewportSize: CGSize = .zero
 
-    private var routing: CatalogRoutingKey? { bootstrapStore?.homeCatalogRoutingKey }
+    private var routing: CatalogRoutingKey? { bootstrapStore?.catalogRoutingKey }
     private var needsStartup: Bool { bootstrapStore != nil && routing == nil }
 
     private var hasRoomForSections: Bool {
@@ -74,7 +74,12 @@ struct HomeView: View {
             }
         }
         .task(id: LoadKey(section: router.homeSection, routing: router.homeSection == .cloud ? nil : routing,
-                           cloudIdentity: router.homeSection == .cloud ? account?.identityGeneration : nil)) { await loadSection() }
+                           cloudIdentity: router.homeSection == .cloud ? account?.identityGeneration : nil)) {
+            if router.homeSection != .cloud, let bootstrapStore, !bootstrapStore.isReady, bootstrapStore.lastError == nil {
+                await bootstrapStore.load()
+            }
+            await loadSection()
+        }
         .refreshable {
             await bootstrapStore?.load(force: true)
             await loadSection(force: true)
@@ -126,7 +131,7 @@ struct HomeView: View {
                 Button("重新加载配置") {
                     Task {
                         await bootstrapStore.load(force: true)
-                        await loadSection()
+                        if bootstrapStore.isReady { await loadSection() }
                     }
                 }
                 .buttonStyle(.bordered)

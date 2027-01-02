@@ -64,8 +64,6 @@ final class AccountSessionStore {
         details = AccountProfileDetails(serverUser: result.user, environment: services.environment)
     }
 
-    var startupRevision: Int { revision }
-
     func applyStartup(_ result: StartupAccount, expectedToken: String?) throws {
         guard let expectedToken else {
             if let session, !session.isValid { signOut() }

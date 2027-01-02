@@ -36,6 +36,7 @@ struct ContentView: View {
     @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
     @State private var startupAnnouncement: PisaDialog?
+    @State private var startupAgreement: StartupAgreement?
     @State private var startupAgreementVisible = false
     @State private var trackDetail: TrackDetailPresentation?
     @State private var addTracks: AddTracksRequest?
@@ -118,25 +119,28 @@ struct ContentView: View {
         .environment(thirdPartyAccounts)
         .environment(cardNotifications)
         .environment(contactAuthor)
-        .sheet(isPresented: Binding(get: { bootstrapStore?.pendingAgreement != nil }, set: { _ in }),
-               onDismiss: { startupAgreementVisible = false }) {
-            if let agreement = bootstrapStore?.pendingAgreement {
-                NavigationStack {
-                    ScrollView {
-                        Text(agreement.content)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding()
-                    }
-                    .navigationTitle(agreement.title.isEmpty ? "用户协议" : agreement.title)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("同意") { bootstrapStore?.acceptAgreement() }
+        .sheet(item: $startupAgreement, onDismiss: { startupAgreementVisible = false }) { agreement in
+            NavigationStack {
+                ScrollView {
+                    Text(agreement.content)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .navigationTitle(agreement.title.isEmpty ? "用户协议" : agreement.title)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("同意") {
+                            bootstrapStore?.acceptAgreement()
+                            startupAgreement = nil
                         }
                     }
                 }
-                .onAppear { startupAgreementVisible = true }
-                .interactiveDismissDisabled()
             }
+            .onAppear { startupAgreementVisible = true }
+            .interactiveDismissDisabled()
+        }
+        .onChange(of: bootstrapStore?.pendingAgreement, initial: true) { _, agreement in
+            startupAgreement = agreement
         }
         .sheet(item: $addTracks) { request in
             PisaModal(size: .compact, phoneDetents: [.medium, .large], tabletIdealHeight: 460) {

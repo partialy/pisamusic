@@ -1,10 +1,11 @@
 import Foundation
 
-struct StartupAgreement: Decodable, Equatable {
+struct StartupAgreement: Decodable, Equatable, Identifiable {
     let version: Int
     let acceptedUpToDate: Bool
     let title: String
     let content: String
+    var id: Int { version }
 }
 
 struct StartupAccount: Decodable {
