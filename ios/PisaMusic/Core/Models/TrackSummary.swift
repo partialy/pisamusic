@@ -19,6 +19,13 @@ nonisolated struct TrackSummary: Identifiable, Hashable, Codable, Sendable {
     var playable: Bool? = nil
     var localMedia: LocalMediaReference? = nil
 
+    var isLocalMusic: Bool { localMedia != nil || syncSource == "local" || sourceBadge?.source == .local }
+
+    var favoriteSyncKey: String? {
+        guard !isLocalMusic, let source = syncSource, let id = syncID, !id.isEmpty else { return nil }
+        return "\(source):\(id)"
+    }
+
     var sourceBadge: MusicSourceBadgeIdentity? { .init(serviceKey: syncSource, legacyTag: sourceTag) }
 }
 

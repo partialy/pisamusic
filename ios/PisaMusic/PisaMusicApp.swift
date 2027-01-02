@@ -33,7 +33,7 @@ struct PisaMusicApp: App {
         homeRepository = services.home
         searchRepository = services.search
         _localMusic = State(initialValue: LocalMusicStore(library: catalog.library, repository: LocalMusicLibrary()))
-        _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics, initialIdentity: account.playbackIdentity), qualityRepository: services.qualities))
+        _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics, initialIdentity: account.playbackIdentity), qualityRepository: services.qualities, bootstrapStore: services.bootstrap))
     }
 
     var body: some Scene {

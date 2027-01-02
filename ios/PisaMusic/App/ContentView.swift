@@ -34,6 +34,7 @@ struct ContentView: View {
     @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
     @State private var startupAnnouncement: StartupAnnouncement?
+    @State private var trackDetail: TrackDetailPresentation?
     @State private var tabSearch: SearchViewModel
     @StoredPreference(PreferenceKeys.phonePreviewEnabled) private var phonePreviewEnabled
     #if DEBUG
@@ -87,6 +88,7 @@ struct ContentView: View {
         .environment(\.homeCatalog, homeCatalog)
         .environment(\.searchRepository, searchRepository)
         .environment(\.postMessage, { message = $0 })
+        .environment(\.openTrackDetail, { trackDetail = $0 })
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
@@ -116,6 +118,11 @@ struct ContentView: View {
                     }
                 }
                 .interactiveDismissDisabled()
+            }
+        }
+        .sheet(item: $trackDetail) { detail in
+            PisaModal(size: .compact, phoneDetents: [.medium, .large], tabletIdealHeight: 440) {
+                TrackDetailContent(track: detail.track, contextSource: detail.contextSource)
             }
         }
         .sheet(item: $startupAnnouncement) { announcement in

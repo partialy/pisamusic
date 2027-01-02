@@ -37,6 +37,7 @@ struct TrackRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(!playback.canPlay(track))
 
             if showsFavorite {
                 TrackFavoriteButton(track: track)
@@ -70,5 +71,6 @@ struct TrackFavoriteButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isFavorite ? "取消收藏" : "收藏")
+        .disabled(!playback.canToggleFavorite(track))
     }
 }

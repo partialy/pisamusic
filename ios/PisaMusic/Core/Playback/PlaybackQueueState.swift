@@ -105,21 +105,28 @@ struct PlaybackQueueState: PlaybackService {
         snapshot.updatedAt = Date()
     }
 
-    mutating func enqueueNext(_ track: TrackSummary) {
-        guard let index = snapshot.index, snapshot.currentTrack != nil else {
-            play(track, queue: [track], queueTitle: nil)
+    @discardableResult
+    mutating func enqueueNext(_ tracks: [TrackSummary]) -> Bool {
+        let currentID = snapshot.currentTrack?.id
+        var seen = Set<String>()
+        let candidates = tracks.filter { $0.playable != false && $0.id != currentID && seen.insert($0.id).inserted }
+        guard let first = candidates.first else { return false }
+
+        guard let index = snapshot.index, snapshot.queue.indices.contains(index) else {
+            play(first, queue: candidates, queueTitle: nil)
             snapshot.isPlaying = false
             snapshot.wantsPlayback = false
-            return
+            return true
         }
-        if track.id == snapshot.currentTrack?.id { return }
-        var queue = snapshot.queue
-        let currentID = snapshot.currentTrack?.id
-        queue.removeAll { $0.id == track.id }
-        let currentIndex = queue.firstIndex { $0.id == currentID } ?? min(index, queue.count - 1)
-        queue.insert(track, at: currentIndex + 1)
+        let candidateIDs = Set(candidates.map(\.id))
+        let removedBefore = snapshot.queue[..<index].reduce(0) { $0 + (candidateIDs.contains($1.id) ? 1 : 0) }
+        var queue = snapshot.queue.filter { !candidateIDs.contains($0.id) }
+        let currentIndex = index - removedBefore
+        queue.insert(contentsOf: candidates, at: currentIndex + 1)
+        guard queue != snapshot.queue else { return false }
         snapshot.queue = queue
         snapshot.index = currentIndex
+        return true
     }
 
     mutating func moveQueueTracks(from offsets: IndexSet, to destination: Int) {

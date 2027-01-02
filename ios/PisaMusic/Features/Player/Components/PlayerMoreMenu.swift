@@ -8,6 +8,7 @@ enum PlayerMoreAction {
 /// 歌名右侧的系统锚点菜单，快捷入口使用原生横向调色板。
 struct PlayerMoreMenu: View {
     @Environment(PlaybackStore.self) private var playback
+    @Environment(\.bootstrapStore) private var bootstrapStore
     let showTranslation: Bool
     let onAction: (PlayerMoreAction) -> Void
     var usesMiniPlayerTrigger = false
@@ -15,19 +16,29 @@ struct PlayerMoreMenu: View {
     var body: some View {
         Menu {
             if let track = playback.currentTrack {
+                let availability = TrackActionAvailability(track: track, configuration: bootstrapStore?.configuration)
                 ControlGroup {
-                    action("添加", "text.badge.plus", .addToPlaylist)
-                    action(playback.isFavorite(track) ? "已收藏" : "收藏",
-                           playback.isFavorite(track) ? "heart.fill" : "heart", .favorite)
-                    ShareLink(item: "\(track.title) · \(track.artist)") {
-                        Label { Text("分享") } icon: { PisaIcon.image(for: "square.and.arrow.up") }
+                    Button { onAction(.addToPlaylist) } label: {
+                        TrackMenuLabel(action: .addToPlaylist, titleOverride: "添加")
                     }
+                    .disabled(!availability.supports("playlist"))
+                    Button { onAction(.favorite) } label: {
+                        TrackMenuLabel(action: .favorite, favorite: playback.isFavorite(track))
+                    }
+                    .disabled(!playback.canToggleFavorite(track))
+                    if availability.shows(.share) { TrackShareLink(track: track) }
                 }
                 .controlGroupStyle(.palette)
 
-                Section {
-                    action("一起听", "person.2.wave.2", .listenTogether)
-                    action("下载", "arrow.down.circle", .download)
+                if availability.shows(.listenTogether) || availability.shows(.download) {
+                    Section {
+                        if availability.shows(.listenTogether) {
+                            Button { onAction(.listenTogether) } label: { TrackMenuLabel(action: .listenTogether) }
+                        }
+                        if availability.shows(.download) {
+                            Button { onAction(.download) } label: { TrackMenuLabel(action: .download) }
+                        }
+                    }
                 }
 
                 Section {
@@ -38,7 +49,7 @@ struct PlayerMoreMenu: View {
                 }
 
                 Section {
-                    action("歌曲详情", "info.circle", .detail)
+                    Button { onAction(.detail) } label: { TrackMenuLabel(action: .detail) }
                     action(showTranslation ? "隐藏译文" : "显示译文", "captions.bubble", .toggleTranslation)
                     action("歌词设置", "captions.bubble", .lyricSettings)
                     action("流光背景设置", "sparkles", .flowBackground)

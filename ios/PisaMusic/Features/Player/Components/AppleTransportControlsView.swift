@@ -62,6 +62,7 @@ struct AppleTransportControlsView: View {
             }
             .buttonStyle(PressScaleButtonStyle(pressedScale: 0.86))
             .accessibilityLabel(isLiked ? "取消收藏" : "收藏")
+            .disabled(!playback.canToggleFavorite(playback.currentTrack))
 
             Button {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()

@@ -8,6 +8,7 @@ final class PlaybackStore {
     // 服务在命令调用期间可能同步发布快照，回调不能再次读取正在原地修改的 existential。
     let isNative: Bool
     @ObservationIgnored private let qualityRepository: (any SongQualityLoading)?
+    @ObservationIgnored private let bootstrapStore: AppBootstrapStore?
     private var presentationSnapshot: PlaybackSnapshot
     @ObservationIgnored private var clockSnapshot: PlaybackSnapshot
     private(set) var volume: Double
@@ -20,8 +21,9 @@ final class PlaybackStore {
     @ObservationIgnored private var playbackFeedback: ((String, Bool) -> Void)?
     @ObservationIgnored private var announcedTrackID: String?
 
-    init(service: any PlaybackService, qualityRepository: (any SongQualityLoading)? = nil) {
+    init(service: any PlaybackService, qualityRepository: (any SongQualityLoading)? = nil, bootstrapStore: AppBootstrapStore? = nil) {
         self.qualityRepository = qualityRepository
+        self.bootstrapStore = bootstrapStore
         self.service = service
         isNative = service.isNative
         let initial = service.snapshot
@@ -102,7 +104,7 @@ final class PlaybackStore {
         accept(service.snapshot)
     }
 
-    func usesAccountFavorites(for track: TrackSummary?) -> Bool { accountLibrary?.isActive == true && track?.syncID != nil }
+    func usesAccountFavorites(for track: TrackSummary?) -> Bool { accountLibrary?.isActive == true && track?.favoriteSyncKey != nil }
 
     func isFavorite(_ track: TrackSummary?) -> Bool {
         guard let track else { return false }
@@ -150,21 +152,28 @@ final class PlaybackStore {
         accept(service.snapshot)
     }
 
-    func enqueueNext(_ track: TrackSummary) {
-        service.enqueueNext(track)
-        accept(service.snapshot)
+    func canPlay(_ track: TrackSummary) -> Bool {
+        guard track.playable != false else { return false }
+        if track.isLocalMusic { return true }
+        guard let source = track.syncSource, let config = bootstrapStore?.configuration else { return true }
+        return config.supports(source: source, capability: "play")
     }
 
-    /// 按显示顺序批量插入下一曲，服务更新结束后一次发布队列快照。
-    func enqueueNext(_ tracks: [TrackSummary]) {
-        guard let first = tracks.first else { return }
-        if currentTrack == nil {
-            service.enqueueNext(first)
-            for track in tracks.dropFirst().reversed() { service.enqueueNext(track) }
-        } else {
-            for track in tracks.reversed() { service.enqueueNext(track) }
-        }
+    func canEnqueueNext(_ track: TrackSummary) -> Bool {
+        canPlay(track) && track.id != currentTrack?.id
+    }
+
+    @discardableResult
+    func enqueueNext(_ track: TrackSummary) -> Bool { enqueueNext([track]) }
+
+    /// 一次批量更新、有序去重，并仅提交一次队列持久化。
+    @discardableResult
+    func enqueueNext(_ tracks: [TrackSummary]) -> Bool {
+        let currentID = currentTrack?.id
+        let available = tracks.filter { $0.id != currentID && canPlay($0) }
+        guard service.enqueueNext(available) else { return false }
         accept(service.snapshot)
+        return true
     }
 
     func moveQueueTracks(from offsets: IndexSet, to destination: Int) {
@@ -187,7 +196,16 @@ final class PlaybackStore {
         toggleFavorite(track)
     }
 
+    func canToggleFavorite(_ track: TrackSummary?) -> Bool {
+        guard let track else { return false }
+        if !track.isLocalMusic, let source = track.syncSource, let configuration = bootstrapStore?.configuration,
+           !configuration.supports(source: source, capability: "favorite") { return false }
+        guard usesAccountFavorites(for: track), let library = accountLibrary else { return true }
+        return library.current != nil && !library.isMutating
+    }
+
     func toggleFavorite(_ track: TrackSummary) {
+        guard canToggleFavorite(track) else { return }
         if usesAccountFavorites(for: track), let library = accountLibrary {
             let enabled = !library.contains(track)
             syncFavorites([track], enabled: enabled, library: library)
@@ -195,25 +213,23 @@ final class PlaybackStore {
         }
         service.toggleFavorite(track.id)
         accept(service.snapshot)
+        favoriteFeedback?(isFavorite(track) ? "已加入收藏" : "已取消收藏", true)
     }
 
     func favoriteAll(_ tracks: [TrackSummary]) {
+        let available = tracks.filter { canToggleFavorite($0) }
         if let library = accountLibrary, library.isActive {
-            let actual = tracks.filter { $0.syncSource != nil }
+            let actual = available.filter { usesAccountFavorites(for: $0) }
             if !actual.isEmpty { syncFavorites(actual, enabled: true, library: library) }
         }
         var seen = snapshot.favoriteTrackIDs
-        for track in tracks where !usesAccountFavorites(for: track) && seen.insert(track.id).inserted {
+        for track in available where !usesAccountFavorites(for: track) && seen.insert(track.id).inserted {
             service.toggleFavorite(track.id)
         }
         accept(service.snapshot)
     }
 
     private func syncFavorites(_ tracks: [TrackSummary], enabled: Bool, library: AccountLibraryStore) {
-        if tracks.contains(where: { $0.syncSource == "local" }) {
-            favoriteFeedback?("本地占位歌曲无法同步收藏", false)
-            return
-        }
         Task {
             do {
                 try await library.setFavorites(tracks, enabled: enabled)

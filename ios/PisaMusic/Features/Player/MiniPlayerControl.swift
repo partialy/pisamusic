@@ -5,7 +5,8 @@ enum MiniPlayerControl: Hashable {
 
     func isEnabled(in playback: PlaybackStore) -> Bool {
         switch self {
-        case .favorite, .more: playback.currentTrack != nil
+        case .favorite: playback.canToggleFavorite(playback.currentTrack)
+        case .more: playback.currentTrack != nil
         case .previous, .next: playback.canPlayNext
         case .playPause: playback.canTogglePlayback
         case .mode, .queue: true

@@ -3,6 +3,7 @@ import Observation
 
 struct AccountLibrarySnapshot {
     let favorites: MusicCollectionDetail
+    let favoriteKeys: Set<String>
     let recent: MusicCollectionDetail
     let owned: [MusicCollectionDetail]
     let collected: [MusicCollectionDetail]
@@ -15,6 +16,7 @@ struct AccountLibrarySnapshot {
         let favoriteTracks = live.filter { $0.itemType == "favorite_song" }.sorted {
             ($0.payload?.favoritedAt ?? $0.serverUpdatedAt ?? $0.version) > ($1.payload?.favoritedAt ?? $1.serverUpdatedAt ?? $1.version)
         }.compactMap(Self.track)
+        favoriteKeys = Set(favoriteTracks.compactMap(\.favoriteSyncKey))
         favorites = Self.detail(.favorites, title: "我的收藏", artwork: "FavoritesCover", tracks: Self.ordered(favoriteTracks, policy: sorts["favorites"] ?? nil))
         self.recent = Self.detail(.history, title: "听歌足迹", artwork: "HomeRadarFeature", tracks: recent.map { item in
             TrackSummary.catalogTrack(source: item.source, id: item.songId, name: item.title, singer: item.artist, album: item.album, cover: item.coverUrl, duration: (item.durationMs ?? 0) / 1000)
@@ -154,15 +156,15 @@ final class AccountLibraryStore {
     }
 
     func contains(_ track: TrackSummary) -> Bool {
-        favorites.tracks.contains { $0.syncSource == track.syncSource && $0.syncID == track.syncID }
+        guard let key = track.favoriteSyncKey else { return false }
+        return current?.favoriteKeys.contains(key) == true
     }
 
     func setFavorites(_ tracks: [TrackSummary], enabled: Bool) async throws {
         var seen = Set<String>()
         let changes = tracks.compactMap { track -> LibrarySyncChange? in
-            guard let source = track.syncSource, source != "local", let id = track.syncID, !id.isEmpty,
-                  seen.insert("\(source):\(id)").inserted, contains(track) != enabled else { return nil }
-            let key = "\(source):\(id)"
+            guard let key = track.favoriteSyncKey, let source = track.syncSource, let id = track.syncID,
+                  seen.insert(key).inserted, contains(track) != enabled else { return nil }
             if !enabled { return deletion(type: "favorite_song", key: key) }
             let payload = LibrarySyncPayload(id: id, source: source, name: track.title, singer: track.artist, album: track.album,
                 cover: track.artworkReference?.raw ?? track.remoteArtworkURL?.absoluteString, urlParam: track.syncURLParam ?? id, duration: track.duration,

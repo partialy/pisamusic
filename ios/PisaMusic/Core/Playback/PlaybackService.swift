@@ -72,7 +72,7 @@ protocol PlaybackService {
     mutating func togglePlayback()
     mutating func skip(by offset: Int)
     mutating func seek(to position: TimeInterval)
-    mutating func enqueueNext(_ track: TrackSummary)
+    @discardableResult mutating func enqueueNext(_ tracks: [TrackSummary]) -> Bool
     mutating func moveQueueTracks(from offsets: IndexSet, to destination: Int)
     mutating func restoreQueueHistory(id: UUID)
     mutating func togglePlayMode()
@@ -90,6 +90,8 @@ extension PlaybackService {
     mutating func observe(_ observer: ((PlaybackSnapshot) -> Void)?) {}
     mutating func configureIdentity(_ provider: @escaping () -> PlaybackIdentity) {}
     var isNative: Bool { false }
+    @discardableResult
+    mutating func enqueueNext(_ track: TrackSummary) -> Bool { enqueueNext([track]) }
     mutating func retryLyrics() {}
     mutating func selectQuality(key: String) {}
 }

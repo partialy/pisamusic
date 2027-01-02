@@ -6,7 +6,7 @@ struct CompactTrackRow: View {
     var selection: Binding<Bool>? = nil
     var queueTitle: String? = nil
     var librarySource: MusicSourceBadgeIdentity? = nil
-    var menuOptions: TrackMenuOptions? = nil
+    var menuOptions: TrackMenuOptions = .standard
     var extraMenuActions: [TrackMenuExtraAction] = []
     @Environment(PlaybackStore.self) private var playback
 
@@ -67,6 +67,7 @@ struct CompactTrackRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(selection == nil && !playback.canPlay(track))
             .accessibilityAddTraits(selection?.wrappedValue == true ? .isSelected : [])
 
             if selection == nil {
@@ -78,7 +79,8 @@ struct CompactTrackRow: View {
                     queue: queue,
                     symbol: "ellipsis.vertical",
                     queueTitle: queueTitle,
-                    options: menuOptions ?? (librarySource?.source == .local ? .localOnly : .standard),
+                    options: menuOptions,
+                    contextSource: librarySource,
                     extraActions: extraMenuActions
                 )
             }

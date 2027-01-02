@@ -14,6 +14,7 @@ struct NowPlayingView: View {
 
     private enum Sheet: Hashable, Identifiable {
         case quality, tuning, sleepTimer, flowSettings, lyricSettings
+        case detail(TrackSummary)
 
         var id: Self { self }
     }
@@ -201,6 +202,8 @@ struct NowPlayingView: View {
                     FlowBackgroundSettingsSheet()
                 case .lyricSettings:
                     PlayerLyricSettingsSheet()
+                case .detail(let track):
+                    TrackDetailContent(track: track)
                 }
             }
             .environment(playback)
@@ -491,17 +494,15 @@ struct NowPlayingView: View {
         switch action {
         case .favorite:
             playback.toggleFavoriteCurrent()
-            if !playback.usesAccountFavorites(for: activeTrack) {
-                showToast(playback.isFavorite(activeTrack) ? "已加入喜欢" : "已取消喜欢", tone: .success)
-            }
+
         case .listenTogether:
             showToast("一起听房间将在后续版本开放")
         case .addToPlaylist:
-            showToast("演示模式暂不支持写入歌单", tone: .warning)
+            showToast("添加到歌单功能将在后续版本开放")
         case .sleepTimer:
             activeSheet = .sleepTimer
         case .download:
-            showToast("已加入模拟下载队列", tone: .success)
+            showToast("下载功能将在后续版本开放")
         case .tuning:
             activeSheet = .tuning
         case .effects:
@@ -509,9 +510,7 @@ struct NowPlayingView: View {
         case .quality:
             activeSheet = .quality
         case .detail:
-            if let t = activeTrack {
-                showToast("\(t.title) · \(t.album)")
-            }
+            if let track = activeTrack { activeSheet = .detail(track) }
         case .toggleTranslation:
             showTranslation = !showTranslation || showRomanization
             showRomanization = false
