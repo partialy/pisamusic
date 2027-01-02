@@ -11,12 +11,7 @@ final class LyricRepository: LyricLoading {
     private let gateway: MusicGatewayClient
     private let transport = APITransport()
 
-    private struct Entry {
-        let key: String
-        let document: LyricDocument
-        let expires: Date
-    }
-    private var cache: [Entry] = []
+    private let cache = MediaCacheStore.shared
 
     init(system: SystemAPIClient, gateway: MusicGatewayClient) {
         self.system = system
@@ -45,12 +40,17 @@ final class LyricRepository: LyricLoading {
 
         guard let base = gateway.sourceBaseURL(source, snapshot: configuration) else { return nil }
         let extra = source.playbackFields(track.musicServiceExtra) ?? [:]
-        let key = "\(source.rawValue)|\(base.absoluteString)|\(id)|\(extra.sorted { $0.key < $1.key })"
-        cache.removeAll { $0.expires < .now }
-        if let index = cache.firstIndex(where: { $0.key == key }) {
-            let entry = cache.remove(at: index)
-            cache.append(entry)
-            return entry.document
+        let policy = configuration.clientRequestCache
+        let ttl = min(30 * 86400, policy?.sourceTtlSec?["\(source.rawValue).lyrics"] ?? policy?.ttlSec?["lyrics"] ?? Int64(MediaCacheKind.lyrics.lifetime))
+        let mayCache = policy?.enabled != false && policy?.pmEnabled != false && ttl > 0
+        let key = MediaCacheKey(.lyrics, "v1|\(policy?.epoch ?? 1)|\(ttl)|\(configuration.apiRouteRevision)|\(source.rawValue)|\(base.absoluteString)|\(id)|\(extra.sorted { $0.key < $1.key })")
+        let generation = await cache.generation(.lyrics)
+        if mayCache, let data = await cache.data(for: key) {
+            if let document = await Task.detached(priority: .utility, operation: { try? JSONDecoder().decode(LyricDocument.self, from: data) }).value {
+                try gateway.requireCurrentRouting(configuration)
+                if gateway.currentConfiguration?.clientRequestCache == policy { return document }
+            }
+            await cache.remove(key)
         }
 
         let document: LyricDocument?
@@ -63,9 +63,11 @@ final class LyricRepository: LyricLoading {
         default: document = nil
         }
         try Task.checkCancellation()
-        if let document {
-            cache.append(.init(key: key, document: document, expires: .now.addingTimeInterval(1800)))
-            if cache.count > 16 { cache.removeFirst(cache.count - 16) }
+        try gateway.requireCurrentRouting(configuration)
+        if mayCache, let document, let data = await Task.detached(priority: .utility, operation: { try? JSONEncoder().encode(document) }).value {
+            if gateway.currentConfiguration?.clientRequestCache == policy {
+                await cache.put(data, for: key, generation: generation, lifetime: TimeInterval(ttl))
+            }
         }
         return document
     }

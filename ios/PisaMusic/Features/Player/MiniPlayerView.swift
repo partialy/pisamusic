@@ -22,7 +22,7 @@ struct MiniPlayerView: View {
     let onControlsFrame: (CGRect) -> Void
     let onMoreAction: (PlayerMoreAction) -> Void
 
-    @AppStorage(NowPlayingView.translationPreferenceKey) private var showTranslation = true
+    @StoredPreference(PreferenceKeys.showTranslation) private var showTranslation
     @State private var isQueuePresented = false
     @State private var queueTab: PlaybackQueueTab = .queue
 

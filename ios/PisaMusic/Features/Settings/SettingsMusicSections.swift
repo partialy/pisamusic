@@ -3,13 +3,13 @@ import SwiftUI
 struct SettingsMusicSections: View {
     let category: SettingsCategory
     @Environment(PlaybackStore.self) private var playback
-    @AppStorage("pisa.settings.playback.keepScreenOn") private var keepScreenOn = false
-    @AppStorage("pisa.settings.playback.autoNextNoSource") private var autoNextNoSource = true
-    @AppStorage("pisa.settings.download.quality") private var downloadQuality = AudioQualityOption.lossless
-    @AppStorage("pisa.settings.download.lyrics") private var downloadLyrics = true
-    @AppStorage("pisa.settings.download.cover") private var writeCover = true
-    @AppStorage("pisa.settings.download.tags") private var writeTags = true
-    @AppStorage("pisa.settings.download.embeddedLyrics") private var writeLyrics = false
+    @StoredPreference(PreferenceKeys.keepScreenOn) private var keepScreenOn
+    @StoredPreference(PreferenceKeys.autoNextNoSource) private var autoNextNoSource
+    @StoredPreference(PreferenceKeys.downloadQuality) private var downloadQuality
+    @StoredPreference(PreferenceKeys.downloadLyrics) private var downloadLyrics
+    @StoredPreference(PreferenceKeys.writeCover) private var writeCover
+    @StoredPreference(PreferenceKeys.writeTags) private var writeTags
+    @StoredPreference(PreferenceKeys.writeLyrics) private var writeLyrics
     private var lyricPreferences = PlayerLyricPreferences()
 
     init(category: SettingsCategory) {

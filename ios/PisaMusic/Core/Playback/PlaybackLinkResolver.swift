@@ -1,6 +1,6 @@
 import Foundation
 
-struct PlaybackIdentity: Equatable {
+nonisolated struct PlaybackIdentity: Equatable, Sendable {
     var userID: String? = nil
     var token: String? = nil
     var generation = 0

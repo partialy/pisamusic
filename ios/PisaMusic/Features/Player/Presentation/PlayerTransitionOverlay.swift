@@ -16,7 +16,7 @@ struct PlayerTransitionOverlay: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.isPhoneLayoutPreview) private var isPhoneLayoutPreview
-    @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
+    @StoredPreference(PreferenceKeys.lyricsExpanded) private var lyricsExpanded
     @ScaledMetric(relativeTo: .subheadline) private var miniTitleFontSize: CGFloat = 15
     @ScaledMetric(relativeTo: .caption) private var miniArtistFontSize: CGFloat = 12
 

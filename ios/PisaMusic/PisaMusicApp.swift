@@ -4,7 +4,7 @@ import SwiftUI
 struct PisaMusicApp: App {
     @State private var playback: PlaybackStore
     @State private var localMusic: LocalMusicStore
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    @StoredPreference(PreferenceKeys.appearance) private var appearance
     private let catalog: any MusicCatalogRepository
     private let bootstrapStore: AppBootstrapStore?
     private let homeRepository: HomeCatalogRepository?

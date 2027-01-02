@@ -11,8 +11,6 @@ extension EnvironmentValues {
 /// - 横屏 / iPad 自动切换左右分栏，收起歌词时左侧平滑居中；
 /// - 形变转场期响应 morphFrame，隐藏自身封面/标题交由共享形变层独占渲染，杜绝双层重影。
 struct NowPlayingView: View {
-    static let lyricsPreferenceKey = "pisa.player.lyricsExpanded"
-    static let translationPreferenceKey = "pisa.player.showTranslation"
 
     private enum Sheet: Hashable, Identifiable {
         case quality, tuning, sleepTimer, flowSettings, lyricSettings
@@ -32,10 +30,10 @@ struct NowPlayingView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var playerStageNamespace
 
-    @AppStorage(NowPlayingView.lyricsPreferenceKey) private var lyricsExpanded = false
-    @AppStorage("pisa.player.remainingTimeMode") private var remainingTimeMode = true
-    @AppStorage(NowPlayingView.translationPreferenceKey) private var showTranslation = true
-    @AppStorage("pisa.player.showRomanization") private var showRomanization = false
+    @StoredPreference(PreferenceKeys.lyricsExpanded) private var lyricsExpanded
+    @StoredPreference(PreferenceKeys.remainingTimeMode) private var remainingTimeMode
+    @StoredPreference(PreferenceKeys.showTranslation) private var showTranslation
+    @StoredPreference(PreferenceKeys.showRomanization) private var showRomanization
 
     @State private var galleryModeEnabled = false
     @State private var galleryPreviewIndex = 0

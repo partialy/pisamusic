@@ -18,7 +18,7 @@ struct ArtworkImage: View {
         .task(id: candidates) {
             image = nil; loadedKey = candidates
             guard !candidates.isEmpty else { return }
-            let value = await ArtworkLoader.shared.image(candidates: candidates, size: pixelSize)
+            let value = await ArtworkLoader.shared.image(candidates: candidates, size: pixelSize, publicArtwork: reference?.permitsPublicCache == true)
             guard !Task.isCancelled else { return }
             image = value
         }

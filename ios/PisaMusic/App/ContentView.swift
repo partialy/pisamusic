@@ -34,7 +34,7 @@ struct ContentView: View {
     @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
     @State private var tabSearch: SearchViewModel
-    @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
+    @StoredPreference(PreferenceKeys.phonePreviewEnabled) private var phonePreviewEnabled
     #if DEBUG
     @State private var appliedPreviewTarget = false
     #endif
@@ -50,6 +50,7 @@ struct ContentView: View {
         let account = AccountSessionStore(demoProfile: catalog.library.profile)
         _accountSession = State(initialValue: account)
         _accountLibrary = State(initialValue: AccountLibraryStore(account: account))
+        _searchHistory = State(initialValue: SearchHistoryStore(persistent: searchRepository != nil))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog, repository: searchRepository))
         _localMusic = State(initialValue: localMusicStore ?? LocalMusicStore(library: catalog.library))
     }

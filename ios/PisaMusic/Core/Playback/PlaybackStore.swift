@@ -253,7 +253,7 @@ final class PlaybackStore {
     }
 
     static func mock(tracks: [TrackSummary] = MockMusicCatalogData.tracks, startsPlaying: Bool = true, persistsQueueHistory: Bool = false) -> PlaybackStore {
-        let repository = persistsQueueHistory ? MockQueueHistoryRepository(defaults: .standard) : nil
+        let repository = persistsQueueHistory ? MockQueueHistoryRepository() : nil
         return PlaybackStore(service: MockPlaybackService(tracks: tracks, startsPlaying: startsPlaying, historyRepository: repository))
     }
 }

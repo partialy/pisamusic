@@ -14,6 +14,8 @@ final class AVPlayerAudioEngine {
     enum Event { case ready, changed, clockSample, ended, failed }
 
     private let player = AVPlayer()
+    private var cacheLoader: AudioCacheLoader?
+    var usesCacheLoader: Bool { cacheLoader != nil }
     private let session: PlaybackAudioSession
     private var startRevision = 0
     private var desiredSpeed = 1.0
@@ -47,9 +49,16 @@ final class AVPlayerAudioEngine {
                      ready: player.currentItem?.status == .readyToPlay)
     }
 
-    func load(_ url: URL) {
+    func load(_ url: URL, cache: AudioCacheDescriptor? = nil) {
         stop()
-        let item = AVPlayerItem(url: url)
+        let item: AVPlayerItem
+        if let cache {
+            let loader = AudioCacheLoader(url: url, descriptor: cache)
+            cacheLoader = loader
+            item = AVPlayerItem(asset: loader.asset())
+        } else {
+            item = AVPlayerItem(url: url)
+        }
         item.audioTimePitchAlgorithm = .timeDomain
         player.replaceCurrentItem(with: item)
         statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self, weak item] _, _ in
@@ -136,5 +145,7 @@ final class AVPlayerAudioEngine {
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }; endObserver = nil
         if let failedObserver { NotificationCenter.default.removeObserver(failedObserver) }; failedObserver = nil
         player.replaceCurrentItem(with: nil)
+        cacheLoader?.stop()
+        cacheLoader = nil
     }
 }

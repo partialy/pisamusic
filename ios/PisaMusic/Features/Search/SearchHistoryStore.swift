@@ -3,17 +3,27 @@ import Observation
 
 @Observable
 final class SearchHistoryStore {
-    private(set) var recent = ["晚风轻轻", "云端漫游", "林间微风"]
+    private var sample = ["晚风轻轻", "云端漫游", "林间微风"]
+    private let persistent: Bool
+    private let key = PreferenceKeys.searchHistory(.current)
 
-    func record(_ term: String) {
-        recent.removeAll { $0.caseInsensitiveCompare(term) == .orderedSame }
-        recent.insert(term, at: 0)
-        if recent.count > 12 {
-            recent = Array(recent.prefix(12))
-        }
+    init(persistent: Bool = false) { self.persistent = persistent }
+
+    var recent: [String] {
+        persistent ? PreferenceStore.shared.value(key) : sample
     }
 
-    func clear() {
-        recent.removeAll()
+    func record(_ term: String) {
+        var values = recent
+        values.removeAll { $0.caseInsensitiveCompare(term) == .orderedSame }
+        values.insert(term, at: 0)
+        save(Array(values.prefix(12)))
+    }
+
+    func clear() { save([]) }
+
+    private func save(_ values: [String]) {
+        if persistent { PreferenceStore.shared.set(values, for: key) }
+        else { sample = values }
     }
 }

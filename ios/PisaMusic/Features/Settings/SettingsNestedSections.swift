@@ -5,7 +5,7 @@ struct SettingsNestedSections: View {
     let page: SettingsSubpage
 
     @Environment(PlaybackStore.self) private var playback
-    @AppStorage("pisa.settings.download.quality") private var downloadQuality = AudioQualityOption.lossless
+    @StoredPreference(PreferenceKeys.downloadQuality) private var downloadQuality
 
     var body: some View {
         switch page {

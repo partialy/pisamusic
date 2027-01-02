@@ -5,7 +5,6 @@ enum AppAppearance: String, CaseIterable, Identifiable {
     case light
     case dark
 
-    static let storageKey = "appearance"
 
     var id: Self { self }
 

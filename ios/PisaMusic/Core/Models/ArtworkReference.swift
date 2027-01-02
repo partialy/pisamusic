@@ -1,6 +1,6 @@
 import Foundation
 
-struct ArtworkSizes: Codable, Hashable {
+nonisolated struct ArtworkSizes: Codable, Hashable, Sendable {
     let s: String?
     let m: String?
     let l: String?
@@ -8,11 +8,16 @@ struct ArtworkSizes: Codable, Hashable {
 }
 
 /// 保存原始封面及尺寸模板。展示时按需解析，避免把缩略图覆盖写回收藏。
-struct ArtworkReference: Codable, Hashable {
+nonisolated struct ArtworkReference: Codable, Hashable, Sendable {
     let raw: String?
     let source: String?
     var sizes: ArtworkSizes? = nil
     var localArtworkID: String? = nil
+
+    var permitsPublicCache: Bool {
+        guard let source = source.flatMap(MusicSource.init(rawValue:)) else { return false }
+        return source != .local && source != .cloud
+    }
 
     func candidates(size: Int, environment: APIEnvironment = .current) -> [URL] {
         if source == "local", let id = localArtworkID, let url = LocalMediaPaths.artwork(id) { return [url] }

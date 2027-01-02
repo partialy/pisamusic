@@ -37,11 +37,12 @@ extension View {
         isPresented: Binding<Bool>,
         text: Binding<String>,
         placeholder: String,
+        keyboardType: UIKeyboardType = .default,
         confirmTitle: String = "确定",
         onConfirm: @escaping (String) -> Void
     ) -> some View {
         alert(title, isPresented: isPresented) {
-            TextField(placeholder, text: text)
+            TextField(placeholder, text: text).keyboardType(keyboardType)
             Button("取消", role: .cancel) {}
             Button(confirmTitle) { onConfirm(text.wrappedValue) }
         }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// 换队列前保存的完整播放快照，恢复时保留顺序、当前位置和播放模式。
-struct PlaybackQueueHistoryEntry: Identifiable, Codable, Equatable {
+nonisolated struct PlaybackQueueHistoryEntry: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let title: String
     let tracks: [TrackSummary]
@@ -16,18 +16,27 @@ struct PlaybackQueueHistoryEntry: Identifiable, Codable, Equatable {
 
 /// 播放队列历史仓库；正式播放历史按账号及环境隔离。
 struct PlaybackQueueHistoryRepository {
-    let defaults: UserDefaults
-    var key = "pisa.mockQueueHistory.v1"
+    let key: String
+    private var database: PlaybackQueueDatabase { .init(scope: key) }
+
+    init(key: String = "pisa.mockQueueHistory.v1") { self.key = key }
+
+    init(environment: APIEnvironment, userID: String?) {
+        key = "pisa.queueHistory.\(environment.rawValue).\(userID ?? "guest")"
+    }
 
     func load() -> [PlaybackQueueHistoryEntry]? {
-        guard let data = defaults.data(forKey: key) else { return nil }
-        return (try? JSONDecoder().decode([PlaybackQueueHistoryEntry].self, from: data))?
-            .filter { $0.tracks.indices.contains($0.currentIndex) && $0.position.isFinite }
+        try? database.load(.history)
     }
 
     func save(_ entries: [PlaybackQueueHistoryEntry]) {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        defaults.set(data, forKey: key)
+        database.saveHistory(entries)
+    }
+
+    func loadCurrent() -> PlaybackQueueHistoryEntry? { try? database.load(.current).first }
+
+    func saveCurrent(_ entry: PlaybackQueueHistoryEntry, replaceTracks: Bool, history: [PlaybackQueueHistoryEntry]? = nil) {
+        database.saveCurrent(entry, replaceTracks: replaceTracks, history: history)
     }
 
     static func examples(from tracks: [TrackSummary]) -> [PlaybackQueueHistoryEntry] {

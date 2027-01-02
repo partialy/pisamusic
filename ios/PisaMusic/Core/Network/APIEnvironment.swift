@@ -1,7 +1,7 @@
 import Foundation
 
 /// 与 Android 的两个构建环境对应，凭据也按环境隔离。
-enum APIEnvironment: String {
+nonisolated enum APIEnvironment: String, Sendable {
     case debug, production
 
     static var current: Self {

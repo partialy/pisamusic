@@ -3,9 +3,11 @@ import Foundation
 struct PlaybackQueueState: PlaybackService {
     private(set) var snapshot = PlaybackSnapshot()
     private let historyRepository: PlaybackQueueHistoryRepository?
+    private let persistsActiveQueue: Bool
 
     init(tracks: [TrackSummary] = [], startsPlaying: Bool = true, historyRepository: PlaybackQueueHistoryRepository? = nil, includeExamples: Bool = true) {
         self.historyRepository = historyRepository
+        persistsActiveQueue = !includeExamples && historyRepository != nil
         snapshot.queue = tracks
         snapshot.index = tracks.isEmpty ? nil : 0
         snapshot.isPlaying = startsPlaying && !tracks.isEmpty
@@ -13,14 +15,28 @@ struct PlaybackQueueState: PlaybackService {
         snapshot.queueTitle = "今日歌曲推荐"
         snapshot.queueHistory = historyRepository?.load() ?? (includeExamples ? PlaybackQueueHistoryRepository.examples(from: tracks) : [])
         snapshot.wantsPlayback = snapshot.isPlaying
-        if !includeExamples { snapshot.favoriteTrackIDs.removeAll() }
+        if !includeExamples {
+            snapshot.favoriteTrackIDs.removeAll()
+            if let entry = historyRepository?.loadCurrent() {
+                snapshot.queueID = entry.id
+                snapshot.queueTitle = entry.title
+                snapshot.queueCreatedAt = entry.createdAt
+                snapshot.queue = entry.tracks
+                snapshot.index = entry.currentIndex
+                let limit = entry.currentTrack.duration
+                snapshot.elapsed = limit > 0 ? min(limit, entry.position) : entry.position
+                snapshot.playMode = entry.playMode
+                snapshot.isPlaying = false
+                snapshot.wantsPlayback = false
+            }
+        }
     }
 
     mutating func play(_ track: TrackSummary, queue: [TrackSummary], queueTitle: String?) {
         let previousIndex = snapshot.index
         let replacement = queue.contains(where: { $0.id == track.id }) ? queue : [track] + queue
         if replacement.map(\.id) != snapshot.queue.map(\.id) {
-            archiveCurrentQueue()
+            archiveCurrentQueue(persist: !persistsActiveQueue)
             snapshot.queueID = UUID()
             snapshot.queueCreatedAt = Date()
             snapshot.queueTitle = queueTitle ?? "临时播放队列"
@@ -135,7 +151,7 @@ struct PlaybackQueueState: PlaybackService {
         snapshot.wantsPlayback = true
         snapshot.lastSwitchDirection = .direct
         snapshot.switchRevision += 1
-        historyRepository?.save(snapshot.queueHistory)
+        if !persistsActiveQueue { historyRepository?.save(snapshot.queueHistory) }
     }
 
     mutating func archiveCurrentQueue(persist: Bool = true) {
@@ -152,6 +168,15 @@ struct PlaybackQueueState: PlaybackService {
         if persist { historyRepository?.save(snapshot.queueHistory) }
     }
 
+    func persistCurrent(replaceTracks: Bool, includeHistory: Bool = false) {
+        guard persistsActiveQueue, let index = snapshot.index, snapshot.queue.indices.contains(index) else { return }
+        let now = Date()
+        let entry = PlaybackQueueHistoryEntry(id: snapshot.queueID, title: snapshot.queueTitle, tracks: snapshot.queue,
+            currentIndex: index, position: snapshot.position(at: now), playMode: snapshot.playMode,
+            createdAt: snapshot.queueCreatedAt, updatedAt: now)
+        historyRepository?.saveCurrent(entry, replaceTracks: replaceTracks, history: includeHistory ? snapshot.queueHistory : nil)
+    }
+
     mutating func synchronize(position: TimeInterval, duration: TimeInterval? = nil, playing: Bool, requested: Bool, buffering: Bool, failure: PlaybackFailure? = nil, qualityKey: String? = nil) {
         if let duration, duration.isFinite, duration > 0, let index = snapshot.index, snapshot.queue.indices.contains(index) {
             if abs(snapshot.queue[index].duration - duration) > 0.01 { snapshot.queue[index].duration = duration }
@@ -165,6 +190,8 @@ struct PlaybackQueueState: PlaybackService {
         snapshot.failure = failure
         snapshot.effectiveQualityKey = qualityKey
     }
+
+    mutating func setPlayMode(_ mode: PlayMode) { snapshot.playMode = mode }
 
     mutating func togglePlayMode() {
         snapshot.playMode = snapshot.playMode.next()

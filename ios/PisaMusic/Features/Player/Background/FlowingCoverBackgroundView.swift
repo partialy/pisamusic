@@ -44,7 +44,7 @@ struct FlowingCoverBackgroundView: View {
         .task(id: [assetName] + candidates.map(\.absoluteString)) {
             let fallback = CoverColorExtractor.palette(for: assetName)
             applyPalette(fallback)
-            if let image = await ArtworkLoader.shared.image(candidates: candidates, size: 240), !Task.isCancelled {
+            if let image = await ArtworkLoader.shared.image(candidates: candidates, size: 240, publicArtwork: reference?.permitsPublicCache == true), !Task.isCancelled {
                 applyPalette(CoverColorExtractor.palette(for: image))
             }
         }

@@ -13,6 +13,8 @@
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
 | `Core/Catalog/` | 音乐目录接口、首页多源推荐、`PublicPlaylistRepository` 公共歌单、`CatalogResource` 加载与曲目分页、模拟目录 |
 | `Core/LocalMusic/` | 文档目录扫描、文件授权导入、音频元数据、封面及持久化本地索引 |
+| `Core/Persistence/` | 类型化偏好、单键观察、SQLite 应用数据库与分表数据访问 |
+| `Core/Cache/` | SQLite 媒体缓存索引、文件存储、可配置分类配额及过期淘汰、AVAsset 按需 Range 缓存 |
 | `Core/Network/` | 系统 V2 加密与设备身份、启动配置 `BootstrapConfig` / `AppBootstrapStore`、`APIJSONValue` 异构响应、音乐网关与 `NativeMusic/` 官方直连底座 |
 | `Core/Search/` | 搜索音源能力、签名请求、元数据映射及远程集合曲目 |
 | `Core/Playback/` | 播放服务接口、AVPlayer 原生引擎、统一取链、播放 Session、媒体时钟、共享可观察播放状态、队列顺序与本地历史快照 |
@@ -82,19 +84,23 @@
 - `Core/Account/AccountLibraryAPI.swift` 通过协议 2 `/api/sync/changes` 完整分页拉取账号曲库，通过 `/api/listening/summary` 和 `/api/listening/tracks` 读取等级、累计时间及最近播放；`AccountLibraryStore` 按账号代际隔离快照，接入自建/收藏歌单、曲目收藏与删除，禁止把模拟曲目写入云端。真实账号的「我的」页和详情复用该快照，三方音源歌单的实时曲目、本地扫描和下载后续接入。
 - 用户头像使用 `Core/Images/UserImageCompression.swift` 的统一图片策略，先校验源文件 ≤32MiB、单边 ≤16384px、像素 ≤3200 万，按方向等比缩小至 ≤1024px/300KiB，优先 WebP，支持 JPEG 回退，重编码清除元数据。压缩完成后才申请头像 V2 上传凭证，`UserImageUploader` 支持七牛 POST / R2 PUT，通过 `avatarSessionId` 确认归属；账号切换、失败、取消时停用旧上传。后续用户图片上传在同一模块注册策略。
 
+- 持久化统一入口为 `Core/Persistence/PreferenceStore.swift` 与 `PreferenceKeys.swift`，小型设置采用原生 UserDefaults 类型化键，SwiftUI 使用 `StoredPreference` 单键观察。历史设置键及编码保持兼容，播放模式、倍速、音量、流光背景、音质偏好、搜索历史及协议版本统一持久化。结构化业务数据统一存入 Application Support/PisaMusic/state.sqlite，由 `SQLiteStateDatabase` 串行访问，公共 `SQLiteConnection` 统一参数绑定、WAL、事务与外键。队列摘要与有序歌曲分别使用 playback_queues / playback_queue_items（同 Android 使用行级歌曲 JSON 字段），当前队列和历史按账号、环境及类型隔离，换队列与更新历史在同一事务完成。当前队列启动时暂停恢复，播放期间每十秒更新进度，切歌、暂停、排序、跳播和后台时保存相应状态。本地曲库和排除路径分别使用关系表，增量事务写入。本阶段无需迁移旧队列和曲库数据。账号 JWT、设备私钥与凭据继续使用 Keychain；本地导入音频及曲库属于用户数据。
+- 媒体缓存统一由 `Core/Cache/MediaCacheStore.swift` actor 管理，按 Debug／Release 隔离，内容文件和 SQLite 索引位于 Library/Caches/PisaMusic，键为 SHA256 摘要。音频默认 1 GiB（可选 1／2／4／8 GiB 或自定义，最低 1024 MiB）／7 天、图片默认 500 MiB（可选 500 MiB／1 GiB／2 GiB）／14 天、歌词 32 MiB／默认 7 天。容量由统一偏好持久化，启动即应用，调低容量即时执行分类 TTL 和 LRU 淘汰。SQLite 触发器维护分类字节总数，避免大容量分片缓存反复全表统计。清理使在途旧写入失效，磁盘失败回源。存储设置显示真实分类用量、支持调节容量、单类及全部清理和音频缓存开关。画布排版、模糊图层等短生命周期渲染缓存保留在渲染器。
+- `Core/Cache/AudioCacheLoader.swift` 仅在 Server 成功签发当前播放链接后，对具备明确实际音质的非云盘 HTTPS 音频按需读取 256 KiB Range。经当前链接校验内容长度和 ETag／Last-Modified 后，按身份、曲目标识、实际音质、内容版本与偏移复用片段；无可靠校验信息时仅在当前播放项内缓冲，未支持 Range 或格式时回退直接 AVPlayer，保留 Session、进度、音质和播放状态。HTTP 禁止缓存指令优先，临时链接、私有云盘及用户凭据不落入媒体缓存，不预下载整首。
+- 封面磁盘缓存仅接受具有公开音源标识、已知公开 CDN 的无敏感查询 HTTPS 图片；其他图片仍通过统一加载器按响应缓存控制使用短期内存缓存。图片和音频公共 HTTP 缓存规则集中在 `MediaCacheHTTPPolicy`。
 - `Core/Playback/PlaybackLinkResolver.swift` 是统一播放取链入口，读取加密启动配置的音源能力及音质目录，使用 `SystemAPIClient.requestRaw` 调用 Server V2 播放代理并解析音源原始响应、实际音质头及错误。仅向系统 API 发送 JWT 和设备凭证；媒体 URL 只在当前播放任务内使用，不持久化或作为公共缓存。游客配额、权限错误由 Server 统一裁决；概念版单次降档由 Server 编排。
 - `SongQualityRepository` 按需查询 KG/KL/WY/QQ 单曲音质，KL 通过设备绑定接口获取四态权益，其他动态音源按能力使用 Server 或自有签名网关读取元数据。音质面板展示启动目录映射、实际存在的档位、文件大小/码率及未知状态；查询失败可重试，其他音源使用配置档位。用户选择的具体音源档位和全局默认偏好本地持久化。当前播放切换先获取新链接，保留进度、播停和 Session，失败时保留或恢复原播放项；实际音质以 Server 响应头为准。
 - `NativePlaybackService` 联合 `PlaybackQueueState` 与 `AVPlayerAudioEngine`，处理取消旧取链、账号代际切换、播放/暂停、切歌、进度、队列恢复、实际时长、倍速、音量、睡眠定时、系统音频中断和后台控制。播放器 UI 读取统一 `PlaybackStore` 快照；实际播放历史按账号环境隔离。本地文件通过受管相对路径解析直接播放，独立升降调和听歌统计上报尚待接入。
-- `Core/Lyrics/LyricRepository.swift` 复用加密启动配置及音乐网关签名，按音源能力获取 KG/KL 的 KRC/LRC、WY 的 YRC/LRC 及各自副歌词、QQ QRC/LRC 结构化响应、其他已启用微服务歌词、云盘受管歌词文本。解析在后台任务完成，`LyricParser` 统一秒级绝对时间、LRC 偏移/多时间戳、KRC 内嵌语言、QQ XML、50ms 精确及 800ms 近邻副行匹配；只缓存当前能力允许的公开歌词文档（16 条/30 分钟），云盘临时地址及歌词不写公共缓存、队列历史或账号数据。
+- `Core/Lyrics/LyricRepository.swift` 复用加密启动配置及音乐网关签名，按音源能力获取 KG/KL 的 KRC/LRC、WY 的 YRC/LRC 及各自副歌词、QQ QRC/LRC 结构化响应、其他已启用微服务歌词、云盘受管歌词文本。解析在后台任务完成，`LyricParser` 统一秒级绝对时间、LRC 偏移/多时间戳、KRC 内嵌语言、QQ XML、50ms 精确及 800ms 近邻副行匹配；只缓存当前能力允许的公开歌词文档（SQLite 文件缓存，默认 7 天，服从启动配置的全局／手机客户端开关、来源 TTL 与 epoch），云盘临时地址及歌词不写公共缓存、队列历史或账号数据。
 - 原生播放每次选择曲目或自然重复建立独立 UUID Session，暂停、跳播、倍速及音质重载保留 Session，账号切换立即取消旧取链及歌词任务。AVPlayer 每 200ms 校准实际播放位置，使用单调系统时钟限幅 320ms 外推，缓冲和暂停时停止外推。高频时钟样本独立于可观察 UI 快照，歌词视口仅在当前行或间奏变化时更新跟随，高帧率动画限于活跃行，副歌词和间奏独立限帧。锁屏、控制中心和后台通过原生 AVAudioSession / MPRemoteCommandCenter 共用播放状态；当前 Session UUID 可供后续听歌片段上报使用。
-- 八种歌词样式共用 `PlayerLyricCanvasViewport` 和 `PlayerLyricCanvasRenderer`。Android 色板、逐字开关、字号、透明度、对齐、模糊强度和帧率设置保存在 `PlayerLyricPreferences`，各样式特效参数由 `PlayerLyricStyleParameters` 管理。设置中心及播放器弹层与实际歌词共用渲染器。画布缓存折行、字素与模糊位图，仅绘制可见窗口，静态区间按下一时间边界唤醒，隐藏或后台时暂停渲染。无时间轴纯文本支持手动阅读，加载失败可重试。
+- 八种歌词样式共用 `PlayerLyricCanvasViewport` 和 `PlayerLyricCanvasRenderer`。Android 色板、逐字开关、字号、透明度、对齐、模糊强度和帧率设置通过 `PlayerLyricPreferences` 接入 `PreferenceStore`，各样式特效参数由 `PlayerLyricStyleParameters` 管理。设置中心及播放器弹层与实际歌词共用渲染器。画布缓存折行、字素与模糊位图，仅绘制可见窗口，静态区间按下一时间边界唤醒，隐藏或后台时暂停渲染。无时间轴纯文本支持手动阅读，加载失败可重试。
 - 通用歌词字号可调 18–64 pt。设置滑块拖动时将调整保留在本地预览，模糊和动效暂时停用，松手提交偏好并恢复动画。预览离开滚动视口时暂停，颜色和透明度变化复用已缓存的歌词排版。
 - 非当前行的遮罩和模糊由 `PlayerLyricBlurRenderer` 在后台串行生成并复用位图。长歌词开始浏览时先使用可视行和已有行高，`PlayerLyricTypography` 在后台补齐行高，并保留当前浏览锚点。播放面板覆盖或场景失活时暂停画布及流光动画。
 - 进度及音量控件各自更新。AVPlayer 的 200ms 时钟采样仅在连续播放时每两秒校准系统媒体信息，播停、切歌、跳播及倍速变更即时更新。
 - `Shared/TrackSourceBadge.swift` 与 `TrackSourcePalette.swift` 共用 Android `SongSourceTagBinder` 的 15 种音源浅色、深色列表及播放页三组边框、背景、文字色。真实曲目优先使用同步音源键，历史及模拟短标统一解析。首页、歌单、搜索、播放、账号和本地曲库共用此组件，按窗口宽度显示普通或紧凑缩写。
 - `Core/Playback/PlaybackAudioSession.swift` 在串行后台队列激活和释放系统音频会话。 仅释放本次实际成功激活的会话，冷启动恢复账号时尚未播放则直接跳过。普通暂停立即停止 AVPlayer、发布播放状态与进度，再延迟 350ms 释放 Session；快速恢复取消待释放任务，已经开始的释放与后续激活按顺序执行。切歌、暂停、跳播通过启动版本作废旧激活回调，防止暂停后异步恢复。
 - `PlaybackStore` 在初始化时保存服务类型，服务的同步观察回调只接收快照与更新展示状态；执行 mutating 协议命令过程中不再次读取服务 existential，避免账号恢复及播控同步回调触发 Swift 独占访问异常。
-- `Core/Models/ArtworkReference.swift` 统一解析同步封面的原始地址、尺寸模板、coverSize、相对地址和 CDN 尺寸，`Core/Images/ArtworkLoader.swift` 共享封面加载、候选回退、降采样与内存缓存；`ArtworkImage` / `MusicArtworkView` 在列表、详情、迷你条及全屏播放器共用。`MusicSource` 统一完整/短标签，遵循 [客户端音源标签](../agents/SOURCE_BADGES.md)，同步数据保留原协议键、播放标识和白名单扩展字段。
+- `Core/Models/ArtworkReference.swift` 统一解析同步封面的原始地址、尺寸模板、coverSize、相对地址和 CDN 尺寸，`Core/Images/ArtworkLoader.swift` 共享封面加载、候选回退、降采样、同地址在途请求及分级缓存；`ArtworkImage` / `MusicArtworkView` 在列表、详情、迷你条及全屏播放器共用。`MusicSource` 统一完整/短标签，遵循 [客户端音源标签](../agents/SOURCE_BADGES.md)，同步数据保留原协议键、播放标识和白名单扩展字段。
 
 ## 构建与验收
 

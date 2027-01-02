@@ -10,7 +10,7 @@ final class SearchViewModel {
     var source: MusicSearchSource = .kugou {
         didSet {
             if !scopes.contains(scope) { scope = .tracks }
-            if repository != nil { UserDefaults.standard.set(source.rawValue, forKey: "pisa.search.source") }
+            if repository != nil { PreferenceStore.shared.set(source.rawValue, for: PreferenceKeys.searchSource) }
         }
     }
     private(set) var submittedQuery: String?
@@ -41,7 +41,7 @@ final class SearchViewModel {
             }
             configurationReady = true
             hotSearches = catalog.hotSearches
-        } else if let saved = UserDefaults.standard.string(forKey: "pisa.search.source"), let selection = MusicSearchSource(rawValue: saved) {
+        } else if let selection = MusicSearchSource(rawValue: PreferenceStore.shared.value(PreferenceKeys.searchSource)) {
             source = selection
         }
     }

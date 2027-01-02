@@ -6,27 +6,20 @@ actor LocalMusicLibrary {
     private let documents: URL
     private let support: URL
     private var loaded: LocalLibrarySnapshot?
-    private var indexURL: URL { support.appendingPathComponent("index.json") }
+    private let index: LocalMusicIndexDatabase
     private var importDirectory: URL { documents.appendingPathComponent("音乐", isDirectory: true) }
     private var artworkDirectory: URL { support.appendingPathComponent("Artwork", isDirectory: true) }
 
     init(documents: URL = LocalMediaPaths.documents, support: URL = LocalMediaPaths.support) {
         self.documents = documents.standardizedFileURL.resolvingSymlinksInPath()
         self.support = support
+        self.index = LocalMusicIndexDatabase(database: support == LocalMediaPaths.support ? .shared : SQLiteStateDatabase(url: support.appending(path: "state.sqlite")))
     }
 
     func load() throws -> LocalLibrarySnapshot {
         try prepare()
         if let loaded { return loaded }
-        let snapshot: LocalLibrarySnapshot
-        if FileManager.default.fileExists(atPath: indexURL.path) {
-            let data = try Data(contentsOf: indexURL)
-            do { snapshot = try JSONDecoder().decode(LocalLibrarySnapshot.self, from: data) }
-            catch is DecodingError {
-                try data.write(to: support.appendingPathComponent("index-invalid-\(UUID().uuidString).json"), options: .atomic)
-                snapshot = .init()
-            }
-        } else { snapshot = .init() }
+        let snapshot = try index.load()
         loaded = snapshot
         return snapshot
     }
@@ -119,7 +112,7 @@ actor LocalMusicLibrary {
     }
 
     private func save(_ snapshot: LocalLibrarySnapshot) throws {
-        try JSONEncoder().encode(snapshot).write(to: indexURL, options: .atomic)
+        try index.save(snapshot, previous: loaded ?? .init())
         loaded = snapshot
     }
 

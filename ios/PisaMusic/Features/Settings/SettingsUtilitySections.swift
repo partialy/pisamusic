@@ -89,28 +89,8 @@ struct SettingsUtilitySections: View {
         }
     }
 
-    @ViewBuilder
     private var storageSections: some View {
-        Section("存储空间 · 模拟统计") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("音乐与缓存")
-                    Spacer()
-                    Text("256 MB")
-                        .font(.headline.monospacedDigit())
-                }
-                ProgressView(value: 256, total: 1024)
-                    .tint(PisaTheme.brand)
-            }
-            LabeledContent("歌曲媒体缓存", value: "128 MB")
-            LabeledContent("已下载歌曲", value: "96 MB")
-            LabeledContent("图片缓存", value: "24 MB")
-            LabeledContent("歌词与请求缓存", value: "8 MB")
-        }
-        Section("缓存管理") {
-            SettingsUnavailableRow(title: "清理缓存")
-            SettingsUnavailableRow(title: "已缓存歌曲")
-        }
+        CacheSettingsSections()
     }
 
     @ViewBuilder

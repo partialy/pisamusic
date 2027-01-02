@@ -2,7 +2,6 @@ import SwiftUI
 
 /// iPhone 16e 的逻辑尺寸，用于 iPad 上复现紧凑窗口及安全区。
 enum PhoneLayoutPreview {
-    static let storageKey = "pisa.phoneLayoutPreview"
     static let size = CGSize(width: 390, height: 844)
     static let safeArea = EdgeInsets(top: 47, leading: 0, bottom: 34, trailing: 0)
 }

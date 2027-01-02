@@ -19,14 +19,14 @@ final class AccountSessionStore {
     init(demoProfile: LibraryProfile, services: PisaNetworkServices = .shared) {
         self.demoProfile = demoProfile
         self.services = services
-        if !UserDefaults.standard.bool(forKey: revokedKey),
+        if !PreferenceStore.shared.value(revokedKey),
            let cached = try? services.vault.load(ServerAccountSession.self, for: sessionKey), cached.isValid {
             session = cached
             details = AccountProfileDetails(serverUser: cached.user, environment: services.environment)
         }
     }
 
-    private var revokedKey: String { "account.signedOut.\(services.environment.rawValue)" }
+    private var revokedKey: PreferenceKey<Bool> { PreferenceKeys.signedOut(services.environment) }
     var isSignedIn: Bool { details != nil }
     var hasRealSession: Bool { session != nil }
     var userID: String? { session?.user.id }
@@ -54,7 +54,7 @@ final class AccountSessionStore {
     func accept(_ result: ServerAccountSession) throws {
         guard result.isValid else { throw APIError.invalidResponse }
         try services.vault.save(result, for: sessionKey)
-        UserDefaults.standard.set(false, forKey: revokedKey)
+        PreferenceStore.shared.set(false, for: revokedKey)
         revision += 1
         if session?.user.id != result.user.id {
             identityGeneration += 1
@@ -166,7 +166,7 @@ final class AccountSessionStore {
 
     func signOut() {
         // 即使系统 Keychain 暂时不可用，退出标记也会阻止旧令牌在下次启动恢复。
-        UserDefaults.standard.set(true, forKey: revokedKey)
+        PreferenceStore.shared.set(true, for: revokedKey)
         try? services.vault.remove(sessionKey)
         revision += 1
         identityGeneration += 1

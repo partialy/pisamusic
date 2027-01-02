@@ -1,7 +1,7 @@
 import Foundation
 
 /// 播放模式。
-enum PlayMode: String, CaseIterable, Identifiable, Codable {
+nonisolated enum PlayMode: String, CaseIterable, Identifiable, Codable, Sendable {
     case order
     case shuffle
     case single
@@ -71,7 +71,7 @@ enum AudioQualityOption: String, CaseIterable, Identifiable {
 }
 
 /// 播放倍速与升降调参数。
-struct PlaybackTuning: Equatable {
+struct PlaybackTuning: Codable, Equatable {
     var speed: Double = 1.0
     var pitchSemitones: Int = 0
 
@@ -94,7 +94,7 @@ struct PlaybackTuning: Equatable {
 }
 
 /// 流光封面背景调参。
-struct FlowBackgroundConfig: Equatable {
+struct FlowBackgroundConfig: Codable, Equatable {
     var glowIntensity: Double = 0.65
     var motionAmplitude: Double = 0.55
     var speedMultiplier: Double = 1.0

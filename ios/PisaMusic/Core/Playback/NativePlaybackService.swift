@@ -17,6 +17,7 @@ final class NativePlaybackService: PlaybackService {
     private var playbackSessionID: UUID?
     private var clockSampleUptime: TimeInterval?
     private var lastSystemPublication = -Double.infinity
+    private var lastQueueSave = -Double.infinity
     private let audio: AVPlayerAudioEngine
     private let environment: APIEnvironment
     private var observer: ((PlaybackSnapshot) -> Void)?
@@ -50,7 +51,7 @@ final class NativePlaybackService: PlaybackService {
         snapshotTrackSource.flatMap { qualityPreferences[$0] }
     }
     private var snapshotTrackSource: String? { queueState.snapshot.currentTrack?.syncSource }
-    private var qualityPreferencesKey: String { "pisa.playback.quality.\(environment.rawValue)" }
+    private var qualityPreferencesKey: PreferenceKey<[String: String]> { PreferenceKeys.qualities(environment) }
 
     private var activeLink: URL?
     private var retriedMedia = false
@@ -76,14 +77,17 @@ final class NativePlaybackService: PlaybackService {
     }
     var isNative: Bool { true }
 
-    init(resolver: any PlaybackLinkResolving, environment: APIEnvironment, lyrics: (any LyricLoading)? = nil, audio: AVPlayerAudioEngine? = nil) {
+    init(resolver: any PlaybackLinkResolving, environment: APIEnvironment, lyrics: (any LyricLoading)? = nil, audio: AVPlayerAudioEngine? = nil, initialIdentity: PlaybackIdentity = .init()) {
         self.environment = environment
-        qualityPreferences = UserDefaults.standard.dictionary(forKey: "pisa.playback.quality.\(environment.rawValue)") as? [String: String] ?? [:]
+        identity = initialIdentity
+        identityProvider = { initialIdentity }
+        qualityPreferences = PreferenceStore.shared.value(PreferenceKeys.qualities(environment))
         self.resolver = resolver
         self.lyrics = lyrics
         self.audio = audio ?? .init()
-        queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(defaults: .standard, key: "pisa.queueHistory.\(environment.rawValue).guest"), includeExamples: false)
-        queueState.selectQuality(UserDefaults.standard.string(forKey: "pisa.playback.defaultQuality.\(environment.rawValue)").flatMap(AudioQualityOption.init(rawValue:)) ?? .high)
+        queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(environment: environment, userID: initialIdentity.userID), includeExamples: false)
+        queueState.selectQuality(PreferenceStore.shared.value(PreferenceKeys.defaultQuality(environment)))
+        restorePlaybackPreferences()
         self.audio.setVolume(snapshot.volume)
         self.audio.onEvent = { [weak self] event in self?.handle(event) }
         configureSystemControls()
@@ -96,14 +100,14 @@ final class NativePlaybackService: PlaybackService {
         let next = provider()
         if next.userID != identity.userID || next.generation != identity.generation {
             synchronizePosition()
-            queueState.archiveCurrentQueue()
-            let quality = snapshot.selectedQuality, tuning = snapshot.tuning, volume = snapshot.volume
+            queueState.persistCurrent(replaceTracks: false)
+            let quality = snapshot.selectedQuality
             cancelLyrics(); cancelMedia(); requested = false; phase = .idle; failure = nil; qualityKey = nil; qualityLabel = nil
             audio.deactivateSession()
-            queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(defaults: .standard,
-                key: "pisa.queueHistory.\(environment.rawValue).\(next.userID ?? "guest")"), includeExamples: false)
-            queueState.selectQuality(quality); queueState.updateTuning(tuning); queueState.setVolume(volume)
+            queueState = PlaybackQueueState(startsPlaying: false, historyRepository: .init(environment: environment, userID: next.userID), includeExamples: false)
+            queueState.selectQuality(quality); restorePlaybackPreferences()
             sleepTask?.cancel(); sleepTask = nil
+            lastQueueSave = -Double.infinity
             publish()
         }
         identity = next
@@ -113,11 +117,13 @@ final class NativePlaybackService: PlaybackService {
         synchronizePosition()
         queueState.play(track, queue: queue, queueTitle: queueTitle)
         begin(position: 0, play: true)
+        persistQueue(replaceTracks: true, includeHistory: true)
     }
     func selectTrack(at index: Int) {
         guard snapshot.queue.indices.contains(index) else { return }
         if snapshot.index == index { if !requested { togglePlayback() }; return }
         synchronizePosition(); queueState.selectTrack(at: index); begin(position: 0, play: true)
+        persistQueue()
     }
     func togglePlayback() { setPlayback(!requested) }
 
@@ -134,6 +140,7 @@ final class NativePlaybackService: PlaybackService {
         } else {
             audio.pause()
             publish()
+            persistQueue()
             audio.deactivateSession(after: .milliseconds(350))
         }
     }
@@ -141,6 +148,7 @@ final class NativePlaybackService: PlaybackService {
     func skip(by offset: Int) {
         guard !snapshot.queue.isEmpty else { return }
         synchronizePosition(); queueState.skip(by: offset); begin(position: 0, play: true)
+        persistQueue()
     }
     func seek(to position: TimeInterval) {
         guard snapshot.currentTrack != nil, position.isFinite else { return }
@@ -149,28 +157,38 @@ final class NativePlaybackService: PlaybackService {
         pendingSeek = target
         if phase == .ready { performSeek(target) }
         else { seekRevision += 1; publish(position: target) }
+        persistQueue()
     }
     func enqueueNext(_ track: TrackSummary) {
         let hadTrack = snapshot.currentTrack != nil
         queueState.enqueueNext(track)
         if !hadTrack, let track = snapshot.currentTrack { startLyricsSession(track) }
         publish()
+        persistQueue(replaceTracks: true)
     }
     func moveQueueTracks(from offsets: IndexSet, to destination: Int) {
         queueState.moveQueueTracks(from: offsets, to: destination); publish()
+        persistQueue(replaceTracks: true)
     }
     func restoreQueueHistory(id: UUID) {
         guard snapshot.queueHistory.contains(where: { $0.id == id }) else { return }
         synchronizePosition(); queueState.restoreQueueHistory(id: id)
+        PreferenceStore.shared.set(snapshot.playMode, for: PreferenceKeys.playMode)
         begin(position: snapshot.elapsed, play: true)
+        persistQueue(replaceTracks: true, includeHistory: true)
     }
-    func togglePlayMode() { queueState.togglePlayMode(); publish() }
+    func togglePlayMode() {
+        queueState.togglePlayMode()
+        PreferenceStore.shared.set(snapshot.playMode, for: PreferenceKeys.playMode)
+        publish()
+        persistQueue()
+    }
     func toggleFavorite(_ trackID: String) { queueState.toggleFavorite(trackID); publish() }
     func selectQuality(_ option: AudioQualityOption) {
         guard snapshot.selectedQuality != option || currentPreferredQuality != nil else { return }
         synchronizePosition()
         queueState.selectQuality(option)
-        UserDefaults.standard.set(option.rawValue, forKey: "pisa.playback.defaultQuality.\(environment.rawValue)")
+        PreferenceStore.shared.set(option, for: PreferenceKeys.defaultQuality(environment))
         if let source = snapshotTrackSource, !["local", "cloud"].contains(source) {
             switchQuality(key: nil, source: source)
         } else { publish() }
@@ -188,7 +206,7 @@ final class NativePlaybackService: PlaybackService {
 
     private func saveQuality(_ key: String?, source: String) {
         qualityPreferences[source] = key
-        UserDefaults.standard.set(qualityPreferences, forKey: qualityPreferencesKey)
+        PreferenceStore.shared.set(qualityPreferences, for: qualityPreferencesKey)
     }
 
     /// 先取得新档位链接，成功后才替换当前 AVPlayerItem，保留 Session 与最新进度。
@@ -224,7 +242,7 @@ final class NativePlaybackService: PlaybackService {
                 self.activeLink = result.url
                 self.qualityKey = result.qualityKey
                 self.qualityLabel = result.qualityLabel
-                self.audio.load(result.url)
+                self.loadMedia(result, track: track)
                 self.publish(position: position)
             } catch {
                 guard self.qualityRequestID == id, self.generation == expected, !Task.isCancelled else { return }
@@ -238,6 +256,7 @@ final class NativePlaybackService: PlaybackService {
     func updateTuning(_ tuning: PlaybackTuning) {
         // AVPlayer 提供保音高倍速；独立升降调需后续 DSP 音频处理。
         queueState.updateTuning(.init(speed: tuning.speed, pitchSemitones: 0))
+        PreferenceStore.shared.set(snapshot.tuning, for: PreferenceKeys.tuning)
         audio.updateSpeed(snapshot.tuning.speed); publish()
     }
     func setSleepTimer(_ minutes: Int?) {
@@ -253,9 +272,22 @@ final class NativePlaybackService: PlaybackService {
     func setVolume(_ volume: Double) {
         queueState.setVolume(volume)
         audio.setVolume(snapshot.volume)
+        PreferenceStore.shared.set(snapshot.volume, for: PreferenceKeys.volume)
         observer?(snapshot)
     }
-    func updateFlowBackgroundConfig(_ config: FlowBackgroundConfig) { queueState.updateFlowBackgroundConfig(config); publish() }
+    func updateFlowBackgroundConfig(_ config: FlowBackgroundConfig) {
+        queueState.updateFlowBackgroundConfig(config)
+        PreferenceStore.shared.set(snapshot.flowBackgroundConfig, for: PreferenceKeys.flowBackground)
+        publish()
+    }
+
+    private func restorePlaybackPreferences() {
+        let preferences = PreferenceStore.shared
+        queueState.setPlayMode(preferences.value(PreferenceKeys.playMode))
+        queueState.updateTuning(preferences.value(PreferenceKeys.tuning))
+        queueState.setVolume(preferences.value(PreferenceKeys.volume))
+        queueState.updateFlowBackgroundConfig(preferences.value(PreferenceKeys.flowBackground))
+    }
 
     private func cancelLyrics() {
         lyricTask?.cancel(); lyricTask = nil
@@ -323,12 +355,24 @@ final class NativePlaybackService: PlaybackService {
                 let active = identityProvider()
                 guard generation == expected, snapshot.currentTrack?.id == track.id, active.userID == scope.userID, active.generation == scope.generation else { return }
                 activeLink = result.url; qualityKey = result.qualityKey; qualityLabel = result.qualityLabel; phase = .preparing
-                audio.load(result.url); publish(position: pendingSeek)
+                loadMedia(result, track: track); publish(position: pendingSeek)
             } catch is CancellationError {} catch {
                 guard generation == expected else { return }
                 fail(error.localizedDescription)
             }
         }
+    }
+
+    private func loadMedia(_ result: ResolvedPlaybackLink, track: TrackSummary) {
+        let descriptor: AudioCacheDescriptor?
+        if PreferenceStore.shared.value(PreferenceKeys.audioCacheEnabled),
+           let source = track.syncSource, !["local", "cloud"].contains(source),
+           let id = track.syncID, let quality = result.qualityKey,
+           quality.hasPrefix(source + ":") || (source == "wy" && (quality.hasPrefix("wy-level:") || quality.hasPrefix("wy-br:"))),
+           result.url.scheme == "https" {
+            descriptor = .init(identity: "\(environment.rawValue)|\(identityProvider().userID ?? "guest")|\(source)|\(id)|\(quality)")
+        } else { descriptor = nil }
+        audio.load(result.url, cache: descriptor)
     }
 
     private func cancelMedia() {
@@ -356,7 +400,13 @@ final class NativePlaybackService: PlaybackService {
             else { skip(by: 1) }
         case .failed:
             guard phase == .ready || phase == .preparing else { return }
-            if let rollback = qualityRollback { restoreQuality(rollback) }
+            if audio.usesCacheLoader, let url = activeLink {
+                // Range 或媒体类型不兼容时立即退回原生 AVPlayer，保留进度和音质。
+                pendingSeek = pendingSeek ?? snapshot.elapsed
+                phase = .preparing
+                audio.load(url)
+                publish(position: pendingSeek)
+            } else if let rollback = qualityRollback { restoreQuality(rollback) }
             else { retryInitialMediaOrFail() }
         }
     }
@@ -440,6 +490,7 @@ final class NativePlaybackService: PlaybackService {
             failure: failure, qualityKey: qualityKey)
         let now = ProcessInfo.processInfo.systemUptime
         clockSampleUptime = now
+        if isReady, requested, state.playing, now - lastQueueSave >= 10 { persistQueue() }
         if notify {
             observer?(snapshot)
             if refreshSystemControls || now - lastSystemPublication >= 2 {
@@ -449,8 +500,16 @@ final class NativePlaybackService: PlaybackService {
         }
     }
 
+    private func persistQueue(replaceTracks: Bool = false, includeHistory: Bool = false) {
+        queueState.persistCurrent(replaceTracks: replaceTracks, includeHistory: includeHistory)
+        lastQueueSave = ProcessInfo.processInfo.systemUptime
+    }
+
     private func configureSystemControls() {
         #if canImport(UIKit)
+        notificationObservers.append(NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.synchronizePosition(); self?.persistQueue() }
+        })
         let commands = MPRemoteCommandCenter.shared()
         commands.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.setPlayback(true) }; return .success }
         commands.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.setPlayback(false) }; return .success }
@@ -500,7 +559,7 @@ final class NativePlaybackService: PlaybackService {
             let candidates = track.artworkReference?.candidates(size: 720) ?? track.remoteArtworkURL.map { [$0] } ?? []
             if !candidates.isEmpty {
                 mediaArtworkTask = Task { [weak self] in
-                    guard let image = await ArtworkLoader.shared.image(candidates: candidates, size: 720),
+                    guard let image = await ArtworkLoader.shared.image(candidates: candidates, size: 720, publicArtwork: track.artworkReference?.permitsPublicCache == true),
                           let self, !Task.isCancelled, self.snapshot.currentTrack?.id == track.id else { return }
                     self.mediaArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                     self.updateSystemNowPlaying()

@@ -10,8 +10,8 @@ struct SettingsPersonalSections: View {
 
     @State private var logoutDialog: PisaDialog?
 
-    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
-    @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
+    @StoredPreference(PreferenceKeys.appearance) private var appearance
+    @StoredPreference(PreferenceKeys.phonePreviewEnabled) private var phonePreviewEnabled
 
     var body: some View {
         switch category {

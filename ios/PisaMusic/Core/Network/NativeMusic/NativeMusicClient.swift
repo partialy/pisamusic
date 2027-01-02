@@ -5,7 +5,6 @@ import Foundation
 /// 仅访问白名单 HTTPS 官方域名，不携带任何账号凭据或系统 Token，也不自动跟随重定向。
 nonisolated final class NativeMusicClient: Sendable {
     private static let maxResponseBytes = 8 * 1024 * 1024
-    private static let deviceIDKey = "pisa.native_music.device_id.v1"
     private static let topCardFakem = "60f7ebf1f812edbac3c63a7310001701760f"
     private static let topCardUserInfo = "a0c35cd40af564444b5584c2754dedec"
 
@@ -15,14 +14,9 @@ nonisolated final class NativeMusicClient: Sendable {
 
     init(transport: APITransport = APITransport(), defaults: UserDefaults = .standard) {
         self.transport = transport
-        if let saved = defaults.string(forKey: Self.deviceIDKey),
-           NativeMusicCrypto.isHex32(saved, lowercaseOnly: true) {
-            self.deviceID = saved
-        } else {
-            let generated = (try? NativeMusicCrypto.randomString(length: 32, alphabet: "0123456789abcdef"))
+        self.deviceID = PreferenceStore.nativeMusicDeviceID(defaults: defaults) {
+            (try? NativeMusicCrypto.randomString(length: 32, alphabet: "0123456789abcdef"))
                 ?? NativeMusicCrypto.md5Hex(UUID().uuidString)
-            defaults.set(generated, forKey: Self.deviceIDKey)
-            self.deviceID = generated
         }
         self.mid = NativeMusicCrypto.kgMid(guid: self.deviceID)
     }
