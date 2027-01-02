@@ -33,12 +33,13 @@ struct PlaybackSnapshot: Equatable {
         return queue[index]
     }
 
-    /// 高频时钟采样不应触发整棵页面树刷新。
+    /// 时钟和音量独立更新，页面按需观察。
     func presentationEquals(_ other: Self) -> Bool {
         var lhs = self, rhs = other
         lhs.elapsed = 0; rhs.elapsed = 0
         lhs.updatedAt = .distantPast; rhs.updatedAt = .distantPast
         lhs.clockSampleUptime = nil; rhs.clockSampleUptime = nil
+        lhs.volume = 0; rhs.volume = 0
         return lhs == rhs
     }
 

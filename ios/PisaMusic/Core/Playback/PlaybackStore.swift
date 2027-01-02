@@ -9,6 +9,7 @@ final class PlaybackStore {
     let isNative: Bool
     private var presentationSnapshot: PlaybackSnapshot
     @ObservationIgnored private var clockSnapshot: PlaybackSnapshot
+    private(set) var volume: Double
     var snapshot: PlaybackSnapshot {
         _ = presentationSnapshot.clockRevision
         return clockSnapshot
@@ -23,6 +24,7 @@ final class PlaybackStore {
         let initial = service.snapshot
         presentationSnapshot = initial
         clockSnapshot = initial
+        volume = initial.volume
         self.service.observe { [weak self] snapshot in
             guard let self else { return }
             let newFailure = snapshot.failure.flatMap { $0.id != self.snapshot.failure?.id ? $0 : nil }
@@ -33,6 +35,7 @@ final class PlaybackStore {
 
     private func accept(_ next: PlaybackSnapshot) {
         clockSnapshot = next
+        if volume != next.volume { volume = next.volume }
         if !isNative || !presentationSnapshot.presentationEquals(next) { presentationSnapshot = next }
     }
 
@@ -61,7 +64,6 @@ final class PlaybackStore {
     var selectedQuality: AudioQualityOption { snapshot.selectedQuality }
     var tuning: PlaybackTuning { snapshot.tuning }
     var sleepTimerMinutes: Int? { snapshot.sleepTimerMinutes }
-    var volume: Double { snapshot.volume }
     var flowBackgroundConfig: FlowBackgroundConfig { snapshot.flowBackgroundConfig }
     var lastSwitchDirection: TrackSwitchDirection { snapshot.lastSwitchDirection }
     var switchRevision: Int { snapshot.switchRevision }

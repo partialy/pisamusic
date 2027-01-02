@@ -23,19 +23,18 @@ struct AppleTransportControlsView: View {
     var onToggleLyrics: () -> Void
     var onOpenQueue: () -> Void
 
-    @State private var isScrubbing = false
-    @State private var scrubFraction: Double = 0
-
     var body: some View {
         VStack(spacing: 0) {
-            progressSection
+            PlayerProgressControl(
+                remainingTimeMode: $remainingTimeMode, onSliderActiveChanged: onSliderActiveChanged,
+                onOpenQuality: onOpenQuality, onOpenTuning: onOpenTuning)
                 .opacity(progressBarAlpha)
 
             transportRow
                 .padding(.top, 10)
                 .opacity(transportAlpha)
 
-            volumeRow
+            PlayerVolumeControl(onSliderActiveChanged: onSliderActiveChanged)
                 .padding(.top, 8)
                 .opacity(volumeAlpha)
 
@@ -46,82 +45,6 @@ struct AppleTransportControlsView: View {
             }
         }
         .foregroundStyle(.white)
-    }
-
-    private var progressSection: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            let duration = max(playback.currentTrack?.duration ?? 0, 0)
-            let livePosition = playback.position(at: context.date)
-            let currentPosition = isScrubbing ? scrubFraction * duration : livePosition
-            let fraction = duration > 0 ? (isScrubbing ? scrubFraction : livePosition / duration) : 0
-
-            VStack(spacing: 2) {
-                AppleCapsuleSlider(
-                    value: fraction,
-                    isEnabled: duration > 0,
-                    onTouchActiveChanged: { active in
-                        if !active { isScrubbing = false }
-                        onSliderActiveChanged?(active)
-                    },
-                    onScrubStart: { start in
-                        isScrubbing = true
-                        scrubFraction = start
-                    },
-                    onScrubMove: { move in
-                        scrubFraction = move
-                    },
-                    onScrubEnd: { end in
-                        isScrubbing = false
-                        if duration > 0 {
-                            playback.seek(to: end * duration)
-                        }
-                    }
-                )
-
-                HStack {
-                    Text(formatTime(currentPosition))
-                        .font(.system(size: 12, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.62))
-
-                    Spacer()
-
-                    Button(action: onOpenQuality) {
-                        Text(playback.qualityBadgeText)
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundStyle(.white.opacity(0.88))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3)
-                            .background(.white.opacity(0.16), in: Capsule())
-                    }
-                    .buttonStyle(PressScaleButtonStyle(pressedScale: 0.92))
-                    .accessibilityLabel("切换音质，当前\(playback.qualityBadgeText)")
-
-                    Spacer()
-
-                    Button {
-                        remainingTimeMode.toggle()
-                    } label: {
-                        Text(remainingTimeMode && duration > 0
-                             ? "-\(formatTime(max(0, duration - currentPosition)))"
-                             : formatTime(duration))
-                            .font(.system(size: 12, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.62))
-                    }
-                    .buttonStyle(PressScaleButtonStyle(pressedScale: 0.92))
-                    .accessibilityLabel(remainingTimeMode ? "显示总时长" : "显示剩余时间")
-                }
-
-                if let tuningBadge = playback.tuning.badgeText {
-                    Button(action: onOpenTuning) {
-                        Text(tuningBadge)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.66))
-                            .padding(.top, 2)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-        }
     }
 
     private var transportRow: some View {
@@ -198,31 +121,6 @@ struct AppleTransportControlsView: View {
         .frame(height: roomyTransport ? 66 : 62)
     }
 
-    private var volumeRow: some View {
-        HStack(spacing: 10) {
-            PisaIcon("speaker.fill", size: 20)
-                .foregroundStyle(.white.opacity(0.58))
-
-            AppleCapsuleSlider(
-                value: playback.volume,
-                isEnabled: true,
-                onTouchActiveChanged: { active in
-                    onSliderActiveChanged?(active)
-                },
-                onScrubMove: { fraction in
-                    playback.setVolume(fraction)
-                },
-                onScrubEnd: { fraction in
-                    playback.setVolume(fraction)
-                }
-            )
-
-            PisaIcon("speaker.wave.3.fill", size: 20)
-                .foregroundStyle(.white.opacity(0.62))
-        }
-        .frame(height: 30)
-    }
-
     private var utilityRow: some View {
         HStack {
             utilityButton(
@@ -280,9 +178,126 @@ struct AppleTransportControlsView: View {
         .accessibilityLabel(label)
         .accessibilityAddTraits(active ? .isSelected : [])
     }
+}
+
+private struct PlayerProgressControl: View {
+    @Environment(PlaybackStore.self) private var playback
+    @Binding var remainingTimeMode: Bool
+    var onSliderActiveChanged: ((Bool) -> Void)?
+    let onOpenQuality: () -> Void
+    let onOpenTuning: () -> Void
+
+    @State private var isScrubbing = false
+    @State private var scrubFraction: Double = 0
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.25)) { context in
+            let duration = max(playback.currentTrack?.duration ?? 0, 0)
+            let livePosition = playback.position(at: context.date)
+            let currentPosition = isScrubbing ? scrubFraction * duration : livePosition
+            let fraction = duration > 0 ? (isScrubbing ? scrubFraction : livePosition / duration) : 0
+
+            VStack(spacing: 2) {
+                AppleCapsuleSlider(
+                    value: fraction,
+                    isEnabled: duration > 0,
+                    onTouchActiveChanged: { active in
+                        if !active { isScrubbing = false }
+                        onSliderActiveChanged?(active)
+                    },
+                    onScrubStart: { start in
+                        isScrubbing = true
+                        scrubFraction = start
+                    },
+                    onScrubMove: { move in
+                        scrubFraction = move
+                    },
+                    onScrubEnd: { end in
+                        isScrubbing = false
+                        if duration > 0 {
+                            playback.seek(to: end * duration)
+                        }
+                    }
+                )
+
+                HStack {
+                    Text(formatTime(currentPosition))
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.62))
+
+                    Spacer()
+
+                    Button(action: onOpenQuality) {
+                        Text(playback.qualityBadgeText)
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.88))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 3)
+                            .background(.white.opacity(0.16), in: Capsule())
+                    }
+                    .buttonStyle(PressScaleButtonStyle(pressedScale: 0.92))
+                    .accessibilityLabel("切换音质，当前\(playback.qualityBadgeText)")
+
+                    Spacer()
+
+                    Button {
+                        remainingTimeMode.toggle()
+                    } label: {
+                        Text(remainingTimeMode && duration > 0
+                             ? "-\(formatTime(max(0, duration - currentPosition)))"
+                             : formatTime(duration))
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.62))
+                    }
+                    .buttonStyle(PressScaleButtonStyle(pressedScale: 0.92))
+                    .accessibilityLabel(remainingTimeMode ? "显示总时长" : "显示剩余时间")
+                }
+
+                if let tuningBadge = playback.tuning.badgeText {
+                    Button(action: onOpenTuning) {
+                        Text(tuningBadge)
+                            .font(.system(size: 10.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.66))
+                            .padding(.top, 2)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
 
     private func formatTime(_ seconds: TimeInterval) -> String {
         let total = Int(max(0, seconds))
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+}
+
+private struct PlayerVolumeControl: View {
+    @Environment(PlaybackStore.self) private var playback
+    var onSliderActiveChanged: ((Bool) -> Void)?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            PisaIcon("speaker.fill", size: 20)
+                .foregroundStyle(.white.opacity(0.58))
+
+            AppleCapsuleSlider(
+                value: playback.volume,
+                isEnabled: true,
+                onTouchActiveChanged: { active in
+                    onSliderActiveChanged?(active)
+                },
+                onScrubMove: { fraction in
+                    playback.setVolume(fraction)
+                },
+                onScrubEnd: { fraction in
+                    playback.setVolume(fraction)
+                }
+            )
+
+            PisaIcon("speaker.wave.3.fill", size: 20)
+                .foregroundStyle(.white.opacity(0.62))
+        }
+        .frame(height: 30)
     }
 }

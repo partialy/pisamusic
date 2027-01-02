@@ -11,7 +11,7 @@ final class AVPlayerAudioEngine {
         let waiting: Bool
         let ready: Bool
     }
-    enum Event { case ready, changed, ended, failed }
+    enum Event { case ready, changed, clockSample, ended, failed }
 
     private let player = AVPlayer()
     private let session: PlaybackAudioSession
@@ -33,7 +33,7 @@ final class AVPlayerAudioEngine {
             Task { @MainActor in self?.onEvent?(.changed) }
         }
         timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.20, preferredTimescale: 600), queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.onEvent?(.changed) }
+            MainActor.assumeIsolated { self?.onEvent?(.clockSample) }
         }
     }
 

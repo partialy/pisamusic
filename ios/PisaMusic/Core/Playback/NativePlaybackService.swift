@@ -16,6 +16,7 @@ final class NativePlaybackService: PlaybackService {
     private var lyricState: PlaybackLyricState = .idle
     private var playbackSessionID: UUID?
     private var clockSampleUptime: TimeInterval?
+    private var lastSystemPublication = -Double.infinity
     private let audio: AVPlayerAudioEngine
     private let environment: APIEnvironment
     private var observer: ((PlaybackSnapshot) -> Void)?
@@ -161,7 +162,11 @@ final class NativePlaybackService: PlaybackService {
             }
         }
     }
-    func setVolume(_ volume: Double) { queueState.setVolume(volume); audio.setVolume(snapshot.volume); publish() }
+    func setVolume(_ volume: Double) {
+        queueState.setVolume(volume)
+        audio.setVolume(snapshot.volume)
+        observer?(snapshot)
+    }
     func updateFlowBackgroundConfig(_ config: FlowBackgroundConfig) { queueState.updateFlowBackgroundConfig(config); publish() }
 
     private func cancelLyrics() {
@@ -240,6 +245,8 @@ final class NativePlaybackService: PlaybackService {
             else { pendingSeek = nil; if requested { startAudio() } else { publish() } }
         case .changed:
             if phase == .ready || phase == .preparing { publish(position: seeking || phase == .preparing ? pendingSeek : nil) }
+        case .clockSample:
+            if phase == .ready { publish(position: seeking ? pendingSeek : nil, refreshSystemControls: false) }
         case .ended:
             guard phase == .ready, requested else { return }
             if snapshot.playMode == .single { begin(position: 0, play: true) }
@@ -306,7 +313,9 @@ final class NativePlaybackService: PlaybackService {
         if phase == .ready { publish(position: pendingSeek ?? audio.state.position, notify: false) }
     }
 
-    private func publish(position: TimeInterval? = nil, notify: Bool = true) {
+    private func publish(
+        position: TimeInterval? = nil, notify: Bool = true, refreshSystemControls: Bool = true
+    ) {
         let state = audio.state
         let isReady = phase == .ready
         let elapsed = position ?? pendingSeek ?? (isReady ? state.position : snapshot.elapsed)
@@ -314,8 +323,15 @@ final class NativePlaybackService: PlaybackService {
         queueState.synchronize(position: elapsed, duration: isReady ? state.duration : nil,
             playing: isReady && requested && state.playing && !seeking, requested: requested, buffering: buffering,
             failure: failure, qualityKey: qualityKey)
-        clockSampleUptime = ProcessInfo.processInfo.systemUptime
-        if notify { observer?(snapshot); updateSystemNowPlaying() }
+        let now = ProcessInfo.processInfo.systemUptime
+        clockSampleUptime = now
+        if notify {
+            observer?(snapshot)
+            if refreshSystemControls || now - lastSystemPublication >= 2 {
+                lastSystemPublication = now
+                updateSystemNowPlaying()
+            }
+        }
     }
 
     private func configureSystemControls() {
