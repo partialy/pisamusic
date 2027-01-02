@@ -6,6 +6,7 @@ struct PisaMusicApp: App {
     @State private var localPlaylists: LibraryPlaylistStore
     @State private var localMusic: LocalMusicStore
     @State private var downloadManager: DownloadManager?
+    @State private var dialogs = AppDialogQueue()
     @StoredPreference(PreferenceKeys.appearance) private var appearance
     private let account: AccountSessionStore?
     private let catalog: any MusicCatalogRepository
@@ -58,6 +59,7 @@ struct PisaMusicApp: App {
         WindowGroup {
             ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, cloudRepository: cloudRepository, searchRepository: searchRepository, localMusicStore: localMusic, libraryPlaylistStore: localPlaylists, downloadManager: downloadManager, account: account)
                 .environment(playback)
+                .environment(dialogs)
                 .preferredColorScheme(appearance.colorScheme)
         }
     }

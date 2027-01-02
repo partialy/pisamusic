@@ -13,7 +13,6 @@ final class AppBootstrapStore {
     private(set) var pendingAgreement: StartupAgreement?
     @ObservationIgnored private var observedIdentity: Int?
     @ObservationIgnored private var snapshotIdentity: Int?
-    @ObservationIgnored private var presentedAnnouncements: Set<String> = []
     @ObservationIgnored private weak var account: AccountSessionStore?
     @ObservationIgnored private let device: DeviceIdentityService
     @ObservationIgnored private let environment: APIEnvironment
@@ -109,12 +108,11 @@ final class AppBootstrapStore {
         pendingAgreement = nil
     }
 
-    func claimStartupAnnouncement() -> StartupAnnouncement? {
-        // 服务端排序决定首页优先项，关闭后不轮播剩余历史公告。
+    var startupAnnouncement: StartupAnnouncement? {
+        // 展示由应用队列认领，关闭后只记下服务端排序中的首条公告。
         guard isReady, pendingAgreement == nil,
               let item = startupSnapshot?.announcements.lazy.compactMap(StartupAnnouncement.init).first,
-              !PreferenceStore.shared.value(PreferenceKeys.readAnnouncements(environment)).contains(item.id),
-              presentedAnnouncements.insert(item.id).inserted else { return nil }
+              !PreferenceStore.shared.value(PreferenceKeys.readAnnouncements(environment)).contains(item.id) else { return nil }
         return item
     }
 

@@ -30,14 +30,14 @@ struct ContentView: View {
     @State private var accountSession: AccountSessionStore
     @State private var accountLibrary: AccountLibraryStore
     @Environment(PlaybackStore.self) private var playback
+    @Environment(AppDialogQueue.self) private var sharedDialogs: AppDialogQueue?
     @State private var redemption = RedemptionStore()
     @State private var thirdPartyAccounts = ThirdPartyAccountStore()
     @State private var cardNotifications = PisaCardNotificationCenter()
     @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
-    @State private var startupAnnouncement: PisaDialog?
-    @State private var pendingGuestPlaybackQuota: String?
-    @State private var guestPlaybackQuotaDialog: PisaDialog?
+    @State private var previewDialogs = AppDialogQueue()
+    @State private var pendingQuotaLogin = false
     @State private var startupAgreement: StartupAgreement?
     @State private var startupAgreementVisible = false
     @State private var trackDetail: TrackDetailPresentation?
@@ -78,17 +78,29 @@ struct ContentView: View {
         isPhonePreviewActive || UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact
     }
 
-    private var canShowStartupAnnouncement: Bool {
-        scenePhase == .active && bootstrapStore?.isReady == true &&
-            bootstrapStore?.pendingAgreement == nil && !startupAgreementVisible &&
-            router.selectedTab == .home && router.activeRoute == nil && router.detailDrawerRoute == nil &&
-            !router.settingsPresented && !router.contactAuthorPresented && router.accountCard == nil &&
-            addTracks == nil && trackDetail == nil && !presentation.isActive && !presentation.isTransitioning
+    private var dialogs: AppDialogQueue { sharedDialogs ?? previewDialogs }
+
+    private var canShowQueuedDialog: Bool {
+        bootstrapStore?.pendingAgreement == nil && startupAgreement == nil && !startupAgreementVisible &&
+            router.accountCard == nil && addTracks == nil && trackDetail == nil && downloadRequest == nil &&
+            downloadManager?.quotaAlert == nil && largeDownloadDialog == nil
     }
 
-    var body: some View {
+    private var canShowStartupAnnouncement: Bool {
+        canShowQueuedDialog &&
+            router.selectedTab == .home && router.activeRoute == nil && router.detailDrawerRoute == nil &&
+            !router.settingsPresented && !router.contactAuthorPresented &&
+            !presentation.isActive && !presentation.isTransitioning
+    }
+
+    private var canOpenQuotaLogin: Bool {
+        pendingQuotaLogin && scenePhase == .active && !accountSession.hasRealSession &&
+            !presentation.isActive && !presentation.isTransitioning && canShowQueuedDialog
+    }
+
+    private var navigationContent: some View {
         @Bindable var router = router
-        PhoneLayoutPreviewHost(enabled: isPhonePreviewActive, onExit: {
+        return PhoneLayoutPreviewHost(enabled: isPhonePreviewActive, onExit: {
             phonePreviewEnabled = false
         }) {
             PlayerPresentationHost {
@@ -127,6 +139,10 @@ struct ContentView: View {
         .environment(thirdPartyAccounts)
         .environment(cardNotifications)
         .environment(contactAuthor)
+    }
+
+    private var modalContent: some View {
+        navigationContent
         .sheet(item: $startupAgreement, onDismiss: { startupAgreementVisible = false }) { agreement in
             NavigationStack {
                 ScrollView {
@@ -198,13 +214,36 @@ struct ContentView: View {
                 TrackDetailContent(track: detail.track, contextSource: detail.contextSource)
             }
         }
-        .pisaDialog($startupAnnouncement)
-        .pisaDialog($guestPlaybackQuotaDialog)
+    }
+
+    private var queuedDialogHost: some View {
+        AppDialogHost(queue: dialogs, isSceneActive: scenePhase == .active,
+                      allowsAnnouncement: canShowStartupAnnouncement,
+                      allowsQuota: canShowQueuedDialog && !accountSession.hasRealSession && !pendingQuotaLogin,
+                      isGuest: !accountSession.hasRealSession, makeDialog: makeQueuedDialog)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+    }
+
+    var body: some View {
+        modalContent
+        .background {
+            queuedDialogHost
+        }
         .onChange(of: bootstrapStore?.startupSnapshot, initial: true) { _, snapshot in
             if bootstrapStore != nil { rootSidebar.applyStartup(snapshot) }
-            presentStartupAnnouncement()
         }
-        .onChange(of: canShowStartupAnnouncement, initial: true) { _, _ in presentStartupAnnouncement() }
+        .onChange(of: bootstrapStore?.startupAnnouncement, initial: true) { _, announcement in
+            dialogs.updateAnnouncement(announcement)
+        }
+        .onChange(of: accountSession.hasRealSession ? nil : playback.guestPlaybackQuota, initial: true) { _, _ in
+            dialogs.updateGuestQuota(accountSession.hasRealSession ? nil : playback.guestPlaybackQuota)
+        }
+        .onChange(of: canOpenQuotaLogin) { _, canOpen in
+            guard canOpen else { return }
+            pendingQuotaLogin = false
+            openAccount()
+        }
         .onChange(of: bootstrapStore?.lastError?.localizedDescription) { _, _ in
             if let error = bootstrapStore?.lastError as? APIError, error.blocksStartup {
                 cardNotifications.post(.init(title: "启动提示", message: error.localizedDescription, tone: .error, duration: nil))
@@ -225,28 +264,16 @@ struct ContentView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
-                presentGuestPlaybackQuotaIfPossible()
                 Task { await bootstrapStore?.refreshIfStale() }
             }
         }
         .onChange(of: accountSession.hasRealSession) { _, signedIn in
-            if signedIn {
-                pendingGuestPlaybackQuota = nil
-                guestPlaybackQuotaDialog = nil
-            }
+            if signedIn { pendingQuotaLogin = false }
         }
         .task(id: accountSession.identityGeneration) {
             downloadManager?.accountDidChange()
-            if accountSession.hasRealSession {
-                pendingGuestPlaybackQuota = nil
-                guestPlaybackQuotaDialog = nil
-            }
             playback.configureAccountLibrary(accountLibrary, playbackFeedback: { text, success in
                 message = .init(text, tone: success ? .info : .error)
-            }, guestPlaybackQuota: { text in
-                guard !accountSession.hasRealSession else { return }
-                pendingGuestPlaybackQuota = text
-                presentGuestPlaybackQuotaIfPossible()
             }) { text, success in
                 message = .init(text, tone: success ? .success : .error)
             }
@@ -293,27 +320,19 @@ struct ContentView: View {
         #endif
     }
 
-    private func presentStartupAnnouncement() {
-        guard canShowStartupAnnouncement, startupAnnouncement == nil,
-              let bootstrapStore, let announcement = bootstrapStore.claimStartupAnnouncement() else { return }
-        startupAnnouncement = .init(title: "公告", message: announcement.text, confirmTitle: announcement.confirmText,
-            cancelTitle: nil, onDismiss: { bootstrapStore.markAnnouncementRead(announcement.id) }, onConfirm: {})
-    }
-
-    private func presentGuestPlaybackQuotaIfPossible() {
-        guard scenePhase == .active, !accountSession.hasRealSession, guestPlaybackQuotaDialog == nil,
-              let text = pendingGuestPlaybackQuota else { return }
-        pendingGuestPlaybackQuota = nil
-        guestPlaybackQuotaDialog = .init(
-            title: "播放次数已用完",
-            message: text,
-            confirmTitle: "去登录",
-            cancelTitle: "取消",
-            onConfirm: {
-                if presentation.isActive { presentation.dismiss() }
-                openAccount()
-            }
-        )
+    private func makeQueuedDialog(_ item: AppDialogQueue.Item) -> PisaDialog {
+        switch item {
+        case .announcement(let announcement):
+            return .init(title: "公告", message: announcement.text, confirmTitle: announcement.confirmText,
+                         cancelTitle: nil, onDismiss: { bootstrapStore?.markAnnouncementRead(announcement.id) }, onConfirm: {})
+        case .guestQuota(let failure):
+            return .init(title: "播放次数已用完", message: failure.message, confirmTitle: "去登录",
+                         cancelTitle: "取消", onConfirm: {
+                             guard !accountSession.hasRealSession else { return }
+                             pendingQuotaLogin = true
+                             if presentation.isActive { presentation.dismiss() }
+                         })
+        }
     }
 
     private func openAccount() {

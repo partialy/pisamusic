@@ -59,7 +59,7 @@ struct StartupRequest: Encodable {
 }
 
 /// 启动公告沿用 PM Doc 文本块，原始协议仍由 StartupSnapshot 保留。
-nonisolated struct StartupAnnouncement: Identifiable, Sendable {
+nonisolated struct StartupAnnouncement: Identifiable, Equatable, Sendable {
     let id: String
     let text: String
     let confirmText: String

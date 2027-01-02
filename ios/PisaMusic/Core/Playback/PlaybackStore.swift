@@ -19,7 +19,6 @@ final class PlaybackStore {
     private var accountLibrary: AccountLibraryStore?
     @ObservationIgnored private var favoriteFeedback: ((String, Bool) -> Void)?
     @ObservationIgnored private var playbackFeedback: ((String, Bool) -> Void)?
-    @ObservationIgnored private var guestPlaybackQuotaHandler: ((String) -> Void)?
     @ObservationIgnored private var announcedTrackID: String?
 
     init(service: any PlaybackService, qualityRepository: (any SongQualityLoading)? = nil, bootstrapStore: AppBootstrapStore? = nil) {
@@ -36,12 +35,8 @@ final class PlaybackStore {
             guard let self else { return }
             let newFailure = snapshot.failure.flatMap { $0.id != self.snapshot.failure?.id ? $0 : nil }
             self.accept(snapshot)
-            if let newFailure {
-                if newFailure.kind == .guestPlaybackQuotaExceeded {
-                    self.guestPlaybackQuotaHandler?(newFailure.message)
-                } else {
-                    self.playbackFeedback?(newFailure.message, false)
-                }
+            if let newFailure, newFailure.kind != .guestPlaybackQuotaExceeded {
+                self.playbackFeedback?(newFailure.message, false)
             }
         }
     }
@@ -74,6 +69,10 @@ final class PlaybackStore {
     var wantsPlayback: Bool { snapshot.wantsPlayback }
     var isBuffering: Bool { snapshot.isBuffering }
     var playbackFailure: PlaybackFailure? { snapshot.failure }
+    var guestPlaybackQuota: PlaybackFailure? {
+        guard let failure = presentationSnapshot.failure, failure.kind == .guestPlaybackQuotaExceeded else { return nil }
+        return failure
+    }
     var effectiveQualityKey: String? { snapshot.effectiveQualityKey }
     var qualityBadgeText: String {
         if let key = effectiveQualityKey { return PlaybackQualityRouter.badge(key, label: snapshot.effectiveQualityLabel) }
@@ -103,11 +102,10 @@ final class PlaybackStore {
     var lastSwitchDirection: TrackSwitchDirection { snapshot.lastSwitchDirection }
     var switchRevision: Int { snapshot.switchRevision }
 
-    func configureAccountLibrary(_ library: AccountLibraryStore, playbackFeedback: ((String, Bool) -> Void)? = nil, guestPlaybackQuota: ((String) -> Void)? = nil, feedback: ((String, Bool) -> Void)? = nil) {
+    func configureAccountLibrary(_ library: AccountLibraryStore, playbackFeedback: ((String, Bool) -> Void)? = nil, feedback: ((String, Bool) -> Void)? = nil) {
         accountLibrary = library
         favoriteFeedback = feedback
         self.playbackFeedback = playbackFeedback
-        self.guestPlaybackQuotaHandler = guestPlaybackQuota
         service.configureIdentity { [weak library] in library?.playbackIdentity ?? .init() }
         accept(service.snapshot)
     }
