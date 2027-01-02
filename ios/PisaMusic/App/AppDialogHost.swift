@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// 用所属窗口的原生呈现控制器消费队列，上一弹窗实际关闭后才认领下一条。
 struct AppDialogHost: UIViewRepresentable {
@@ -49,6 +50,8 @@ struct AppDialogHost: UIViewRepresentable {
         private var presented: Presented?
         private var updateTask: Task<Void, Never>?
         private var gainedFocus = false
+        private weak var observedWindow: UIWindow?
+        private lazy var interactionProbe = WindowInteractionProbe { [weak self] in self?.focusChanged() }
 
         func update(_ configuration: AppDialogHost) {
             self.configuration = configuration
@@ -58,7 +61,10 @@ struct AppDialogHost: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             NotificationCenter.default.removeObserver(self)
+            observedWindow?.removeGestureRecognizer(interactionProbe)
+            observedWindow = window
             if let window, let scene = window.windowScene {
+                window.addGestureRecognizer(interactionProbe)
                 let center = NotificationCenter.default
                 center.addObserver(self, selector: #selector(focusChanged), name: UIWindow.didBecomeKeyNotification, object: window)
                 center.addObserver(self, selector: #selector(windowChanged), name: UIWindow.didResignKeyNotification, object: window)
@@ -73,7 +79,10 @@ struct AppDialogHost: UIViewRepresentable {
             scheduleUpdate()
         }
 
-        @objc private func windowChanged() { scheduleUpdate() }
+        @objc private func windowChanged() {
+            gainedFocus = false
+            scheduleUpdate()
+        }
 
         private func scheduleUpdate(after delay: Duration = .zero) {
             updateTask?.cancel()
@@ -92,7 +101,7 @@ struct AppDialogHost: UIViewRepresentable {
             let eligible = configuration.isSceneActive && window?.isKeyWindow == true &&
                 window?.windowScene?.activationState == .foregroundActive
             queue.updateWindow(id, eligible: eligible, focused: gainedFocus)
-            gainedFocus = false
+            if eligible { gainedFocus = false }
             let ownsPresentation = eligible && queue.foregroundWindowID == id
 
             if let shown = presented {
@@ -171,6 +180,8 @@ struct AppDialogHost: UIViewRepresentable {
         func detach() {
             updateTask?.cancel()
             NotificationCenter.default.removeObserver(self)
+            observedWindow?.removeGestureRecognizer(interactionProbe)
+            observedWindow = nil
             guard let queue = configuration?.queue else { return }
             configuration = nil
             queue.updateWindow(id, eligible: false)
@@ -180,5 +191,23 @@ struct AppDialogHost: UIViewRepresentable {
                 complete(shown, queue: queue, interrupted: shown.action == nil)
             }
         }
+    }
+}
+
+/// iPad 并排窗口可能都拥有场景级 key window，用最近一次交互决定弹窗的归属。
+private final class WindowInteractionProbe: UIGestureRecognizer {
+    private let onInteraction: () -> Void
+
+    init(onInteraction: @escaping () -> Void) {
+        self.onInteraction = onInteraction
+        super.init(target: nil, action: nil)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onInteraction()
+        state = .failed
     }
 }

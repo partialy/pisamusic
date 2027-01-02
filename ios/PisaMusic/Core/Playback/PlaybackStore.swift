@@ -12,6 +12,7 @@ final class PlaybackStore {
     private var presentationSnapshot: PlaybackSnapshot
     @ObservationIgnored private var clockSnapshot: PlaybackSnapshot
     private(set) var volume: Double
+    private(set) var guestPlaybackQuota: PlaybackFailure?
     var snapshot: PlaybackSnapshot {
         _ = presentationSnapshot.clockRevision
         return clockSnapshot
@@ -30,6 +31,7 @@ final class PlaybackStore {
         presentationSnapshot = initial
         clockSnapshot = initial
         volume = initial.volume
+        guestPlaybackQuota = Self.guestQuota(from: initial)
         announcedTrackID = initial.isPlaying ? initial.currentTrack?.id : nil
         self.service.observe { [weak self] snapshot in
             guard let self else { return }
@@ -43,6 +45,8 @@ final class PlaybackStore {
 
     private func accept(_ next: PlaybackSnapshot) {
         clockSnapshot = next
+        let quota = Self.guestQuota(from: next)
+        if guestPlaybackQuota != quota { guestPlaybackQuota = quota }
         if volume != next.volume { volume = next.volume }
         if !isNative || !presentationSnapshot.presentationEquals(next) { presentationSnapshot = next }
         if let track = next.currentTrack {
@@ -53,6 +57,11 @@ final class PlaybackStore {
         } else {
             announcedTrackID = nil
         }
+    }
+
+    private static func guestQuota(from snapshot: PlaybackSnapshot) -> PlaybackFailure? {
+        guard let failure = snapshot.failure, failure.kind == .guestPlaybackQuotaExceeded else { return nil }
+        return failure
     }
 
     var currentTrack: TrackSummary? { snapshot.currentTrack }
@@ -69,10 +78,6 @@ final class PlaybackStore {
     var wantsPlayback: Bool { snapshot.wantsPlayback }
     var isBuffering: Bool { snapshot.isBuffering }
     var playbackFailure: PlaybackFailure? { snapshot.failure }
-    var guestPlaybackQuota: PlaybackFailure? {
-        guard let failure = presentationSnapshot.failure, failure.kind == .guestPlaybackQuotaExceeded else { return nil }
-        return failure
-    }
     var effectiveQualityKey: String? { snapshot.effectiveQualityKey }
     var qualityBadgeText: String {
         if let key = effectiveQualityKey { return PlaybackQualityRouter.badge(key, label: snapshot.effectiveQualityLabel) }
