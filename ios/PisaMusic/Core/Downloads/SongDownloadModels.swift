@@ -86,6 +86,15 @@ nonisolated struct DownloadTaskRecord: Identifiable, Hashable, Codable, Sendable
         relativePath.flatMap { LocalMediaPaths.file($0, under: LocalMediaPaths.documents) }
     }
 
+    mutating func resetResume() {
+        downloadedBytes = 0
+        totalBytes = 0
+        progress = 0
+        resumeETag = nil
+        resumeLastModified = nil
+        resumeTotalBytes = nil
+    }
+
     var toTrackSummary: TrackSummary {
         // 保留在线身份（syncSource + syncID），确保已下载歌曲仍支持云端收藏和加入云端歌单；
         // 点击播放时由 SystemPlaybackLinkResolver 通过 local_music_links 自动离线优先播放。

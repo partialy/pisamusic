@@ -23,10 +23,11 @@ nonisolated struct DownloadTaskDatabase: Sendable {
         }
     }
 
-    func upsert(_ task: DownloadTaskRecord) async throws {
-        try await database.perform { db in
+    func update(_ tasks: [DownloadTaskRecord]) {
+        guard !tasks.isEmpty else { return }
+        database.write { db in
             try db.transaction {
-                try Self.upsertSync(task, db: db)
+                for task in tasks where try Self.exists(task.id, db: db) { try Self.upsertSync(task, db: db) }
             }
         }
     }
@@ -40,28 +41,32 @@ nonisolated struct DownloadTaskDatabase: Sendable {
         }
     }
 
-    func delete(ids: [String]) async throws {
+    func delete(ids: [String], filePaths: [String]) {
         guard !ids.isEmpty else { return }
-        try await database.perform { db in
+        database.write { db in
             try db.transaction {
                 try db.executeMany("DELETE FROM download_tasks WHERE id=?", ids.map { [.text($0)] })
+                try db.executeMany("DELETE FROM local_music_links WHERE relative_path=?", filePaths.map { [.text($0)] })
             }
         }
     }
 
-    func deleteAll(environment: String, statuses: [DownloadTaskStatus]) async throws {
-        guard !statuses.isEmpty else { return }
+    func complete(_ task: DownloadTaskRecord, link: LocalMusicLinkRecord) async throws {
         try await database.perform { db in
-            let placeholders = statuses.map { _ in "?" }.joined(separator: ",")
-            var params: [SQLiteValue] = [.text(environment)]
-            params.append(contentsOf: statuses.map { .text($0.rawValue) })
-            try db.execute("DELETE FROM download_tasks WHERE environment=? AND status IN (\(placeholders))", params)
+            try db.transaction {
+                guard try Self.exists(task.id, db: db) else { throw CancellationError() }
+                try Self.upsertSync(task, db: db)
+                try Self.upsertLink(link, db: db)
+            }
         }
     }
 
-    func upsertLink(_ link: LocalMusicLinkRecord) async throws {
-        try await database.perform { db in
-            try db.execute("""
+    private static func exists(_ id: String, db: SQLiteConnection) throws -> Bool {
+        try !db.query("SELECT 1 FROM download_tasks WHERE id=?", [.text(id)]).isEmpty
+    }
+
+    private static func upsertLink(_ link: LocalMusicLinkRecord, db: SQLiteConnection) throws {
+        try db.execute("""
                 INSERT INTO local_music_links(relative_path,source,song_id,quality_key,quality_label,task_id,updated_at)
                 VALUES(?,?,?,?,?,?,?)
                 ON CONFLICT(relative_path) DO UPDATE SET
@@ -73,8 +78,7 @@ nonisolated struct DownloadTaskDatabase: Sendable {
                 link.qualityLabel.map(SQLiteValue.text) ?? .null,
                 link.taskID.map(SQLiteValue.text) ?? .null,
                 .real(link.updatedAt.timeIntervalSince1970)
-            ])
-        }
+        ])
     }
 
     func findLinks(source: String, songID: String) async throws -> [LocalMusicLinkRecord] {

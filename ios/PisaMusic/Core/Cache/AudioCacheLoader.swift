@@ -112,29 +112,27 @@ actor AudioChunkSource {
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 206,
-              let range = http.value(forHTTPHeaderField: "Content-Range"), range.hasPrefix("bytes ") else {
+              let range = HTTPContentRange(http.value(forHTTPHeaderField: "Content-Range")) else {
             bytes.task.cancel()
             throw URLError(.badServerResponse)
         }
-        let fields = range.dropFirst(6).split(whereSeparator: { $0 == "-" || $0 == "/" })
-        guard fields.count == 3, let start = Int64(fields[0]), let end = Int64(fields[1]), let total = Int64(fields[2]),
-              start == offset, end >= start, end < total, end - start + 1 == min(chunkSize, total - offset),
+        guard range.start == offset, range.length == min(chunkSize, range.total - offset),
               let mime = http.mimeType, let type = UTType(mimeType: mime), type.conforms(to: .audio) else {
             bytes.task.cancel()
             throw URLError(.cannotDecodeContentData)
         }
         var data = Data()
-        data.reserveCapacity(Int(end - start + 1))
+        data.reserveCapacity(Int(range.length))
         for try await byte in bytes {
-            if data.count >= end - start + 1 { bytes.task.cancel(); throw URLError(.badServerResponse) }
+            if data.count >= range.length { bytes.task.cancel(); throw URLError(.badServerResponse) }
             data.append(byte)
         }
-        guard data.count == end - start + 1 else { throw URLError(.networkConnectionLost) }
+        guard data.count == range.length else { throw URLError(.networkConnectionLost) }
         let lifetime = MediaCacheHTTPPolicy.lifetime(http, maximum: MediaCacheKind.audio.lifetime)
         let etag = http.value(forHTTPHeaderField: "ETag").flatMap { $0.hasPrefix("W/") ? nil : $0 }
         let stamp = etag ?? http.value(forHTTPHeaderField: "Last-Modified")
-        let validator = lifetime.flatMap { _ in stamp.map { "\(http.url?.host ?? "")|\(http.url?.path ?? "")|\($0)|\(total)" } }
-        return .init(data: data, length: total, contentType: type.identifier, validator: validator, lifetime: lifetime)
+        let validator = lifetime.flatMap { _ in stamp.map { "\(http.url?.host ?? "")|\(http.url?.path ?? "")|\($0)|\(range.total)" } }
+        return .init(data: data, length: range.total, contentType: type.identifier, validator: validator, lifetime: lifetime)
     }
 }
 

@@ -78,23 +78,24 @@ nonisolated enum DownloadAudioSniffer {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         while name.hasSuffix(".") { name.removeLast() }
         name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        if name.count > 140 { name = String(name.prefix(140)) }
+        while name.utf8.count > 150 { name.removeLast() }
         return name.isEmpty ? "music" : name
     }
 
-    /// 冲突时追加 `[source-hash5]`，仍冲突追加 `-2`、`-3`。
-    static func uniqueTarget(in directory: URL, baseName: String, ext: String, source: String, songID: String) -> URL {
-        let fm = FileManager.default
+    /// 音频与歌词按文件名主体占位，避免不同容器格式共用一个旁路文件。
+    static func uniqueTarget(in directory: URL, baseName: String, ext: String, source: String, songID: String) throws -> URL {
+        let existing = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let stems = Set(existing.map { $0.deletingPathExtension().lastPathComponent.lowercased() })
         let primary = directory.appendingPathComponent("\(baseName).\(ext)")
-        if !fm.fileExists(atPath: primary.path) { return primary }
+        if !stems.contains(baseName.lowercased()) { return primary }
         let digest = SHA256.hash(data: Data(songID.utf8)).prefix(3).map { String(format: "%02x", $0) }.joined()
         let taggedBase = "\(baseName) [\(source)-\(digest)]"
         let tagged = directory.appendingPathComponent("\(taggedBase).\(ext)")
-        if !fm.fileExists(atPath: tagged.path) { return tagged }
+        if !stems.contains(taggedBase.lowercased()) { return tagged }
         var index = 2
         while true {
             let candidate = directory.appendingPathComponent("\(taggedBase)-\(index).\(ext)")
-            if !fm.fileExists(atPath: candidate.path) { return candidate }
+            if !stems.contains("\(taggedBase)-\(index)".lowercased()) { return candidate }
             index += 1
         }
     }

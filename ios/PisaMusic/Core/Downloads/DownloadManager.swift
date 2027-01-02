@@ -28,15 +28,22 @@ final class DownloadManager {
     private let localMusic: LocalMusicStore
     private let qualityRepository: SongQualityRepository
     private let maxConcurrent = 2
+    private let files = DownloadFilePublisher()
+
+    private struct Run {
+        let attempt: UUID
+        let task: Task<Void, Never>
+        var transfer: UUID? = nil
+    }
 
     private(set) var tasks: [DownloadTaskRecord] = []
     private(set) var loaded = false
     var quotaAlert: SongDownloadQuotaPresentation?
 
-    @ObservationIgnored private var runningTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var runningTasks: [String: Run] = [:]
     @ObservationIgnored private var lastPersistedAt: [String: Date] = [:]
     @ObservationIgnored private var lastPersistedProgress: [String: Double] = [:]
-    @ObservationIgnored private var restored = false
+    @ObservationIgnored private var restoreTask: Task<Void, Never>?
     @ObservationIgnored private var onMessage: ((PisaMessage) -> Void)?
 
     private var stagingDirectory: URL {
@@ -108,10 +115,15 @@ final class DownloadManager {
     }
 
     func restore() async {
-        guard !restored else { return }
-        restored = true
-        try? FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
-        try? FileManager.default.createDirectory(at: downloadsDirectory, withIntermediateDirectories: true)
+        guard !loaded else { return }
+        if let restoreTask { await restoreTask.value; return }
+        let work = Task { await loadRecords() }
+        restoreTask = work
+        await work.value
+        restoreTask = nil
+    }
+
+    private func loadRecords() async {
         do {
             var records = try await database.list(environment: environment.rawValue)
             var reset: [DownloadTaskRecord] = []
@@ -278,8 +290,7 @@ final class DownloadManager {
         tasks[index].status = .paused
         tasks[index].pauseReason = "已暂停"
         tasks[index].updatedAt = .now
-        runningTasks[taskID]?.cancel()
-        runningTasks[taskID] = nil
+        runningTasks[taskID]?.task.cancel()
         persist(tasks[index], force: true)
         pumpQueue()
     }
@@ -291,14 +302,10 @@ final class DownloadManager {
             tasks[index].pauseReason = "已暂停"
             tasks[index].updatedAt = .now
             let id = tasks[index].id
-            runningTasks[id]?.cancel()
-            runningTasks[id] = nil
+            runningTasks[id]?.task.cancel()
             changed.append(tasks[index])
         }
-        if !changed.isEmpty {
-            let batch = changed
-            Task { try? await database.upsertMany(batch) }
-        }
+        database.update(changed)
     }
 
     func resume(taskID: String) {
@@ -321,13 +328,8 @@ final class DownloadManager {
             tasks[index].updatedAt = .now
             changed.append(tasks[index])
         }
-        if !changed.isEmpty {
-            let batch = changed
-            Task {
-                try? await database.upsertMany(batch)
-                pumpQueue()
-            }
-        }
+        database.update(changed)
+        pumpQueue()
     }
 
     func remove(taskID: String, deleteFile: Bool) {
@@ -337,10 +339,8 @@ final class DownloadManager {
     func removeMany(taskIDs: Set<String>, deleteFiles: Bool) {
         guard !taskIDs.isEmpty else { return }
         var removedRecords: [DownloadTaskRecord] = []
-        for id in taskIDs {
-            runningTasks[id]?.cancel()
-            runningTasks[id] = nil
-        }
+        let cancelled = taskIDs.compactMap { runningTasks[$0]?.task }
+        cancelled.forEach { $0.cancel() }
         tasks.removeAll { record in
             if taskIDs.contains(record.id) {
                 removedRecords.append(record)
@@ -350,33 +350,16 @@ final class DownloadManager {
         }
         guard !removedRecords.isEmpty else { return }
 
-        var deletedLinks: [String] = []
-        var touchedLocal = false
-        for removed in removedRecords {
-            if let staging = removed.stagingFile {
-                try? FileManager.default.removeItem(at: stagingDirectory.appendingPathComponent(staging))
-            }
-            if deleteFiles {
-                if let relative = removed.relativePath {
-                    if let url = LocalMediaPaths.file(relative, under: LocalMediaPaths.documents) {
-                        try? FileManager.default.removeItem(at: url)
-                    }
-                    deletedLinks.append(relative)
-                    touchedLocal = true
-                }
-                if let lyric = removed.lyricRelativePath,
-                   let url = LocalMediaPaths.file(lyric, under: LocalMediaPaths.documents) {
-                    try? FileManager.default.removeItem(at: url)
-                }
-            }
-        }
-        if !deletedLinks.isEmpty {
-            database.deleteLinks(relativePaths: deletedLinks)
-        }
-        let idsToDelete = removedRecords.map(\.id)
+        let ids = removedRecords.map(\.id)
+        let paths = deleteFiles ? removedRecords.compactMap(\.relativePath) : []
+        let lyricPaths = deleteFiles ? removedRecords.compactMap(\.lyricRelativePath) : []
+        database.delete(ids: ids, filePaths: paths)
+        ids.forEach { lastPersistedAt[$0] = nil; lastPersistedProgress[$0] = nil }
+        let staging = ids.map { stagingDirectory.appendingPathComponent("\($0).part") }
         Task {
-            try? await database.delete(ids: idsToDelete)
-            if touchedLocal { _ = await localMusic.scan() }
+            for worker in cancelled { await worker.value }
+            await removeFiles(paths: paths, lyrics: lyricPaths, staging: staging)
+            if !paths.isEmpty { _ = await localMusic.scan() }
         }
         pumpQueue()
     }
@@ -395,10 +378,7 @@ final class DownloadManager {
             tasks[index].updatedAt = .now
             changed.append(tasks[index])
         }
-        if !changed.isEmpty {
-            let batch = changed
-            Task { try? await database.upsertMany(batch) }
-        }
+        database.update(changed)
     }
 
     private func pumpQueue() {
@@ -408,16 +388,30 @@ final class DownloadManager {
             .sorted { $0.createdAt < $1.createdAt }
         for task in candidates {
             guard runningTasks.count < maxConcurrent else { break }
-            runningTasks[task.id] = Task { [weak self] in
+            let id = task.id
+            let attempt = UUID()
+            let worker = Task { [weak self] in
                 guard let self else { return }
-                await self.execute(taskID: task.id)
-                self.runningTasks[task.id] = nil
+                await self.execute(taskID: id, attempt: attempt)
+                guard self.runningTasks[id]?.attempt == attempt else { return }
+                self.runningTasks[id] = nil
                 self.pumpQueue()
             }
+            runningTasks[id] = Run(attempt: attempt, task: worker)
         }
     }
 
-    private func execute(taskID: String) async {
+    private func isCurrent(_ id: String, attempt: UUID) -> Bool {
+        guard let run = runningTasks[id], run.attempt == attempt else { return false }
+        return !run.task.isCancelled
+    }
+
+    private func verifyRun(_ id: String, attempt: UUID) throws {
+        guard isCurrent(id, attempt: attempt) else { throw CancellationError() }
+    }
+
+    private func execute(taskID: String, attempt: UUID) async {
+        guard isCurrent(taskID, attempt: attempt) else { return }
         guard let initial = tasks.first(where: { $0.id == taskID }), initial.status == .queued else { return }
         var task = initial
         let identity = account.playbackIdentity
@@ -427,6 +421,7 @@ final class DownloadManager {
         task.updatedAt = .now
         update(task, forcePersist: true)
 
+        var publication: PublishedDownload?
         do {
             // 旧任务若缺 batchID 先自动补一次预检
             if task.batchID == nil || task.batchID?.isEmpty == true {
@@ -445,6 +440,7 @@ final class DownloadManager {
                     extra: task.extra
                 )
                 let resp = try await api.prepare(batchID: batchID, items: [item], protocolVersion: protocolVersion, identity: identity)
+                try verifyRun(taskID, attempt: attempt)
                 guard resp.allowed else {
                     task.status = .paused
                     task.pauseReason = resp.reason == "DAILY_DOWNLOAD_LIMIT_EXCEEDED" ? "已达单日下载上限" : "下载配额不足"
@@ -459,7 +455,7 @@ final class DownloadManager {
                 update(task, forcePersist: true)
             }
 
-            try Task.checkCancellation()
+            try verifyRun(taskID, attempt: attempt)
             let stagingName = "\(task.id).part"
             task.stagingFile = stagingName
             let stagingURL = stagingDirectory.appendingPathComponent(stagingName)
@@ -467,8 +463,13 @@ final class DownloadManager {
             var urlAttempt = 0
             var resolvedLink: SongDownloadResolvedLink?
             while urlAttempt < 2 {
-                try Task.checkCancellation()
+                try verifyRun(taskID, attempt: attempt)
                 let link = try await api.resolveLink(task: task, identity: identity)
+                try verifyRun(taskID, attempt: attempt)
+                if task.actualSource != link.actualSource || task.actualSongID != link.actualSongID ||
+                    task.actualQualityKey != link.actualQualityKey || task.resourceIdentity != link.resourceIdentity {
+                    task.resetResume()
+                }
                 resolvedLink = link
                 task.actualSource = link.actualSource
                 task.actualSongID = link.actualSongID
@@ -480,16 +481,21 @@ final class DownloadManager {
                 update(task, forcePersist: true)
 
                 do {
+                    let transfer = UUID()
+                    runningTasks[taskID]?.transfer = transfer
                     let meta = try await DownloadStreamTransfer.download(
                         url: link.url,
                         to: stagingURL,
                         etag: task.resumeETag,
-                        lastModified: task.resumeLastModified
+                        lastModified: task.resumeLastModified,
+                        expectedTotal: task.resumeTotalBytes
                     ) { [weak self] progress in
                         Task { @MainActor [weak self] in
-                            self?.applyProgress(taskID: taskID, progress: progress)
+                            self?.applyProgress(taskID: taskID, attempt: attempt, transfer: transfer, progress: progress)
                         }
                     }
+                    try verifyRun(taskID, attempt: attempt)
+                    runningTasks[taskID]?.transfer = nil
                     task.downloadedBytes = meta.downloadedBytes
                     task.totalBytes = meta.totalBytes
                     task.resumeETag = meta.etag
@@ -501,39 +507,39 @@ final class DownloadManager {
                     update(task, forcePersist: true)
                     break
                 } catch DownloadTransferError.retryableLink where urlAttempt == 0 {
+                    try verifyRun(taskID, attempt: attempt)
+                    runningTasks[taskID]?.transfer = nil
                     urlAttempt += 1
-                    try? FileManager.default.removeItem(at: stagingURL)
-                    task.downloadedBytes = 0
-                    task.resumeETag = nil
-                    task.resumeLastModified = nil
-                    task.resumeTotalBytes = nil
-                    task.progress = 0
+                    task.resetResume()
+                    update(task, forcePersist: true)
+                } catch {
+                    try verifyRun(taskID, attempt: attempt)
+                    runningTasks[taskID]?.transfer = nil
+                    if let current = tasks.first(where: { $0.id == taskID }) { task = current }
+                    throw error
                 }
             }
 
             guard let resolvedLink else { throw SongDownloadError.invalidPayload }
-            try Task.checkCancellation()
+            try verifyRun(taskID, attempt: attempt)
 
             task.status = .processing
             task.updatedAt = .now
             update(task, forcePersist: true)
 
-            let finalResult: FinalizedFile
+            let finalResult: PublishedDownload
             do {
                 finalResult = try await finalizeFile(stagingURL: stagingURL, task: task, link: resolvedLink)
+                publication = finalResult
             } catch let error as SongDownloadError {
                 if case .unavailable = error {
                     // 错误响应体已删除，复位续传元信息以免下次重试对错误页发起 Range。
-                    task.downloadedBytes = 0
-                    task.totalBytes = 0
-                    task.progress = 0
-                    task.resumeETag = nil
-                    task.resumeLastModified = nil
-                    task.resumeTotalBytes = nil
+                    task.resetResume()
                     task.stagingFile = nil
                 }
                 throw error
             }
+            try verifyRun(taskID, attempt: attempt)
             task.relativePath = finalResult.relativePath
             task.lyricRelativePath = finalResult.lyricRelativePath
             task.fileSize = finalResult.fileSize
@@ -546,8 +552,6 @@ final class DownloadManager {
             task.pauseReason = nil
             task.completedAt = .now
             task.updatedAt = .now
-            update(task, forcePersist: true)
-
             let linkRecord = LocalMusicLinkRecord(
                 relativePath: finalResult.relativePath,
                 source: task.source.lowercased(),
@@ -557,35 +561,39 @@ final class DownloadManager {
                 taskID: task.id,
                 updatedAt: .now
             )
-            try? await database.upsertLink(linkRecord)
+            try await database.complete(task, link: linkRecord)
+            try verifyRun(taskID, attempt: attempt)
+            publication = nil
+            if let index = tasks.firstIndex(where: { $0.id == taskID }) { tasks[index] = task }
             _ = await localMusic.scan()
-        } catch is CancellationError {
-            // 用户主动暂停或删除时状态已由调用方更新
-        } catch let error as SongDownloadError {
-            switch error {
-            case .quotaExceeded(let quota, let reason):
+        } catch {
+            if let publication {
+                await removeFiles(paths: [publication.relativePath], lyrics: [publication.lyricRelativePath].compactMap { $0 })
+                task.relativePath = nil
+                task.lyricRelativePath = nil
+                task.fileSize = nil
+                task.resetResume()
+            }
+            guard isCurrent(taskID, attempt: attempt) else { return }
+            task.updatedAt = .now
+            if case .quotaExceeded(let quota, let reason) = error as? SongDownloadError {
                 task.status = .paused
                 task.pauseReason = reason == "DAILY_DOWNLOAD_LIMIT_EXCEEDED" ? "已达单日下载上限" : "下载配额不足"
-                task.updatedAt = .now
                 update(task, forcePersist: true)
                 pauseQueuedForQuota(reason: reason)
                 quotaAlert = .make(quota: quota, reason: reason)
-            default:
+            } else {
+                if case .retryableLink = error as? DownloadTransferError { task.resetResume() }
                 task.status = .failed
-                task.errorMessage = error.localizedDescription
-                task.updatedAt = .now
+                task.errorMessage = (error is CancellationError) ? "下载已中断，请重试" : DownloadTransferError.localizedMessage(for: error)
                 update(task, forcePersist: true)
             }
-        } catch {
-            task.status = .failed
-            task.errorMessage = DownloadTransferError.localizedMessage(for: error)
-            task.updatedAt = .now
-            update(task, forcePersist: true)
         }
     }
 
-    private func applyProgress(taskID: String, progress: DownloadTransferProgress) {
-        guard let index = tasks.firstIndex(where: { $0.id == taskID }),
+    private func applyProgress(taskID: String, attempt: UUID, transfer: UUID, progress: DownloadTransferProgress) {
+        guard isCurrent(taskID, attempt: attempt), runningTasks[taskID]?.transfer == transfer,
+              let index = tasks.firstIndex(where: { $0.id == taskID }),
               tasks[index].status == .downloading else { return }
         tasks[index].downloadedBytes = progress.downloadedBytes
         tasks[index].totalBytes = progress.totalBytes
@@ -597,65 +605,23 @@ final class DownloadManager {
         persist(tasks[index], force: false)
     }
 
-    private struct FinalizedFile: Sendable {
-        let relativePath: String
-        let lyricRelativePath: String?
-        let fileSize: Int64
+    private func finalizeFile(stagingURL: URL, task: DownloadTaskRecord, link: SongDownloadResolvedLink) async throws -> PublishedDownload {
+        var sidecar: String?
+        if PreferenceStore.shared.value(PreferenceKeys.downloadLyrics),
+           let document = try? await lyrics.lyrics(for: task.toTrackSummary) {
+            sidecar = DownloadAudioSniffer.renderLRC(from: document)
+        }
+        try Task.checkCancellation()
+        return try await files.publish(staging: stagingURL, directory: downloadsDirectory,
+                                       root: LocalMediaPaths.documents, task: task,
+                                       extensionHint: link.fileExtension, lyrics: sidecar)
     }
 
-    private func finalizeFile(stagingURL: URL, task: DownloadTaskRecord, link: SongDownloadResolvedLink) async throws -> FinalizedFile {
-        let docs = LocalMediaPaths.documents
-        let targetDir = downloadsDirectory
-        let moved = try await Task.detached(priority: .utility) { () -> (URL, String, Int64) in
-            let sniff = DownloadAudioSniffer.sniff(fileURL: stagingURL, hintedExtension: link.fileExtension)
-            let ext: String
-            switch sniff {
-            case .audio(let detected): ext = detected
-            case .invalidPayload(let reason):
-                try? FileManager.default.removeItem(at: stagingURL)
-                throw SongDownloadError.unavailable(reason)
-            }
-            let fm = FileManager.default
-            try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
-            let baseName = DownloadAudioSniffer.safeBaseName(title: task.title, artist: task.artist)
-            let destination = DownloadAudioSniffer.uniqueTarget(
-                in: targetDir, baseName: baseName, ext: ext, source: task.source, songID: task.songID
-            )
-            if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
-            try fm.moveItem(at: stagingURL, to: destination)
-            let size = (try? destination.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-            let relative = LocalMediaScanner.relativePath(destination, root: docs) ?? "下载/\(destination.lastPathComponent)"
-            return (destination, relative, size)
-        }.value
-
-        var lyricRelative: String?
-        if PreferenceStore.shared.value(PreferenceKeys.downloadLyrics) {
-            let originTrack = task.toTrackSummary
-            var cleanTrack = originTrack
-            cleanTrack.localMedia = nil
-            if let doc = try? await lyrics.lyrics(for: cleanTrack),
-               let content = DownloadAudioSniffer.renderLRC(from: doc) {
-                let lrcURL = moved.0.deletingPathExtension().appendingPathExtension("lrc")
-                let tempURL = lrcURL.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).lrc.part")
-                let wrote = await Task.detached(priority: .utility) { () -> Bool in
-                    do {
-                        try content.data(using: .utf8)?.write(to: tempURL, options: .atomic)
-                        if FileManager.default.fileExists(atPath: lrcURL.path) {
-                            try FileManager.default.removeItem(at: lrcURL)
-                        }
-                        try FileManager.default.moveItem(at: tempURL, to: lrcURL)
-                        return true
-                    } catch {
-                        try? FileManager.default.removeItem(at: tempURL)
-                        return false
-                    }
-                }.value
-                if wrote {
-                    lyricRelative = LocalMediaScanner.relativePath(lrcURL, root: docs)
-                }
-            }
-        }
-        return FinalizedFile(relativePath: moved.1, lyricRelativePath: lyricRelative, fileSize: moved.2)
+    private func removeFiles(paths: [String], lyrics: [String], staging: [URL] = []) async {
+        let root = LocalMediaPaths.documents
+        let audio = paths.compactMap { LocalMediaPaths.file($0, under: root) }
+        let sidecars = lyrics.compactMap { LocalMediaPaths.file($0, under: root) }
+        await files.remove(audio: audio, lyrics: sidecars, staging: staging)
     }
 
     private func update(_ record: DownloadTaskRecord, forcePersist: Bool) {
@@ -672,7 +638,7 @@ final class DownloadManager {
         if force || now.timeIntervalSince(lastTime) >= 0.2 || abs(record.progress - lastProg) >= 0.01 {
             lastPersistedAt[record.id] = now
             lastPersistedProgress[record.id] = record.progress
-            Task { try? await database.upsert(record) }
+            database.update([record])
         }
     }
 }
