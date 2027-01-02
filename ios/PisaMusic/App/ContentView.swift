@@ -25,6 +25,7 @@ struct ContentView: View {
     @State private var redemption = RedemptionStore()
     @State private var thirdPartyAccounts = ThirdPartyAccountStore()
     @State private var cardNotifications = PisaCardNotificationCenter()
+    @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
     @State private var tabSearch: SearchViewModel
     @AppStorage(PhoneLayoutPreview.storageKey) private var phonePreviewEnabled = false
@@ -60,6 +61,7 @@ struct ContentView: View {
                 AppNavigationPresentationHost(catalog: catalog, compact: usesCompactDockLayout, tabSearch: tabSearch)
             }
             .pisaCardNotifications(cardNotifications)
+            .pisaToast($message, identifier: "app.message", duration: 2.8)
         }
         .sheet(item: $router.accountCard) { card in
             accountCardContent(card)
@@ -69,6 +71,7 @@ struct ContentView: View {
         .environment(\.openAccount, openAccount)
         .environment(\.openAccountFeature, openAccountFeature)
         .environment(\.isPhoneLayoutPreview, isPhonePreviewActive)
+        .environment(\.postMessage, { message = $0 })
         .environment(router)
         .environment(presentation)
         .environment(searchHistory)
@@ -86,10 +89,10 @@ struct ContentView: View {
             await accountSession.restore()
         }
         .task(id: accountSession.identityGeneration) {
-            playback.configureAccountLibrary(accountLibrary, playbackFeedback: { message in
-                cardNotifications.post(.init(title: "播放", message: message, tone: .error))
-            }) { message, success in
-                cardNotifications.post(.init(title: "收藏", message: message, tone: success ? .success : .error))
+            playback.configureAccountLibrary(accountLibrary, playbackFeedback: { text, success in
+                message = .init(text, tone: success ? .info : .error)
+            }) { text, success in
+                message = .init(text, tone: success ? .success : .error)
             }
             await accountLibrary.refresh()
         }

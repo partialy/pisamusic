@@ -16,7 +16,8 @@ final class PlaybackStore {
     }
     private var accountLibrary: AccountLibraryStore?
     @ObservationIgnored private var favoriteFeedback: ((String, Bool) -> Void)?
-    @ObservationIgnored private var playbackFeedback: ((String) -> Void)?
+    @ObservationIgnored private var playbackFeedback: ((String, Bool) -> Void)?
+    @ObservationIgnored private var announcedTrackID: String?
 
     init(service: any PlaybackService) {
         self.service = service
@@ -25,11 +26,12 @@ final class PlaybackStore {
         presentationSnapshot = initial
         clockSnapshot = initial
         volume = initial.volume
+        announcedTrackID = initial.isPlaying ? initial.currentTrack?.id : nil
         self.service.observe { [weak self] snapshot in
             guard let self else { return }
             let newFailure = snapshot.failure.flatMap { $0.id != self.snapshot.failure?.id ? $0 : nil }
             self.accept(snapshot)
-            if let newFailure { self.playbackFeedback?(newFailure.message) }
+            if let newFailure { self.playbackFeedback?(newFailure.message, false) }
         }
     }
 
@@ -37,6 +39,14 @@ final class PlaybackStore {
         clockSnapshot = next
         if volume != next.volume { volume = next.volume }
         if !isNative || !presentationSnapshot.presentationEquals(next) { presentationSnapshot = next }
+        if let track = next.currentTrack {
+            if next.isPlaying, announcedTrackID != track.id {
+                announcedTrackID = track.id
+                playbackFeedback?("正在播放「\(track.title)」", true)
+            }
+        } else {
+            announcedTrackID = nil
+        }
     }
 
     var currentTrack: TrackSummary? { snapshot.currentTrack }
@@ -68,7 +78,7 @@ final class PlaybackStore {
     var lastSwitchDirection: TrackSwitchDirection { snapshot.lastSwitchDirection }
     var switchRevision: Int { snapshot.switchRevision }
 
-    func configureAccountLibrary(_ library: AccountLibraryStore, playbackFeedback: ((String) -> Void)? = nil, feedback: ((String, Bool) -> Void)? = nil) {
+    func configureAccountLibrary(_ library: AccountLibraryStore, playbackFeedback: ((String, Bool) -> Void)? = nil, feedback: ((String, Bool) -> Void)? = nil) {
         accountLibrary = library
         favoriteFeedback = feedback
         self.playbackFeedback = playbackFeedback

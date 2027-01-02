@@ -5,7 +5,7 @@ struct MusicCollectionView: View {
     var onClose: (() -> Void)? = nil
     @Environment(PlaybackStore.self) private var playback
     @Environment(AccountLibraryStore.self) private var accountLibrary
-    @Environment(PisaCardNotificationCenter.self) private var notifications
+    @Environment(\.postMessage) private var postMessage
     @Environment(CollectionFavoritesStore.self) private var favorites
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -211,8 +211,8 @@ struct MusicCollectionView: View {
         if accountLibrary.isActive, detail.summary.syncItemType == "favorite_playlist" {
             guard isCollected else { return }
             Task {
-                do { try await accountLibrary.remove([detail.summary.reference]); notifications.post(.init(title: "歌单", message: "已取消收藏", tone: .success)) }
-                catch { notifications.post(.init(title: "歌单", message: error.localizedDescription, tone: .error)) }
+                do { try await accountLibrary.remove([detail.summary.reference]); postMessage(.init("已取消收藏", tone: .success)) }
+                catch { postMessage(.init(error.localizedDescription, tone: .error)) }
             }
             return
         }

@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var postMessage: (PisaMessage) -> Void = { _ in }
+}
+
 /// 持久表单反馈和短暂消息提示共用语义、配色及文字样式。
 struct PisaMessage: Identifiable {
     enum Tone {
