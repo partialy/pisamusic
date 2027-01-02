@@ -40,13 +40,14 @@ struct DownloadsView: View {
                 .padding(.vertical, 10)
                 .frame(maxWidth: 680)
 
-            PisaDetailScroll(contentWidth: 680, maximumTrackedOffset: 88, onOffsetChange: { offset = $0 }) {
+            PisaDetailScroll(maximumTrackedOffset: 88, onOffsetChange: { offset = $0 }) {
                 if tab == .active {
                     activeSection
                 } else {
                     completedSection
                 }
             }
+            .frame(maxWidth: 680)
         }
         .background(PisaTheme.canvas)
         .foregroundStyle(PisaTheme.text)

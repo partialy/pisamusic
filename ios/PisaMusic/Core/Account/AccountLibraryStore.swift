@@ -362,40 +362,39 @@ final class AccountLibraryStore {
             let orderedKeys = tracks.compactMap(\.favoriteSyncKey)
             let baseVersion = currentVersion(type: "library_sort", key: record.itemKey)
             if orderedKeys.count > 1000 {
-                guard let token = account.userCredentials?.userToken, !isMutating else { throw APIError.invalidRequest }
-                let generation = account.identityGeneration
-                isMutating = true
-                defer { isMutating = false }
-                let opID = UUID().uuidString.lowercased()
-                let chunkSize = 1000
-                var partCount = 0
-                for start in stride(from: 0, to: orderedKeys.count, by: chunkSize) {
-                    let end = min(start + chunkSize, orderedKeys.count)
-                    let chunk = Array(orderedKeys[start..<end])
-                    let partChange = LibrarySyncChange(
+                guard orderedKeys.count <= 100_000, Set(orderedKeys).count == orderedKeys.count,
+                      try JSONEncoder().encode(orderedKeys).count <= 1_572_864 else {
+                    throw APIError.server(status: 400, code: 400, key: nil, message: "歌单排序超出服务端上限", retryAfter: nil)
+                }
+                try await performMutation { token, verify in
+                    let opID = UUID().uuidString.lowercased()
+                    let chunkSize = 1000
+                    var partCount = 0
+                    for start in stride(from: 0, to: orderedKeys.count, by: chunkSize) {
+                        try verify()
+                        let chunk = Array(orderedKeys[start..<min(start + chunkSize, orderedKeys.count)])
+                        let partChange = LibrarySyncChange(
+                            opId: opID,
+                            itemType: "library_sort_part",
+                            itemKey: record.itemKey,
+                            action: "upsert",
+                            payload: .init(orderedKeys: chunk, index: partCount),
+                            baseVersion: nil
+                        )
+                        try await api.push([partChange], token: token)
+                        partCount += 1
+                    }
+                    try verify()
+                    let finalChange = LibrarySyncChange(
                         opId: opID,
-                        itemType: "library_sort_part",
+                        itemType: "library_sort",
                         itemKey: record.itemKey,
                         action: "upsert",
-                        payload: .init(orderedKeys: chunk, index: partCount),
-                        baseVersion: nil
+                        payload: .init(mode: "manual", partCount: partCount),
+                        baseVersion: baseVersion
                     )
-                    try await api.push([partChange], token: token)
-                    guard generation == account.identityGeneration else { throw CancellationError() }
-                    partCount += 1
+                    try await api.push([finalChange], token: token)
                 }
-                let finalChange = LibrarySyncChange(
-                    opId: opID,
-                    itemType: "library_sort",
-                    itemKey: record.itemKey,
-                    action: "upsert",
-                    payload: .init(mode: "manual", partCount: partCount),
-                    baseVersion: baseVersion
-                )
-                try await api.push([finalChange], token: token)
-                guard generation == account.identityGeneration else { throw CancellationError() }
-                await refresh(force: true)
-                if let error { throw APIError.server(status: 0, code: 0, key: nil, message: "云端已更新，刷新失败：\(error)", retryAfter: nil) }
                 return
             }
             let sortPayload = LibrarySyncPayload(mode: "manual", orderedKeys: orderedKeys)
@@ -465,17 +464,32 @@ final class AccountLibraryStore {
 
     private func mutate(_ changes: [LibrarySyncChange]) async throws {
         guard !changes.isEmpty else { return }
+        try await performMutation { token, _ in try await api.push(changes, token: token) }
+    }
+
+    /// 服务端逐项确认成功后才报成功，拒绝与部分成功均刷新当前账号的权威快照。
+    private func performMutation(_ send: (String, () throws -> Void) async throws -> Void) async throws {
         guard let token = account.userCredentials?.userToken, !isMutating else { throw APIError.invalidRequest }
         let generation = account.identityGeneration
+        func verify() throws {
+            try Task.checkCancellation()
+            guard generation == account.identityGeneration else { throw CancellationError() }
+        }
         isMutating = true
         defer { isMutating = false }
-        try await api.push(changes, token: token)
-        guard generation == account.identityGeneration else { throw CancellationError() }
+        do {
+            try await send(token, verify)
+            try verify()
+        } catch {
+            try verify()
+            await refresh(force: true)
+            try verify()
+            throw error
+        }
         await refresh(force: true)
-        if let error { throw APIError.server(status: 0, code: 0, key: nil, message: "云端已更新，刷新失败：\(error)", retryAfter: nil) }
-        guard let current, changes.allSatisfy({ change in
-            let exists = current.records.contains { $0.itemKey == change.itemKey && $0.itemType == change.itemType }
-            return exists == (change.action == "upsert")
-        }) else { throw APIError.server(status: 409, code: 409, key: nil, message: "云端资料已变化，请刷新后重试", retryAfter: nil) }
+        try verify()
+        if let error {
+            throw APIError.server(status: 0, code: 0, key: nil, message: "云端已更新，刷新失败：\(error)", retryAfter: nil)
+        }
     }
 }

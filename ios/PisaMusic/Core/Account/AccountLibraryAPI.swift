@@ -116,7 +116,44 @@ private struct LibrarySyncPage: Decodable {
     let librarySort: Bool?
 }
 private struct LibraryPushRequest: Encodable { let changes: [LibrarySyncChange] }
-private struct LibraryPushResult: Decodable { let accepted: Int; let skipped: Int }
+private struct LibraryPushResult: Decodable {
+    struct Item: Decodable, Hashable {
+        let opId: String
+        let itemType: String
+        let itemKey: String
+    }
+
+    let accepted: Int
+    let skipped: Int
+    let appliedItems: [Item]?
+    let rejectedItems: [Item]?
+
+    func validate(_ changes: [LibrarySyncChange]) throws {
+        guard rejectedItems?.isEmpty != false else { throw LibraryMutationError.rejected }
+        if changes.count == 1, changes.first?.itemType == "library_sort_part" {
+            guard accepted == 0, skipped == 0, appliedItems?.isEmpty != false else { throw APIError.invalidResponse }
+            return
+        }
+        guard (0...changes.count).contains(accepted), skipped == changes.count - accepted else {
+            throw APIError.invalidResponse
+        }
+        if let appliedItems {
+            let expected = Set(changes.map { Item(opId: $0.opId, itemType: $0.itemType, itemKey: $0.itemKey) })
+            guard appliedItems.count == changes.count, Set(appliedItems) == expected else {
+                throw LibraryMutationError.rejected
+            }
+        } else if skipped > 0 {
+            // 只有逐项确认才能区分无变更与 LWW 拒绝。
+            throw LibraryMutationError.rejected
+        }
+    }
+}
+
+enum LibraryMutationError: LocalizedError {
+    case rejected
+
+    var errorDescription: String? { "部分云端变更未应用，请检查最新歌单后重试" }
+}
 private struct ListeningTrackPage: Decodable { let list: [ListeningTrack]; let total: Int; let hasMore: Bool }
 struct ListeningTrack: Decodable {
     let source: String
@@ -169,14 +206,10 @@ final class AccountLibraryAPI {
         guard !changes.isEmpty else { return }
         let identity = try await device.credentials()
         for start in stride(from: 0, to: changes.count, by: 500) {
+            try Task.checkCancellation()
             let batch = Array(changes[start..<min(start + 500, changes.count)])
             let result: LibraryPushResult = try await system.request(.post, path: "/api/sync/changes", body: LibraryPushRequest(changes: batch), credentials: .init(userToken: token, deviceID: identity.id))
-            let isSortPartOnly = batch.count == 1 && batch.first?.itemType == "library_sort_part"
-            if isSortPartOnly {
-                guard result.accepted == 0 && result.skipped == 0 else { throw APIError.invalidResponse }
-            } else {
-                guard result.accepted + result.skipped == batch.count else { throw APIError.invalidResponse }
-            }
+            try result.validate(batch)
         }
     }
 

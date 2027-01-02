@@ -127,4 +127,5 @@
 - `DownloadStreamTransfer` 先核对 .part 文件校验标记、206 的字节范围和总长度，再追加正文，完成前校验字节数。暂停及删除等待旧执行退出后释放并发槽位，世代标识隔离进度回调。后台 `DownloadFilePublisher` 串行移动文件，同名音频和歌词使用独立名称，完成态和本地关联在同一 SQLite 事务提交。
 - SQLite v4 为下载批次增加账号绑定并保留 v3 记录。换号暂停未完成的任务，继续时使用当前账号预检；旧批次失效后自动重建一次。下载管理按任务 ID 读取对应的本地音质及歌词，共享云盘下载亦可离线播放，同步收藏仍沿用音源及曲目 ID。
 - `AccountLibraryAPI` / `AccountLibraryStore` 补全协议 2 `favorite_playlist` 收藏/取消、`user_playlist` 创建/改名/加歌（最后新增曲自动封面）/删歌/排序（`librarySort` 可用时推送 `library_sort`，否则更新 `sortOrder`）与 `baseVersion` 冲突基线；`AppRouteDestination` 将 `favorite_playlist` 分发至 `SearchCollectionView` 加载真实远程曲目；`AddTracksSheet` 与 `MusicCollectionView` 同步支持账号云端歌单与设备本地歌单。
+- 云端歌单写入按操作 ID 核对服务端 `appliedItems` 和 `rejectedItems`，分块排序在最终回执确认后报成功，拒绝或部分成功时刷新当前账号快照。下载管理的滚动内容宽度上限为 680pt，随 iPhone 和 iPad 详情抽屉收窄。
 - 使用 Xcode 文件系统同步组自动发现 `PisaMusic/` 下的 Swift 文件，构建产物不入库。
