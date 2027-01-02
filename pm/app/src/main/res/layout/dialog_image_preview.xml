@@ -46,6 +46,32 @@
             android:visibility="gone" />
 
         <ImageButton
+            android:id="@+id/dialogPreviewShareButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_feedback_image_delete"
+            android:contentDescription="@string/pm_image_preview_share"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_share_24"
+            android:visibility="gone"
+            app:tint="@android:color/white" />
+
+        <ImageButton
+            android:id="@+id/dialogPreviewSaveButton"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_feedback_image_delete"
+            android:contentDescription="@string/pm_image_preview_save"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_save_24"
+            android:visibility="gone"
+            app:tint="@android:color/white" />
+
+        <ImageButton
             android:id="@+id/dialogPreviewCloseButton"
             android:layout_width="36dp"
             android:layout_height="36dp"
@@ -56,4 +82,19 @@
             android:src="@drawable/ic_close_24dp"
             app:tint="@android:color/white" />
     </LinearLayout>
+
+    <TextView
+        android:id="@+id/dialogPreviewCaptionText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginBottom="28dp"
+        android:background="@drawable/bg_feedback_image_delete"
+        android:gravity="center"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="8dp"
+        android:textColor="#EBFFFFFF"
+        android:textSize="13sp"
+        android:visibility="gone" />
 </FrameLayout>

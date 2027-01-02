@@ -2104,6 +2104,12 @@
     <string name="pm_image_editor_original">原图</string>
     <string name="pm_image_editor_load_failed">无法读取该图片</string>
     <string name="pm_image_editor_export_failed">导出编辑图片失败</string>
+    <string name="pm_image_preview_save">保存到相册</string>
+    <string name="pm_image_preview_share">分享图片</string>
+    <string name="pm_image_preview_saved">已保存到相册</string>
+    <string name="pm_image_preview_save_failed">保存到相册失败，请重试</string>
+    <string name="pm_image_preview_share_failed">分享图片失败，请重试</string>
+    <string name="pm_image_preview_not_ready">图片尚未加载完成</string>
 
     <!-- 播放界面样式与类 Apple Music 播放页 -->
     <string name="settings_player_interface_style_title">播放界面样式</string>

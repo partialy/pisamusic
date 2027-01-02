@@ -9,11 +9,13 @@ import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
+import android.view.VelocityTracker
+import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import androidx.appcompat.widget.AppCompatImageView
 
 /**
- * 支持双指缩放（1x–4x）、双击放大/还原、单指拖拽与 ViewPager2 边缘手势协同的图片视图。
+ * 支持双指缩放（1x–4x）、双击放大/还原、单指拖拽、未放大竖直下拉关闭与 ViewPager2 边缘手势协同的图片视图。
  */
 class ZoomableImageView @JvmOverloads constructor(
     context: Context,
@@ -22,17 +24,25 @@ class ZoomableImageView @JvmOverloads constructor(
 ) : AppCompatImageView(context, attrs, defStyleAttr) {
 
     var onSingleTap: (() -> Unit)? = null
+    var allowPullToDismiss: Boolean = false
+    var onPullChanged: ((Float) -> Unit)? = null
+    var onPullEnded: ((Float, Float) -> Unit)? = null
 
     private val baseMatrix = Matrix()
     private val suppMatrix = Matrix()
     private val drawMatrix = Matrix()
     private val matrixValues = FloatArray(9)
     private val displayRect = RectF()
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private var currentScale = MIN_SCALE
     private var zoomAnimator: ValueAnimator? = null
     private var lastTouchX = 0f
     private var lastTouchY = 0f
+    private var pullStartX = 0f
+    private var pullStartY = 0f
+    private var pullingToDismiss = false
+    private var pullVelocityTracker: VelocityTracker? = null
 
     private val scaleDetector = ScaleGestureDetector(
         context,
@@ -103,7 +113,14 @@ class ZoomableImageView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         zoomAnimator?.cancel()
         zoomAnimator = null
+        releasePullTracker()
         super.onDetachedFromWindow()
+    }
+
+    private fun releasePullTracker() {
+        pullVelocityTracker?.recycle()
+        pullVelocityTracker = null
+        pullingToDismiss = false
     }
 
     fun resetZoom() {
@@ -119,13 +136,28 @@ class ZoomableImageView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 lastTouchX = event.x
                 lastTouchY = event.y
+                pullStartX = event.rawX
+                pullStartY = event.rawY
+                pullingToDismiss = false
+                if (allowPullToDismiss && currentScale <= ZOOM_EPSILON) {
+                    pullVelocityTracker?.recycle()
+                    pullVelocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
+                }
                 parent?.requestDisallowInterceptTouchEvent(currentScale > ZOOM_EPSILON)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                if (pullingToDismiss) {
+                    onPullEnded?.invoke(0f, 0f)
+                }
+                releasePullTracker()
                 parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (event.pointerCount > 1 || scaleDetector.isInProgress) {
+                    if (pullingToDismiss) {
+                        onPullEnded?.invoke(0f, 0f)
+                    }
+                    releasePullTracker()
                     parent?.requestDisallowInterceptTouchEvent(true)
                 } else if (currentScale > ZOOM_EPSILON) {
                     val dx = event.x - lastTouchX
@@ -138,11 +170,40 @@ class ZoomableImageView @JvmOverloads constructor(
                     } else {
                         parent?.requestDisallowInterceptTouchEvent(true)
                     }
+                } else if (allowPullToDismiss) {
+                    pullVelocityTracker?.addMovement(event)
+                    val dx = event.rawX - pullStartX
+                    val dy = event.rawY - pullStartY
+                    if (!pullingToDismiss && dy > touchSlop && dy > kotlin.math.abs(dx) * 1.35f) {
+                        pullingToDismiss = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    if (pullingToDismiss) {
+                        onPullChanged?.invoke(dy.coerceAtLeast(0f))
+                        return true
+                    }
+                    parent?.requestDisallowInterceptTouchEvent(false)
                 } else {
                     parent?.requestDisallowInterceptTouchEvent(false)
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pullingToDismiss) {
+                    val tracker = pullVelocityTracker
+                    val dy = (event.rawY - pullStartY).coerceAtLeast(0f)
+                    val velocityY = if (event.actionMasked == MotionEvent.ACTION_UP && tracker != null) {
+                        tracker.addMovement(event)
+                        tracker.computeCurrentVelocity(1000)
+                        tracker.yVelocity
+                    } else {
+                        0f
+                    }
+                    releasePullTracker()
+                    parent?.requestDisallowInterceptTouchEvent(false)
+                    onPullEnded?.invoke(if (event.actionMasked == MotionEvent.ACTION_UP) dy else 0f, velocityY)
+                    return true
+                }
+                releasePullTracker()
                 parent?.requestDisallowInterceptTouchEvent(false)
             }
         }
