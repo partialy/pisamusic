@@ -5,6 +5,7 @@ struct PisaMusicApp: App {
     @State private var playback: PlaybackStore
     @State private var localMusic: LocalMusicStore
     @StoredPreference(PreferenceKeys.appearance) private var appearance
+    private let account: AccountSessionStore?
     private let catalog: any MusicCatalogRepository
     private let bootstrapStore: AppBootstrapStore?
     private let homeRepository: HomeCatalogRepository?
@@ -15,6 +16,7 @@ struct PisaMusicApp: App {
         self.catalog = catalog
         #if DEBUG
         if PreviewLaunchTarget.selected != nil {
+            account = nil
             bootstrapStore = nil
             homeRepository = nil
             searchRepository = nil
@@ -24,16 +26,19 @@ struct PisaMusicApp: App {
         }
         #endif
         let services = PisaNetworkServices.shared
+        let account = AccountSessionStore(demoProfile: catalog.library.profile, services: services)
+        self.account = account
+        services.bootstrap.bind(account)
         bootstrapStore = services.bootstrap
         homeRepository = services.home
         searchRepository = services.search
         _localMusic = State(initialValue: LocalMusicStore(library: catalog.library, repository: LocalMusicLibrary()))
-        _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics), qualityRepository: services.qualities))
+        _playback = State(initialValue: PlaybackStore(service: NativePlaybackService(resolver: services.playback, environment: services.environment, lyrics: services.lyrics, initialIdentity: account.playbackIdentity), qualityRepository: services.qualities))
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, searchRepository: searchRepository, localMusicStore: localMusic)
+            ContentView(catalog: catalog, bootstrapStore: bootstrapStore, homeRepository: homeRepository, searchRepository: searchRepository, localMusicStore: localMusic, account: account)
                 .environment(playback)
                 .preferredColorScheme(appearance.colorScheme)
         }

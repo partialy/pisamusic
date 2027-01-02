@@ -41,6 +41,8 @@ struct RootSidebarMenu: View {
                 avatarAsset: account.avatarAsset,
                 avatarURL: account.avatarURL,
                 unreadShortcuts: sidebar.unreadShortcuts,
+                builtinItems: sidebar.builtinItems,
+                isMock: sidebar.isMock,
                 onSelect: select
             )
             .frame(width: cardWidth, height: cardHeight)

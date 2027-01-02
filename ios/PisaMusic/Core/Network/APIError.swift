@@ -22,6 +22,11 @@ nonisolated enum APIError: LocalizedError, Sendable {
         return nil
     }
 
+    var blocksStartup: Bool {
+        if case .server(_, let code, let key, _, _) = self { return code == -233 || key == "DEVICE_LOCKED" }
+        return false
+    }
+
     var retryAfterSeconds: Int? {
         if case .server(_, _, _, _, let retry) = self { return retry }
         return nil

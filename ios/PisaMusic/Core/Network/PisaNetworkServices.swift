@@ -34,7 +34,7 @@ final class PisaNetworkServices {
         self.device = device
         let gateway = MusicGatewayClient(system: system, transport: transport)
         self.gateway = gateway
-        bootstrap = AppBootstrapStore(gateway: gateway)
+        bootstrap = AppBootstrapStore(gateway: gateway, device: device, environment: environment)
         let nativeMusic = NativeMusicClient(transport: transport)
         self.nativeMusic = nativeMusic
         let publicPlaylists = PublicPlaylistRepository(gateway: gateway, native: nativeMusic)

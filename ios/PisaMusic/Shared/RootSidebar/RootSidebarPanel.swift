@@ -23,7 +23,7 @@ private struct RootSidebarEntry: Identifiable {
     let route: AppRoute
     var usesAvatar = false
 
-    var id: String { title }
+    var id: AppRoute { route }
 
     init(_ title: String, _ symbol: String, _ tint: RootSidebarTint, _ route: AppRoute, usesAvatar: Bool = false) {
         self.title = title
@@ -44,6 +44,8 @@ struct RootSidebarPanel: View {
     let avatarAsset: String
     let avatarURL: URL?
     let unreadShortcuts: Set<AppRoute>
+    let builtinItems: [String: StartupSidebarBuiltin]
+    let isMock: Bool
     let onSelect: (AppRoute) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -151,17 +153,33 @@ struct RootSidebarPanel: View {
     private var menuContent: some View {
         VStack(spacing: 9) {
             LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
-                ForEach(Self.shortcuts) { entry in
+                ForEach(Self.shortcuts.compactMap(configuredEntry)) { entry in
                     shortcut(entry)
                 }
             }
 
             VStack(spacing: 0) {
-                ForEach(Self.features) { entry in
+                ForEach(Self.features.compactMap(configuredEntry)) { entry in
                     featureRow(entry)
                 }
             }
         }
+    }
+
+    private func configuredEntry(_ entry: RootSidebarEntry) -> RootSidebarEntry? {
+        let key: String
+        switch entry.route {
+        case .settings: key = "theme"
+        case .sidebarFeature(.importPlaylists): key = "import_playlists"
+        case .sidebarFeature(.contribution): key = "firefly"
+        case .sidebarFeature(.klAuto): key = "kl_auto"
+        case .sidebarFeature(.linkImport): key = "link_import"
+        default: return entry
+        }
+        guard let config = builtinItems[key] else { return key == "kl_auto" && !isMock ? nil : entry }
+        guard config.enabled else { return nil }
+        let name = config.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return .init(name.isEmpty ? entry.title : name, entry.symbol, entry.tint, entry.route, usesAvatar: entry.usesAvatar)
     }
 
     private func shortcut(_ entry: RootSidebarEntry) -> some View {
@@ -207,6 +225,9 @@ struct RootSidebarPanel: View {
                     .foregroundStyle(entry.tint.color)
                 Text(entry.title)
                     .font(.subheadline)
+                if unreadShortcuts.contains(entry.route) {
+                    Circle().fill(.red).frame(width: 6, height: 6)
+                }
                 Spacer(minLength: 4)
                 if entry.route == .sidebarFeature(.importPlaylists) {
                     sourceTags

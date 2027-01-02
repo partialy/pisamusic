@@ -39,6 +39,20 @@ struct HomeView: View {
 
     var body: some View {
         DashboardScroll(lazy: true) {
+            if let bootstrapStore, !bootstrapStore.isReady, let error = bootstrapStore.lastError {
+                VStack(spacing: 8) {
+                    Text(error.localizedDescription).font(.subheadline)
+                    Button("重新加载配置") {
+                        Task {
+                            await bootstrapStore.load(force: true)
+                            await loadSection(force: true)
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+            }
             switch router.homeSection {
             case .recommendation:
                 HomeFocusCards()

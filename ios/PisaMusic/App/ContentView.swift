@@ -33,6 +33,7 @@ struct ContentView: View {
     @State private var cardNotifications = PisaCardNotificationCenter()
     @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
+    @State private var startupAnnouncement: StartupAnnouncement?
     @State private var tabSearch: SearchViewModel
     @StoredPreference(PreferenceKeys.phonePreviewEnabled) private var phonePreviewEnabled
     #if DEBUG
@@ -41,13 +42,13 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
 
-    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil) {
+    init(catalog: any MusicCatalogRepository, bootstrapStore: AppBootstrapStore? = nil, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil, account: AccountSessionStore? = nil) {
         self.catalog = catalog
         self.bootstrapStore = bootstrapStore
         self.searchRepository = searchRepository
         _homeCatalog = State(initialValue: homeRepository.map { HomeCatalogStore(repository: $0) })
-        _rootSidebar = State(initialValue: RootSidebarStore())
-        let account = AccountSessionStore(demoProfile: catalog.library.profile)
+        _rootSidebar = State(initialValue: RootSidebarStore(mock: bootstrapStore == nil))
+        let account = account ?? AccountSessionStore(demoProfile: catalog.library.profile)
         _accountSession = State(initialValue: account)
         _accountLibrary = State(initialValue: AccountLibraryStore(account: account))
         _searchHistory = State(initialValue: SearchHistoryStore(persistent: searchRepository != nil))
@@ -99,11 +100,57 @@ struct ContentView: View {
         .environment(thirdPartyAccounts)
         .environment(cardNotifications)
         .environment(contactAuthor)
+        .sheet(isPresented: Binding(get: { bootstrapStore?.pendingAgreement != nil }, set: { _ in })) {
+            if let agreement = bootstrapStore?.pendingAgreement {
+                NavigationStack {
+                    ScrollView {
+                        Text(agreement.content)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                    }
+                    .navigationTitle(agreement.title.isEmpty ? "用户协议" : agreement.title)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("同意") { bootstrapStore?.acceptAgreement() }
+                        }
+                    }
+                }
+                .interactiveDismissDisabled()
+            }
+        }
+        .sheet(item: $startupAnnouncement) { announcement in
+            NavigationStack {
+                ScrollView {
+                    Text(announcement.text)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .navigationTitle("公告")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(announcement.confirmText) {
+                            bootstrapStore?.markAnnouncementRead(announcement.id)
+                            startupAnnouncement = nil
+                        }
+                    }
+                }
+            }
+        }
+        .onChange(of: bootstrapStore?.startupSnapshot, initial: true) { _, snapshot in
+            if bootstrapStore != nil { rootSidebar.applyStartup(snapshot) }
+            presentStartupAnnouncements()
+        }
+        .onChange(of: bootstrapStore?.pendingAgreement) { _, _ in presentStartupAnnouncements() }
+        .onChange(of: bootstrapStore?.lastError?.localizedDescription) { _, _ in
+            if let error = bootstrapStore?.lastError as? APIError, error.blocksStartup {
+                cardNotifications.post(.init(title: "启动提示", message: error.localizedDescription, tone: .error, duration: nil))
+            }
+        }
         .task { await localMusic.restore() }
         .task {
-            async let bootstrapTask: Void? = bootstrapStore?.load()
-            async let accountTask: Void = accountSession.restore()
-            _ = await (bootstrapTask, accountTask)
+            bootstrapStore?.bind(accountSession)
+            await bootstrapStore?.load()
+            await accountSession.restore()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await bootstrapStore?.refreshIfStale() } }
@@ -114,6 +161,7 @@ struct ContentView: View {
             }) { text, success in
                 message = .init(text, tone: success ? .success : .error)
             }
+            await bootstrapStore?.refreshForIdentity()
             await accountLibrary.refresh()
         }
         .onChange(of: isPhonePreviewActive, initial: true) { _, preview in
@@ -154,6 +202,16 @@ struct ContentView: View {
             }
         }
         #endif
+    }
+
+    private func presentStartupAnnouncements() {
+        guard let bootstrapStore else { return }
+        for announcement in bootstrapStore.announcementsToPresent() {
+            cardNotifications.post(.init(title: "公告", message: String(announcement.text.prefix(120)),
+                duration: nil, actionTitle: "查看") {
+                startupAnnouncement = announcement
+            })
+        }
     }
 
     private func openAccount() {

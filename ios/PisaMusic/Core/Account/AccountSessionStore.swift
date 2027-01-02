@@ -64,6 +64,26 @@ final class AccountSessionStore {
         details = AccountProfileDetails(serverUser: result.user, environment: services.environment)
     }
 
+    var startupRevision: Int { revision }
+
+    func applyStartup(_ result: StartupAccount, expectedToken: String?) throws {
+        guard let expectedToken else {
+            if let session, !session.isValid { signOut() }
+            return
+        }
+        guard session?.token == expectedToken else { return }
+        switch result.status {
+        case "refreshed":
+            guard let updated = result.session, updated.user.id == userID else { throw APIError.invalidResponse }
+            try accept(updated)
+            didRestore = true
+        case "expired":
+            signOut()
+            didRestore = true
+        default: break
+        }
+    }
+
     /// 冷启动验证已有账号；仅明确的认证失效或封禁清理会话，网络错误保留未过期快照。
     func restore() async {
         guard !didRestore else { return }

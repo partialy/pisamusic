@@ -8,6 +8,7 @@ final class MusicGatewayClient {
     private var inFlight: Task<GatewayBootstrap, Error>?
 
     var currentConfiguration: GatewayBootstrap? { snapshot }
+    var startupLoader: (() async throws -> GatewayBootstrap)?
     var onConfigurationUpdated: ((GatewayBootstrap) -> Void)?
 
     init(system: SystemAPIClient, transport: APITransport = APITransport()) {
@@ -15,12 +16,17 @@ final class MusicGatewayClient {
         self.transport = transport
     }
 
+    func clearSnapshot() { snapshot = nil }
+
     /// 刷新期间的普通请求也加入同一请求，避免使用正在失效的音源开关及签名。
     func configuration(refresh: Bool = false) async throws -> GatewayBootstrap {
         if let inFlight { return try await inFlight.value }
         if !refresh, let snapshot { return snapshot }
         let task = Task<GatewayBootstrap, Error> {
-            let config: GatewayBootstrap = try await system.request(.get, path: "/api/config/v2/bootstrap")
+            let config: GatewayBootstrap
+            if let startupLoader { config = try await startupLoader() }
+            else { config = try await system.request(.get, path: "/api/config/v2/bootstrap") }
+            try Task.checkCancellation()
             snapshot = config
             onConfigurationUpdated?(config)
             return config

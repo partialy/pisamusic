@@ -77,7 +77,7 @@ struct DeviceCredentials: Codable {
     }
 }
 
-private struct DeviceReportRequest: Encodable {
+struct DeviceReportRequest: Encodable {
     let deviceName: String
     let brand = "Apple"
     let model: String
@@ -96,7 +96,7 @@ private struct DeviceReportRequest: Encodable {
     let extras: [String: String]
 }
 
-private struct DeviceReportResponse: Decodable {
+struct DeviceReportResponse: Decodable {
     let id: String
     let messageToken: String?
     let locked: Bool
@@ -116,6 +116,7 @@ final class DeviceIdentityService {
     private let vault: CredentialVault
     private var cached: DeviceCredentials?
     private var inFlight: Task<DeviceCredentials, Error>?
+    private var startupTask: Task<StartupSnapshot, Error>?
 
     init(api: SystemAPIClient, metadata: DeviceMetadata, vault: CredentialVault) {
         self.api = api
@@ -126,6 +127,7 @@ final class DeviceIdentityService {
     func credentials(replacing invalidToken: String? = nil) async throws -> DeviceCredentials {
         if cached == nil { cached = try vault.load(DeviceCredentials.self, for: "device-credentials-v1") }
         if let cached, cached.isFresh, invalidToken != cached.token { return cached }
+        if let startupTask { return try validatedCredentials(from: try await startupTask.value.device) }
         if let inFlight { return try await inFlight.value }
         let task = Task { try await refresh() }
         inFlight = task
@@ -133,23 +135,48 @@ final class DeviceIdentityService {
         return try await task.value
     }
 
+    private func installation() throws -> DeviceInstallation {
+        if let stored = try vault.load(DeviceInstallation.self, for: "device-installation-v1") { return stored }
+        let installation = DeviceInstallation(vendorIdentifier: metadata.vendorIdentifier)
+        try vault.save(installation, for: "device-installation-v1")
+        return installation
+    }
+
     private func refresh() async throws -> DeviceCredentials {
-        let installation: DeviceInstallation
-        if let stored = try vault.load(DeviceInstallation.self, for: "device-installation-v1") {
-            installation = stored
-        } else {
-            installation = DeviceInstallation(vendorIdentifier: metadata.vendorIdentifier)
-            try vault.save(installation, for: "device-installation-v1")
-        }
-        let credentials = try await report(installation: installation)
-        try vault.save(credentials, for: "device-credentials-v1")
-        cached = credentials
+        let credentials = try await report(installation: installation())
+        try store(credentials)
         return credentials
     }
 
-    /// 单独封装两阶段协议，便于启动配置和后续设备身份刷新复用。
-    func report(installation: DeviceInstallation, userToken: String? = nil) async throws -> DeviceCredentials {
-        var body = DeviceReportRequest(
+    private func store(_ credentials: DeviceCredentials) throws {
+        try vault.save(credentials, for: "device-credentials-v1")
+        cached = credentials
+    }
+
+    func startup(agreementVersion: Int, userToken: String?) async throws -> StartupSnapshot {
+        if let startupTask { return try await startupTask.value }
+        let task = Task {
+            if let inFlight { _ = try await inFlight.value }
+            let installation = try installation()
+            var body = StartupRequest(device: try reportBody(installation), agreementVersion: agreementVersion)
+            let auth = APIRequestCredentials(userToken: userToken)
+            var result: StartupSnapshot = try await api.request(.post, path: "/api/config/startup", body: body, credentials: auth)
+            try checkLock(result.device)
+            if let challenge = result.device.identityChallenge, !challenge.isEmpty {
+                body.device.identityChallenge = challenge
+                body.device.identitySignature = try installation.sign(challenge: challenge)
+                result = try await api.request(.post, path: "/api/config/startup", body: body, credentials: auth)
+            }
+            try store(validatedCredentials(from: result.device))
+            return result
+        }
+        startupTask = task
+        defer { startupTask = nil }
+        return try await task.value
+    }
+
+    private func reportBody(_ installation: DeviceInstallation) throws -> DeviceReportRequest {
+        DeviceReportRequest(
             deviceName: metadata.deviceName, model: metadata.model,
             osVersion: metadata.systemVersion, sdkVersion: metadata.sdkVersion,
             appVersion: metadata.appVersion, appVersionCode: metadata.appVersionCode,
@@ -157,11 +184,14 @@ final class DeviceIdentityService {
             identityPublicKey: try installation.publicKey(),
             extras: ["platform": "ios", "bundleIdentifier": metadata.bundleIdentifier, "environment": api.environment.rawValue]
         )
+    }
+
+    /// 设备上报与聚合启动共用安装身份和校验。
+    func report(installation: DeviceInstallation, userToken: String? = nil) async throws -> DeviceCredentials {
+        var body = try reportBody(installation)
         let auth = APIRequestCredentials(userToken: userToken)
         var result: DeviceReportResponse = try await api.request(.post, path: "/api/device/report", body: body, credentials: auth)
-        if result.isLocked {
-            throw APIError.server(status: 403, code: 403, key: "DEVICE_LOCKED", message: "当前设备不可用", retryAfter: nil)
-        }
+        try checkLock(result)
         if let challenge = result.identityChallenge, !challenge.isEmpty {
             body.identityChallenge = challenge
             body.identitySignature = try installation.sign(challenge: challenge)
@@ -170,9 +200,18 @@ final class DeviceIdentityService {
                 throw APIError.invalidResponse
             }
         }
+        return try validatedCredentials(from: result)
+    }
+
+    private func checkLock(_ result: DeviceReportResponse) throws {
         if result.isLocked {
             throw APIError.server(status: 403, code: 403, key: "DEVICE_LOCKED", message: "当前设备不可用", retryAfter: nil)
         }
+    }
+
+    private func validatedCredentials(from result: DeviceReportResponse) throws -> DeviceCredentials {
+        try checkLock(result)
+        guard result.identityChallenge == nil else { throw APIError.invalidResponse }
         guard let token = result.messageToken, !token.isEmpty, !result.id.isEmpty,
               let instance = result.instanceId, !instance.isEmpty else {
             throw APIError.invalidResponse
