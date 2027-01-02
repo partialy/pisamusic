@@ -37,6 +37,26 @@ struct MusicCollectionView: View {
         return false
     }
 
+    private var isAccountOwnedPlaylist: Bool {
+        accountLibrary.isActive && detail.summary.syncItemType == "user_playlist"
+    }
+
+    private var isEditablePlaylist: Bool {
+        localPlaylist != nil || isAccountOwnedPlaylist
+    }
+
+    private var excludedPlaylistReference: MusicCollectionReference? {
+        localPlaylist ?? (isAccountOwnedPlaylist ? detail.summary.reference : nil)
+    }
+
+    private var canTogglePlaylistFavorite: Bool {
+        guard isPlaylist && !isEditablePlaylist else { return false }
+        if accountLibrary.isActive {
+            return AccountLibraryStore.normalizedPlaylistSyncKey(for: detail.summary) != nil
+        }
+        return true
+    }
+
     private var usesImmersiveHero: Bool { sizeClass == .compact || onClose != nil }
 
     private var tracks: [TrackSummary] { state.visibleTracks(in: detail.tracks) }
@@ -89,16 +109,22 @@ struct MusicCollectionView: View {
         .foregroundStyle(PisaTheme.text)
         .pisaDialog($removalDialog)
         .pisaTextPrompt("重命名歌单", isPresented: $renamePresented, text: $newTitle, placeholder: "歌单名称", confirmTitle: "保存") { title in
-            guard let localPlaylist, let localPlaylists else { return }
-            Task { await updateLocal { try await localPlaylists.rename(localPlaylist, title: title) } }
+            if let localPlaylist, let localPlaylists {
+                Task { await updateLocal { try await localPlaylists.rename(localPlaylist, title: title) } }
+            } else if isAccountOwnedPlaylist {
+                Task { await updateLocal { try await accountLibrary.renamePlaylist(detail.summary.reference, title: title) } }
+            }
         }
         .sheet(item: $managementSheet) { sheet in
             PisaModal(size: .form, phoneDetents: [.medium, .large]) {
                 switch sheet {
                 case .reorder:
                     LocalPlaylistOrderSheet(tracks: detail.tracks) { songs in
-                        guard let localPlaylist, let localPlaylists else { return }
-                        try await localPlaylists.reorder(songs, in: localPlaylist)
+                        if let localPlaylist, let localPlaylists {
+                            try await localPlaylists.reorder(songs, in: localPlaylist)
+                        } else if isAccountOwnedPlaylist {
+                            try await accountLibrary.reorderTracks(songs, in: detail.summary.reference)
+                        }
                     }
                 case .localSongs:
                     LocalMusicSelectionSheet(title: "添加本地歌曲", subtitle: detail.summary.title,
@@ -163,7 +189,7 @@ struct MusicCollectionView: View {
             CollectionDetailHeader(
                 summary: detail.summary, artworkHeight: heroHeight, scrollOffset: scrollOffset,
                 usesArtworkBackdrop: usesImmersiveHero,
-                isCollectible: isPlaylist && localPlaylist == nil && detail.summary.syncItemType != "user_playlist", isCollected: isCollected,
+                isCollectible: canTogglePlaylistFavorite, isCollected: isCollected,
                 canPlay: !visibleTracks.isEmpty, onPlay: { play(visibleTracks) }, onCollect: toggleCollection
             )
             .id("collection.header")
@@ -194,21 +220,21 @@ struct MusicCollectionView: View {
     }
 
     private func collectionRow(_ track: TrackSummary, queue: [TrackSummary]) -> some View {
-        let actions: [TrackMenuExtraAction] = localPlaylist == nil ? [] : [
+        let actions: [TrackMenuExtraAction] = !isEditablePlaylist ? [] : [
             TrackMenuExtraAction(id: "remove", title: "从歌单移除", symbol: "trash", role: .destructive, action: {
                 confirmRemove([track])
             })
         ]
         return CompactTrackRow(track: track, queue: queue, selection: selection(for: track),
-            queueTitle: detail.summary.title, excludedPlaylist: localPlaylist, extraMenuActions: actions)
+            queueTitle: detail.summary.title, excludedPlaylist: excludedPlaylistReference, extraMenuActions: actions)
             .padding(.horizontal, 16)
             .accessibilityIdentifier("collection.track.\(track.id)")
     }
 
     private func trackActions(_ tracks: [TrackSummary]) -> some View {
-        let removal: (([TrackSummary]) -> Void)? = localPlaylist == nil ? nil : { confirmRemove($0) }
+        let removal: (([TrackSummary]) -> Void)? = !isEditablePlaylist ? nil : { confirmRemove($0) }
         return CollectionTrackActions(state: $state, tracks: tracks, play: play, enqueue: enqueue, favorite: favorite,
-            closeSearch: closeSearch, searchFocused: $searchFocused, remove: removal, excludedPlaylist: localPlaylist)
+            closeSearch: closeSearch, searchFocused: $searchFocused, remove: removal, excludedPlaylist: excludedPlaylistReference)
     }
 
     @ToolbarContentBuilder
@@ -235,13 +261,15 @@ struct MusicCollectionView: View {
                     TrackMenuLabel(action: .appendQueue)
                 }
                 .disabled(tracks.isEmpty)
-                Button { openAddTracks(.init(tracks: tracks, excludedPlaylist: localPlaylist)) } label: {
+                Button { openAddTracks(.init(tracks: tracks, excludedPlaylist: excludedPlaylistReference)) } label: {
                     TrackMenuLabel(action: .addToPlaylist)
                 }
                 .disabled(tracks.isEmpty)
-                if localPlaylist != nil {
-                    Button { managementSheet = .localSongs } label: {
-                        Label("添加本地歌曲", systemImage: "plus")
+                if isEditablePlaylist {
+                    if localPlaylist != nil {
+                        Button { managementSheet = .localSongs } label: {
+                            Label("添加本地歌曲", systemImage: "plus")
+                        }
                     }
                     Button {
                         newTitle = detail.summary.title
@@ -252,7 +280,7 @@ struct MusicCollectionView: View {
                     }
                     .disabled(detail.tracks.count < 2)
                 }
-                if isPlaylist && localPlaylist == nil && detail.summary.syncItemType != "user_playlist" {
+                if canTogglePlaylistFavorite {
                     Button(action: toggleCollection) {
                         Label { Text(isCollected ? "取消收藏" : "收藏歌单") } icon: {
                             PisaIcon.image(for: isCollected ? "heart.fill" : "heart")
@@ -265,11 +293,15 @@ struct MusicCollectionView: View {
     }
 
     private func confirmRemove(_ songs: [TrackSummary]) {
-        guard let localPlaylist, let localPlaylists, !songs.isEmpty else { return }
+        guard isEditablePlaylist, !songs.isEmpty else { return }
         removalDialog = .init(title: "从歌单移除", message: "移除选中的 \(songs.count) 首歌曲？", confirmTitle: "移除", destructive: true) {
             Task {
                 await updateLocal {
-                    try await localPlaylists.removeTracks(songs, from: localPlaylist)
+                    if let localPlaylist, let localPlaylists {
+                        try await localPlaylists.removeTracks(songs, from: localPlaylist)
+                    } else if isAccountOwnedPlaylist {
+                        try await accountLibrary.removeTracks(songs, from: detail.summary.reference)
+                    }
                     state.finishSelection()
                 }
             }
@@ -300,18 +332,21 @@ struct MusicCollectionView: View {
     }
 
     private var isCollected: Bool {
-        if accountLibrary.isActive, detail.summary.syncItemType == "favorite_playlist" {
-            return accountLibrary.collected.contains { $0.reference == detail.summary.reference }
+        if accountLibrary.isActive {
+            return accountLibrary.isPlaylistCollected(detail.summary)
         }
         return favorites.contains(detail.summary)
     }
 
     private func toggleCollection() {
-        if accountLibrary.isActive, detail.summary.syncItemType == "favorite_playlist" {
-            guard isCollected else { return }
+        if accountLibrary.isActive {
+            guard AccountLibraryStore.normalizedPlaylistSyncKey(for: detail.summary) != nil else { return }
+            let targetEnabled = !isCollected
             Task {
-                do { try await accountLibrary.remove([detail.summary.reference]); postMessage(.init("已取消收藏", tone: .success)) }
-                catch { postMessage(.init(error.localizedDescription, tone: .error)) }
+                do {
+                    try await accountLibrary.setPlaylistFavorite(detail.summary, enabled: targetEnabled)
+                    postMessage(.init(targetEnabled ? "已收藏歌单" : "已取消收藏", tone: .success))
+                } catch { postMessage(.init(error.localizedDescription, tone: .error)) }
             }
             return
         }

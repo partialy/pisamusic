@@ -30,6 +30,15 @@ final class AccountSessionStore {
     var isSignedIn: Bool { details != nil }
     var hasRealSession: Bool { session != nil }
     var userID: String? { session?.user.id }
+    var isValidVIP: Bool {
+        guard let user = session?.user, user.vip == true else { return false }
+        guard let expiresAt = user.vipExpiresAt else { return false }
+        return expiresAt > Int64(Date().timeIntervalSince1970 * 1000)
+    }
+    var vipLevel: Int? {
+        guard isValidVIP else { return nil }
+        return session?.user.vipLevel
+    }
     var playbackIdentity: PlaybackIdentity {
         .init(userID: userID, token: userCredentials?.userToken, generation: identityGeneration)
     }

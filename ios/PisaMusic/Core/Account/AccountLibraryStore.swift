@@ -8,8 +8,10 @@ struct AccountLibrarySnapshot {
     let owned: [MusicCollectionDetail]
     let collected: [MusicCollectionDetail]
     let records: [LibrarySyncRecord]
+    let supportsLibrarySort: Bool
 
-    init(records: [LibrarySyncRecord], recent: [ListeningTrack]) {
+    init(records: [LibrarySyncRecord], recent: [ListeningTrack], supportsLibrarySort: Bool = false) {
+        self.supportsLibrarySort = supportsLibrarySort
         self.records = records.filter { $0.action == "upsert" }
         let live = self.records
         let sorts = Dictionary(live.filter { $0.itemType == "library_sort" }.map { ($0.itemKey, $0.payload) }, uniquingKeysWith: { first, _ in first })
@@ -77,7 +79,7 @@ struct AccountLibrarySnapshot {
                      duration: p.durationMs.map { $0 / 1000 } ?? (source == "local" ? 0 : p.duration ?? 0), urlParam: p.urlParam, coverSize: p.coverSize, extra: p.musicServiceExtra, playable: p.playable)
     }
 
-    private static func keyParts(_ key: String) -> (String, String)? {
+    static func keyParts(_ key: String) -> (String, String)? {
         let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
         return parts.count == 2 ? (parts[0], parts[1]) : nil
     }
@@ -125,11 +127,12 @@ final class AccountLibraryStore {
         isLoading = true; error = nil
         defer { if requestID == request { isLoading = false } }
         do {
-            async let records = api.snapshot(token: token)
+            async let snapshotPage = api.snapshot(token: token)
             async let recent = api.recentTracks(token: token)
             async let listening: Void = account.refreshListening()
             async let profile: Void = account.refreshProfile()
-            let result = try await AccountLibrarySnapshot(records: records, recent: recent)
+            let page = try await snapshotPage
+            let result = try await AccountLibrarySnapshot(records: page.records, recent: recent, supportsLibrarySort: page.supportsLibrarySort)
             _ = try? await listening
             _ = try? await profile
             guard requestID == request, generation == account.identityGeneration, !Task.isCancelled else { return }
@@ -139,11 +142,293 @@ final class AccountLibraryStore {
         }
     }
 
+    /// 归一化在线歌单同步键（兼容首页 home-kg/wy、搜索及历史 import_kg/import_wy 键）。
+    static func normalizedPlaylistSyncKey(for summary: MusicCollectionSummary) -> (source: String, id: String, key: String)? {
+        func normalizeSource(_ raw: String) -> String {
+            let lower = raw.lowercased()
+            if lower == "import_kg" { return "kg" }
+            if lower == "import_wy" { return "wy" }
+            return lower
+        }
+        if let syncKey = summary.syncItemKey, let sep = syncKey.firstIndex(of: ":") {
+            let source = normalizeSource(String(syncKey[..<sep]))
+            let id = String(syncKey[syncKey.index(after: sep)...])
+            guard !source.isEmpty, !id.isEmpty, source != "local" else { return nil }
+            return (source, id, "\(source):\(id)")
+        }
+        if let home = HomePlaylistSource.parse(summary.reference) {
+            return (home.source.rawValue, home.id, "\(home.source.rawValue):\(home.id)")
+        }
+        if let search = SearchCollectionKey(summary.reference), !search.artist {
+            let source = search.source.rawValue
+            return (source, search.id, "\(source):\(search.id)")
+        }
+        return nil
+    }
+
+    func isPlaylistCollected(_ summary: MusicCollectionSummary) -> Bool {
+        if let normalized = Self.normalizedPlaylistSyncKey(for: summary) {
+            return collected.contains {
+                Self.normalizedPlaylistSyncKey(for: $0)?.key == normalized.key
+            }
+        }
+        return collected.contains { $0.reference == summary.reference }
+    }
+
+    func setPlaylistFavorite(_ summary: MusicCollectionSummary, enabled: Bool) async throws {
+        guard let normalized = Self.normalizedPlaylistSyncKey(for: summary) else { throw APIError.invalidRequest }
+        if !enabled {
+            let existingKey = collected.first { Self.normalizedPlaylistSyncKey(for: $0)?.key == normalized.key }?.syncItemKey ?? normalized.key
+            try await mutate([deletion(type: "favorite_playlist", key: existingKey)])
+            return
+        }
+        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
+        let payload = LibrarySyncPayload(
+            id: normalized.id,
+            source: normalized.source,
+            name: summary.title,
+            cover: summary.artworkReference?.raw ?? summary.remoteArtworkURL?.absoluteString,
+            song_count: summary.trackCount,
+            favoritedAt: nowMs,
+            coverSize: summary.artworkReference?.sizes
+        )
+        let baseVersion = currentVersion(type: "favorite_playlist", key: normalized.key)
+        try await mutate([.init(itemType: "favorite_playlist", itemKey: normalized.key, action: "upsert", payload: payload, baseVersion: baseVersion)])
+    }
+
     func create(title: String) async throws {
+        _ = try await createPlaylist(title: title, tracks: [])
+    }
+
+    func createPlaylist(title: String, tracks: [TrackSummary] = []) async throws -> TrackAddResult {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, name.count <= 100 else { throw APIError.invalidRequest }
+        guard !name.isEmpty, name.count <= 100 else { throw LocalPlaylistError.invalidTitle }
         let id = UUID().uuidString.lowercased()
-        try await mutate([.init(itemType: "user_playlist", itemKey: "local:\(id)", action: "upsert", payload: .init(id: id, source: "local", name: name, cover: "", song_count: 0), baseVersion: nil)])
+        let playlistKey = "local:\(id)"
+        var seen = Set<String>()
+        var validTracks: [TrackSummary] = []
+        var existingCount = 0
+        var unavailableCount = 0
+        for track in tracks {
+            guard let key = track.favoriteSyncKey else { unavailableCount += 1; continue }
+            if seen.insert(key).inserted { validTracks.append(track) }
+            else { existingCount += 1 }
+        }
+        // 自动封面仅看最后一首有效新增歌曲（与 appendTracks 及 Android LocalPlaylistAutoCoverRules 一致）。
+        let coverTrack: TrackSummary? = validTracks.last.flatMap { track in
+            let hasRemote = track.remoteArtworkURL != nil || (track.artworkReference?.raw?.isEmpty == false)
+            return hasRemote ? track : nil
+        }
+        var changes: [LibrarySyncChange] = [
+            .init(
+                itemType: "user_playlist",
+                itemKey: playlistKey,
+                action: "upsert",
+                payload: .init(
+                    id: id,
+                    source: "local",
+                    name: name,
+                    cover: coverTrack?.artworkReference?.raw ?? coverTrack?.remoteArtworkURL?.absoluteString ?? "",
+                    song_count: validTracks.count,
+                    coverSize: coverTrack?.artworkReference?.sizes
+                ),
+                baseVersion: nil
+            )
+        ]
+        for (index, track) in validTracks.enumerated() {
+            guard let source = track.syncSource, let songID = track.syncID, let trackKey = track.favoriteSyncKey else { continue }
+            changes.append(.init(
+                itemType: "playlist_track",
+                itemKey: "\(id)|\(trackKey)",
+                action: "upsert",
+                payload: .init(
+                    id: songID,
+                    source: source,
+                    name: track.title,
+                    singer: track.artist,
+                    album: track.album,
+                    cover: track.artworkReference?.raw ?? track.remoteArtworkURL?.absoluteString,
+                    urlParam: track.syncURLParam ?? songID,
+                    duration: track.duration,
+                    sortOrder: index,
+                    coverSize: track.artworkReference?.sizes,
+                    musicServiceExtra: track.musicServiceExtra,
+                    playable: track.playable
+                ),
+                baseVersion: nil
+            ))
+        }
+        try await mutate(changes)
+        return .init(added: validTracks.count, existing: existingCount, unavailable: unavailableCount)
+    }
+
+    func renamePlaylist(_ reference: MusicCollectionReference, title: String) async throws {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 100 else { throw LocalPlaylistError.invalidTitle }
+        guard let record = ownedPlaylistRecord(for: reference), let payload = record.payload else { throw LocalPlaylistError.missing }
+        var updated = payload
+        updated.name = name
+        try await mutate([.init(itemType: "user_playlist", itemKey: record.itemKey, action: "upsert", payload: updated, baseVersion: record.version)])
+    }
+
+    func appendTracks(_ tracks: [TrackSummary], to reference: MusicCollectionReference) async throws -> TrackAddResult {
+        guard let record = ownedPlaylistRecord(for: reference), let playlistPayload = record.payload else { throw LocalPlaylistError.missing }
+        let playlistID = playlistPayload.id ?? AccountLibrarySnapshot.keyParts(record.itemKey)?.1 ?? ""
+        guard !playlistID.isEmpty else { throw LocalPlaylistError.missing }
+        let existingRecords = (current?.records ?? []).filter {
+            $0.itemType == "playlist_track" && $0.itemKey.hasPrefix("\(playlistID)|")
+        }
+        var seen = Set(existingRecords.map { $0.itemKey })
+        var maxOrder = existingRecords.compactMap { $0.payload?.sortOrder }.max() ?? -1
+        var addedTracks: [TrackSummary] = []
+        var existingCount = 0
+        var unavailableCount = 0
+        for track in tracks {
+            guard let trackKey = track.favoriteSyncKey else { unavailableCount += 1; continue }
+            let itemKey = "\(playlistID)|\(trackKey)"
+            if seen.insert(itemKey).inserted { addedTracks.append(track) }
+            else { existingCount += 1 }
+        }
+        guard !addedTracks.isEmpty else {
+            return .init(added: 0, existing: existingCount, unavailable: unavailableCount)
+        }
+        var changes: [LibrarySyncChange] = []
+        for track in addedTracks {
+            guard let source = track.syncSource, let songID = track.syncID, let trackKey = track.favoriteSyncKey else { continue }
+            maxOrder += 1
+            let itemKey = "\(playlistID)|\(trackKey)"
+            changes.append(.init(
+                itemType: "playlist_track",
+                itemKey: itemKey,
+                action: "upsert",
+                payload: .init(
+                    id: songID,
+                    source: source,
+                    name: track.title,
+                    singer: track.artist,
+                    album: track.album,
+                    cover: track.artworkReference?.raw ?? track.remoteArtworkURL?.absoluteString,
+                    urlParam: track.syncURLParam ?? songID,
+                    duration: track.duration,
+                    sortOrder: maxOrder,
+                    coverSize: track.artworkReference?.sizes,
+                    musicServiceExtra: track.musicServiceExtra,
+                    playable: track.playable
+                ),
+                baseVersion: currentVersion(type: "playlist_track", key: itemKey)
+            ))
+        }
+        // 自动封面仅看最后一首真正新增的歌曲（与 Android LocalPlaylistAutoCoverRules 一致）。
+        var updatedPlaylist = playlistPayload
+        updatedPlaylist.song_count = existingRecords.count + addedTracks.count
+        if let lastAdded = addedTracks.last,
+           let lastCover = lastAdded.artworkReference?.raw ?? lastAdded.remoteArtworkURL?.absoluteString,
+           !lastCover.isEmpty {
+            updatedPlaylist.cover = lastCover
+            updatedPlaylist.coverSize = lastAdded.artworkReference?.sizes
+        }
+        changes.append(.init(itemType: "user_playlist", itemKey: record.itemKey, action: "upsert", payload: updatedPlaylist, baseVersion: record.version))
+        try await mutate(changes)
+        return .init(added: addedTracks.count, existing: existingCount, unavailable: unavailableCount)
+    }
+
+    func removeTracks(_ tracks: [TrackSummary], from reference: MusicCollectionReference) async throws {
+        guard let record = ownedPlaylistRecord(for: reference), let playlistPayload = record.payload else { throw LocalPlaylistError.missing }
+        let playlistID = playlistPayload.id ?? AccountLibrarySnapshot.keyParts(record.itemKey)?.1 ?? ""
+        guard !playlistID.isEmpty else { throw LocalPlaylistError.missing }
+        let existingKeys = Set((current?.records ?? []).filter {
+            $0.itemType == "playlist_track" && $0.itemKey.hasPrefix("\(playlistID)|")
+        }.map(\.itemKey))
+        var removed = Set<String>()
+        var changes: [LibrarySyncChange] = []
+        for track in tracks {
+            guard let trackKey = track.favoriteSyncKey else { continue }
+            let itemKey = "\(playlistID)|\(trackKey)"
+            guard existingKeys.contains(itemKey), removed.insert(itemKey).inserted else { continue }
+            changes.append(deletion(type: "playlist_track", key: itemKey))
+        }
+        guard !changes.isEmpty else { return }
+        var updatedPlaylist = playlistPayload
+        updatedPlaylist.song_count = max(0, existingKeys.count - removed.count)
+        changes.append(.init(itemType: "user_playlist", itemKey: record.itemKey, action: "upsert", payload: updatedPlaylist, baseVersion: record.version))
+        try await mutate(changes)
+    }
+
+    func reorderTracks(_ tracks: [TrackSummary], in reference: MusicCollectionReference) async throws {
+        guard let record = ownedPlaylistRecord(for: reference), let playlistPayload = record.payload else { throw LocalPlaylistError.missing }
+        let playlistID = playlistPayload.id ?? AccountLibrarySnapshot.keyParts(record.itemKey)?.1 ?? ""
+        guard !playlistID.isEmpty else { throw LocalPlaylistError.missing }
+        if current?.supportsLibrarySort == true {
+            let orderedKeys = tracks.compactMap(\.favoriteSyncKey)
+            let baseVersion = currentVersion(type: "library_sort", key: record.itemKey)
+            if orderedKeys.count > 1000 {
+                guard let token = account.userCredentials?.userToken, !isMutating else { throw APIError.invalidRequest }
+                let generation = account.identityGeneration
+                isMutating = true
+                defer { isMutating = false }
+                let opID = UUID().uuidString.lowercased()
+                let chunkSize = 1000
+                var partCount = 0
+                for start in stride(from: 0, to: orderedKeys.count, by: chunkSize) {
+                    let end = min(start + chunkSize, orderedKeys.count)
+                    let chunk = Array(orderedKeys[start..<end])
+                    let partChange = LibrarySyncChange(
+                        opId: opID,
+                        itemType: "library_sort_part",
+                        itemKey: record.itemKey,
+                        action: "upsert",
+                        payload: .init(orderedKeys: chunk, index: partCount),
+                        baseVersion: nil
+                    )
+                    try await api.push([partChange], token: token)
+                    guard generation == account.identityGeneration else { throw CancellationError() }
+                    partCount += 1
+                }
+                let finalChange = LibrarySyncChange(
+                    opId: opID,
+                    itemType: "library_sort",
+                    itemKey: record.itemKey,
+                    action: "upsert",
+                    payload: .init(mode: "manual", partCount: partCount),
+                    baseVersion: baseVersion
+                )
+                try await api.push([finalChange], token: token)
+                guard generation == account.identityGeneration else { throw CancellationError() }
+                await refresh(force: true)
+                if let error { throw APIError.server(status: 0, code: 0, key: nil, message: "云端已更新，刷新失败：\(error)", retryAfter: nil) }
+                return
+            }
+            let sortPayload = LibrarySyncPayload(mode: "manual", orderedKeys: orderedKeys)
+            try await mutate([.init(
+                itemType: "library_sort",
+                itemKey: record.itemKey,
+                action: "upsert",
+                payload: sortPayload,
+                baseVersion: baseVersion
+            )])
+            return
+        }
+        let existingByKey = Dictionary((current?.records ?? []).filter {
+            $0.itemType == "playlist_track" && $0.itemKey.hasPrefix("\(playlistID)|")
+        }.map { ($0.itemKey, $0) }, uniquingKeysWith: { first, _ in first })
+        var changes: [LibrarySyncChange] = []
+        for (index, track) in tracks.enumerated() {
+            guard let trackKey = track.favoriteSyncKey else { continue }
+            let itemKey = "\(playlistID)|\(trackKey)"
+            guard let existing = existingByKey[itemKey], var payload = existing.payload else { continue }
+            payload.sortOrder = index
+            changes.append(.init(itemType: "playlist_track", itemKey: itemKey, action: "upsert", payload: payload, baseVersion: existing.version))
+        }
+        try await mutate(changes)
+    }
+
+    private func ownedPlaylistRecord(for reference: MusicCollectionReference) -> LibrarySyncRecord? {
+        guard let key = owned.first(where: { $0.reference == reference })?.syncItemKey else { return nil }
+        return current?.records.first { $0.itemType == "user_playlist" && $0.itemKey == key }
+    }
+
+    private func currentVersion(type: String, key: String) -> Int64? {
+        current?.records.first { $0.itemType == type && $0.itemKey == key }?.version
     }
 
     func remove(_ references: Set<MusicCollectionReference>) async throws {
@@ -169,14 +454,13 @@ final class AccountLibraryStore {
             let payload = LibrarySyncPayload(id: id, source: source, name: track.title, singer: track.artist, album: track.album,
                 cover: track.artworkReference?.raw ?? track.remoteArtworkURL?.absoluteString, urlParam: track.syncURLParam ?? id, duration: track.duration,
                 favoritedAt: Int64(Date().timeIntervalSince1970 * 1000), coverSize: track.artworkReference?.sizes, musicServiceExtra: track.musicServiceExtra, playable: track.playable)
-            return .init(itemType: "favorite_song", itemKey: key, action: "upsert", payload: payload, baseVersion: nil)
+            return .init(itemType: "favorite_song", itemKey: key, action: "upsert", payload: payload, baseVersion: currentVersion(type: "favorite_song", key: key))
         }
         try await mutate(changes)
     }
 
     private func deletion(type: String, key: String) -> LibrarySyncChange {
-        let version = current?.records.first { $0.itemType == type && $0.itemKey == key }?.version
-        return .init(itemType: type, itemKey: key, action: "delete", payload: nil, baseVersion: version)
+        return .init(itemType: type, itemKey: key, action: "delete", payload: nil, baseVersion: currentVersion(type: type, key: key))
     }
 
     private func mutate(_ changes: [LibrarySyncChange]) async throws {

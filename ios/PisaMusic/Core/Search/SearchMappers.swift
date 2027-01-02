@@ -128,7 +128,10 @@ enum SearchMappers {
         if source == .qq && artist {
             return id.count <= 32 && id.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) }
         }
-        return NativeMusicCrypto.isValidKGCollectionID(id)
+        if source == .kg || source == .kgLite {
+            return NativeMusicCrypto.isValidKGCollectionID(id)
+        }
+        return id.range(of: "^[A-Za-z0-9_:.|\\-]{1,191}$", options: .regularExpression) != nil
     }
 
     private static func makeTrack(_ source: MusicSource, id: String?, title: String?, singer: String?, album: String?, cover: String?, duration: Double,

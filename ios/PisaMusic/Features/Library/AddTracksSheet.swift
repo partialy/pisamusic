@@ -23,19 +23,25 @@ extension TrackAddResult {
 struct AddTracksSheet: View {
     let request: AddTracksRequest
     @Environment(LibraryPlaylistStore.self) private var playlists
+    @Environment(AccountLibraryStore.self) private var accountLibrary: AccountLibraryStore?
     @Environment(PlaybackStore.self) private var playback
     @Environment(\.dismiss) private var dismiss
     @Environment(\.postMessage) private var postMessage
     @State private var newTitle = ""
     @State private var creating = false
+    @State private var creatingCloud = false
     @State private var saving = false
     @State private var error: PisaMessage?
     @State private var confirmation: PisaDialog?
     @FocusState private var titleFocused: Bool
 
+    private var hasOnlineTracks: Bool {
+        request.tracks.contains { $0.favoriteSyncKey != nil }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            PisaModalHeader(title: creating ? "新建本地歌单" : "添加到歌单", onBack: back) { EmptyView() }
+            PisaModalHeader(title: creating ? (creatingCloud ? "新建云端歌单" : "新建本地歌单") : "添加到歌单", onBack: back) { EmptyView() }
             if let error { PisaMessageText(message: error).padding(.horizontal, 18).padding(.bottom, 8) }
             if creating {
                 VStack(spacing: 16) {
@@ -51,11 +57,34 @@ struct AddTracksSheet: View {
                 Spacer(minLength: 0)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         if request.tracks.contains(where: { playback.canPlay($0) }) {
                             target("播放队列", subtitle: "\(playback.queue.count) 首", symbol: "list.bullet") {
                                 confirm("播放队列") { finish(playback.appendToQueue(request.tracks), target: "播放队列") }
                             }
+                        }
+                        if let accountLibrary, accountLibrary.isActive, hasOnlineTracks {
+                            sectionHeader("账号同步歌单")
+                            ForEach(accountLibrary.owned.filter { $0.reference != request.excludedPlaylist }) { item in
+                                Button {
+                                    confirm(item.title) {
+                                        save(target: "「\(item.title)」") { try await accountLibrary.appendTracks(request.tracks, to: item.reference) }
+                                    }
+                                } label: {
+                                    targetLabel(item.title, subtitle: "\(item.trackCount) 首") {
+                                        MusicArtworkView(asset: item.artwork, cornerRadius: 8, remoteURL: item.remoteArtworkURL, reference: item.artworkReference)
+                                            .frame(width: 42, height: 42)
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            target("新建云端歌单", subtitle: nil, symbol: "plus") {
+                                creatingCloud = true
+                                creating = true
+                                error = nil
+                                titleFocused = true
+                            }
+                            sectionHeader("本机歌单")
                         }
                         if playlists.isLoading { ProgressView().padding(12) }
                         if let failure = playlists.error {
@@ -76,6 +105,7 @@ struct AddTracksSheet: View {
                             .buttonStyle(.plain)
                         }
                         target("新建本地歌单", subtitle: nil, symbol: "plus") {
+                            creatingCloud = false
                             creating = true
                             error = nil
                             titleFocused = true
@@ -90,6 +120,14 @@ struct AddTracksSheet: View {
         .interactiveDismissDisabled(saving)
         .pisaDialog($confirmation)
         .task { await playlists.restore() }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(PisaTheme.secondary)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
     }
 
     private func target(_ title: String, subtitle: String?, symbol: String, action: @escaping () -> Void) -> some View {
@@ -125,7 +163,11 @@ struct AddTracksSheet: View {
 
     private func create() {
         let title = newTitle
-        confirm("新歌单") { save(target: "新歌单") { try await playlists.create(title: title, tracks: request.tracks) } }
+        if creatingCloud, let accountLibrary {
+            confirm("新云端歌单") { save(target: "新云端歌单") { try await accountLibrary.createPlaylist(title: title, tracks: request.tracks) } }
+        } else {
+            confirm("新歌单") { save(target: "新歌单") { try await playlists.create(title: title, tracks: request.tracks) } }
+        }
     }
 
     private func confirm(_ target: String, action: @escaping () -> Void) {
