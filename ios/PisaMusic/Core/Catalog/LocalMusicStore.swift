@@ -36,6 +36,8 @@ final class LocalMusicStore {
     private(set) var cloudTracks: [ThirdPartyProvider: [TrackSummary]]
     private(set) var uploadedTracks: [ThirdPartyProvider: [TrackSummary]] = [:]
     private var folders: [String: String]
+    private var groupedTracks: [LocalMusicCategory: [LocalMusicGroup]] = [:]
+    @ObservationIgnored private var appliedSnapshot: LocalLibrarySnapshot?
     private(set) var isScanning = false
     private(set) var loaded = false
     private(set) var error: String?
@@ -50,6 +52,7 @@ final class LocalMusicStore {
             (track.id, downloaded.contains(track.id) ? "下载/Pisa Music" : (index.isMultiple(of: 2) ? "音乐/本地收藏" : "音乐/无损音乐"))
         })
         cloudTracks = repository == nil ? [.kg: library.cloud.tracks, .wy: Array(initialTracks.prefix(5))] : [:]
+        rebuildGroups()
     }
 
     func restore() async {
@@ -83,6 +86,8 @@ final class LocalMusicStore {
     }
 
     private func apply(_ snapshot: LocalLibrarySnapshot) {
+        guard appliedSnapshot != snapshot else { return }
+        appliedSnapshot = snapshot
         tracks = snapshot.records.map { record in
             TrackSummary(id: "local:" + record.id, title: record.title, artist: record.artist, album: record.album,
                          artwork: "DefaultTrackCover", duration: record.duration, qualityLabel: record.media.badge,
@@ -93,9 +98,16 @@ final class LocalMusicStore {
             let parent = (record.media.relativePath as NSString).deletingLastPathComponent
             return ("local:" + record.id, parent.isEmpty ? "文件" : parent)
         })
+        rebuildGroups()
     }
 
-    func groups(for category: LocalMusicCategory) -> [LocalMusicGroup] {
+    func groups(for category: LocalMusicCategory) -> [LocalMusicGroup] { groupedTracks[category] ?? [] }
+
+    private func rebuildGroups() {
+        groupedTracks = Dictionary(uniqueKeysWithValues: [LocalMusicCategory.artists, .albums, .folders].map { ($0, buildGroups(for: $0)) })
+    }
+
+    private func buildGroups(for category: LocalMusicCategory) -> [LocalMusicGroup] {
         guard category != .all else { return [] }
         let grouped = Dictionary(grouping: tracks) { track in
             switch category {
@@ -115,6 +127,7 @@ final class LocalMusicStore {
         guard !isNative else { return }
         var ids = Set(tracks.map(\.id))
         for song in songs where ids.insert(song.id).inserted { tracks.append(song); folders[song.id] = "音乐/导入音乐" }
+        rebuildGroups()
     }
 
     func remove(_ songs: [TrackSummary], provider: ThirdPartyProvider? = nil) {
@@ -129,6 +142,7 @@ final class LocalMusicStore {
         } else {
             tracks.removeAll { ids.contains($0.id) }
             for id in ids { folders.removeValue(forKey: id) }
+            rebuildGroups()
         }
     }
 

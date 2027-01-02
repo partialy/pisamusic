@@ -53,7 +53,7 @@ nonisolated enum LocalMediaPaths {
     }
 }
 
-nonisolated struct LocalMediaRecord: Codable, Sendable {
+nonisolated struct LocalMediaRecord: Codable, Sendable, Equatable {
     let id: String
     let media: LocalMediaReference
     let title: String
@@ -64,7 +64,7 @@ nonisolated struct LocalMediaRecord: Codable, Sendable {
     let artworkID: String?
 }
 
-nonisolated struct LocalLibrarySnapshot: Codable, Sendable {
+nonisolated struct LocalLibrarySnapshot: Codable, Sendable, Equatable {
     var records: [LocalMediaRecord] = []
     var excluded: Set<String> = []
 }

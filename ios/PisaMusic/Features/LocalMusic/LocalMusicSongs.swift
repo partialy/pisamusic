@@ -17,18 +17,21 @@ struct LocalMusicSongs<Header: View>: View {
 
     private var tracks: [TrackSummary] {
         state.visibleTracks(in: songs).map { song in
+            let label = source.label(compact: true)
+            guard song.sourceTag != label else { return song }
             var track = song
-            track.sourceTag = source.label(compact: true)
+            track.sourceTag = label
             return track
         }
     }
 
     var body: some View {
+        let visibleTracks = tracks
         ScrollViewReader { reader in
             PisaDetailScroll(onOffsetChange: { scrollOffset = $0 }) {
                 header()
                 Section {
-                    if tracks.isEmpty {
+                    if visibleTracks.isEmpty {
                         ContentUnavailableView(
                             state.query.isEmpty ? "暂无歌曲" : "未找到歌曲",
                             systemImage: state.query.isEmpty ? "music.note" : "magnifyingglass",
@@ -36,8 +39,8 @@ struct LocalMusicSongs<Header: View>: View {
                         )
                         .padding(.vertical, 32)
                     } else {
-                        ForEach(tracks) { track in
-                            CompactTrackRow(track: track, queue: tracks, selection: selection(for: track),
+                        ForEach(visibleTracks) { track in
+                            CompactTrackRow(track: track, queue: visibleTracks, selection: selection(for: track),
                                             queueTitle: queueTitle, librarySource: source)
                                 .padding(.horizontal, 16)
                                 .accessibilityIdentifier("local.track.\(track.id)")
@@ -45,7 +48,7 @@ struct LocalMusicSongs<Header: View>: View {
                     }
                 } header: {
                     CollectionTrackActions(
-                        state: $state, tracks: tracks,
+                        state: $state, tracks: visibleTracks,
                         play: play, enqueue: enqueue, favorite: favorite,
                         closeSearch: closeSearch, searchFocused: $searchFocused,
                         libraryStyle: true, remove: confirmRemoval
@@ -54,7 +57,7 @@ struct LocalMusicSongs<Header: View>: View {
                 }
             }
             .onChange(of: state.query) { _, _ in
-                state.updateSelection(in: tracks)
+                state.updateSelection(in: visibleTracks)
             }
             .onChange(of: state.isSearching) { _, searching in
                 if searching {
@@ -63,7 +66,7 @@ struct LocalMusicSongs<Header: View>: View {
                     }
                 }
             }
-            .onChange(of: songs.map(\.id)) { _, _ in state.updateSelection(in: tracks) }
+            .onChange(of: songs.map(\.id)) { _, _ in state.updateSelection(in: visibleTracks) }
         }
         .pisaDialog($dialog)
         .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: state.isSelecting)

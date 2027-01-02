@@ -58,7 +58,7 @@ actor LocalMusicLibrary {
         // 保留用户在扫描期间已经移除的条目。
         let excluded = loaded?.excluded ?? previous.excluded
         let snapshot = LocalLibrarySnapshot(records: records.filter { !excluded.contains($0.media.relativePath) }, excluded: excluded)
-        try save(snapshot)
+        if snapshot != loaded { try save(snapshot) }
         return .init(snapshot: snapshot, skipped: skipped)
     }
 
@@ -77,7 +77,7 @@ actor LocalMusicLibrary {
                 do {
                     let values = try readable.resourceValues(forKeys: LocalMediaScanner.resourceKeys)
                     let isDirectory = values.isDirectory == true
-                    if readable.standardizedFileURL.resolvingSymlinksInPath() == documents || LocalMediaScanner.relativePath(readable, root: documents) != nil {
+                    if readable.standardizedFileURL.resolvingSymlinksInPath().path == documents.path || LocalMediaScanner.relativePath(readable, root: documents) != nil {
                         let files = isDirectory ? LocalMediaScanner.files(under: readable) : [readable]
                         var snapshot = try load()
                         for file in files {
