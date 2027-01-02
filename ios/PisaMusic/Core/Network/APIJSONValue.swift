@@ -98,3 +98,25 @@ nonisolated indirect enum APIJSONValue: Codable, Hashable, Sendable {
     func count(_ keys: String...) -> Int? { keys.lazy.compactMap { self[$0].integer }.first { $0 >= 0 } }
     func array(_ keys: String...) -> [Self]? { keys.lazy.compactMap { self[$0].items }.first }
 }
+
+/// 统一在后台解码响应，调用方取消时终止等待并作废解码结果。
+nonisolated enum APIResponseDecoder {
+    static func decode<Value: Decodable & Sendable>(_ type: Value.Type, from data: Data) async throws -> Value {
+        let worker = Task.detached(priority: .utility) {
+            try Task.checkCancellation()
+            guard let result = try? JSONDecoder().decode(type, from: data) else { throw APIError.invalidResponse }
+            try Task.checkCancellation()
+            return result
+        }
+        let result = try await withTaskCancellationHandler {
+            try await worker.value
+        } onCancel: { worker.cancel() }
+        try Task.checkCancellation()
+        return result
+    }
+
+    static func object(from data: Data, maxBytes: Int) async throws -> [String: APIJSONValue] {
+        guard data.count <= maxBytes else { throw APIError.invalidResponse }
+        return try await decode([String: APIJSONValue].self, from: data)
+    }
+}

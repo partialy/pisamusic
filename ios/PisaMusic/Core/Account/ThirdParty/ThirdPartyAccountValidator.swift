@@ -3,6 +3,7 @@ import Foundation
 /// 三方账号在线校验、资料/VIP 解析与续期（对齐 Android `ThirdPartyAccountsRepository`）。
 /// 网络或网关临时异常抛出 `ThirdPartyAuthError.network`，由上层保留原状态与凭据。
 final class ThirdPartyAccountValidator {
+    private static let maxResponseBytes = 4 * 1024 * 1024
     private let gateway: MusicGatewayClient
 
     init(gateway: MusicGatewayClient) {
@@ -72,75 +73,39 @@ final class ThirdPartyAccountValidator {
 
     // MARK: - MusicMembershipPolicy（对齐 Android `MusicMembershipPolicy.kt`）
 
-    private static func parseMembershipFlag(_ raw: Any?) -> Bool? {
-        if let boolVal = raw as? Bool { return boolVal }
-        if let num = raw as? NSNumber {
-            if CFGetTypeID(num) == CFBooleanGetTypeID() {
-                return num.boolValue
-            }
-            let text = num.stringValue
-            if text == "1" { return true }
-            if text == "0" { return false }
+    private static func parseMembershipFlag(_ raw: APIJSONValue?) -> Bool? {
+        if let number = raw?.doubleValue {
+            if number == 1 { return true }
+            if number == 0 { return false }
             return nil
         }
-        guard let str = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) else {
-            return nil
-        }
-        switch str {
-        case "1", "true": return true
-        case "0", "false": return false
-        default: return nil
-        }
+        return raw?.flag
     }
 
-    private static func parseMembershipExpiry(_ raw: Any?) -> Date? {
-        let text: String
-        if let num = raw as? NSNumber {
-            if CFGetTypeID(num) == CFBooleanGetTypeID() { return nil }
-            text = num.stringValue
-        } else if let str = raw as? String {
-            text = str.trimmingCharacters(in: .whitespacesAndNewlines)
-        } else {
-            return nil
-        }
-        guard !text.isEmpty else { return nil }
+    private static func parseMembershipExpiry(_ raw: APIJSONValue?) -> Date? {
+        guard let text = raw?.text, raw?.boolValue == nil else { return nil }
         if text.range(of: "^[0-9]{10,13}$", options: .regularExpression) != nil,
            let val = Int64(text) {
             let ms = val < 1_000_000_000_000 ? val * 1000 : val
             return Date(timeIntervalSince1970: TimeInterval(ms) / 1000.0)
         }
-        let normalized = text.replacingOccurrences(of: " ", with: "T")
+        return membershipDateFormatter.date(from: text.replacingOccurrences(of: " ", with: "T"))
+    }
+
+    private static let membershipDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
         formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        if let date = formatter.date(from: normalized) {
-            return date
-        }
-        return nil
-    }
+        return formatter
+    }()
 
-    private static func flagWithExpiry(_ value: Any?, end: Any?, now: Date = .now) -> Bool? {
+    private static func flagWithExpiry(_ value: APIJSONValue?, end: APIJSONValue?, now: Date = .now) -> Bool? {
         guard let active = parseMembershipFlag(value) else { return nil }
-        let rawEnd: String
-        if let end, !(end is NSNull) {
-            if let num = end as? NSNumber {
-                rawEnd = CFGetTypeID(num) == CFBooleanGetTypeID() ? "" : num.stringValue
-            } else if let str = end as? String {
-                rawEnd = str.trimmingCharacters(in: .whitespacesAndNewlines)
-            } else {
-                rawEnd = ""
-            }
-        } else {
-            rawEnd = ""
-        }
+        let rawEnd = end?.text ?? ""
         let expires = parseMembershipExpiry(end)
-        if expires == nil && !rawEnd.isEmpty && rawEnd != "0" && rawEnd != "null" {
-            return nil
-        }
-        if let expires, active != (expires > now) {
-            return nil
-        }
+        if expires == nil && !rawEnd.isEmpty && rawEnd != "0" && rawEnd != "null" { return nil }
+        if let expires, active != (expires > now) { return nil }
         return active
     }
 
@@ -162,22 +127,22 @@ final class ThirdPartyAccountValidator {
         let (data, http) = try await sendWrapped(.get, url: url, headers: ["Cookie": session.cookie], config: config)
         if http.statusCode == 502 { return .init(validity: .expired, profile: session.profile) }
         guard (200...299).contains(http.statusCode) else { throw ThirdPartyAuthError.network("网络错误，状态更新失败") }
-        let root = try parseJSON(data)
-        if intField(root["error_code"]) == 20017 { return .init(validity: .expired, profile: session.profile) }
-        guard intField(root["status"]) == 1,
-              (intField(root["error_code"]) ?? 0) == 0,
-              let nested = root["data"] as? [String: Any] else {
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        if root["error_code"]?.integer == 20017 { return .init(validity: .expired, profile: session.profile) }
+        guard root["status"]?.integer == 1,
+              (root["error_code"]?.integer ?? 0) == 0,
+              let nested = root["data"]?.objectValue else {
             throw ThirdPartyAuthError.network("酷狗状态校验异常")
         }
-        if let respUID = stringField(nested["userid"]), !respUID.isEmpty, respUID != cookieUID {
+        if let respUID = nested["userid"]?.text, !respUID.isEmpty, respUID != cookieUID {
             throw ThirdPartyAuthError.network("酷狗账号不匹配")
         }
         var profile = session.profile
         profile.userID = cookieUID
-        if let nick = stringField(nested["nickname"]) ?? stringField(nested["username"]) { profile.nickname = nick }
-        if let pic = normalizedHTTPS(stringField(nested["pic"]) ?? stringField(nested["avatar"])) { profile.avatarURL = pic }
+        if let nick = nested["nickname"]?.text ?? nested["username"]?.text { profile.nickname = nick }
+        if let pic = normalizedHTTPS(nested["pic"]?.text ?? nested["avatar"]?.text) { profile.avatarURL = pic }
         profile.isVIP = Self.flagWithExpiry(nested["is_vip"], end: nested["vip_end_time"])
-        profile.vipType = intField(nested["vip_type"]) ?? profile.vipType
+        profile.vipType = nested["vip_type"]?.integer ?? profile.vipType
         return .init(validity: .valid, profile: profile, nextRefreshAt: session.nextRefreshAt ?? Self.scheduleNextRefresh(provider: .kg, cookie: session.cookie))
     }
 
@@ -206,21 +171,21 @@ final class ThirdPartyAccountValidator {
         let (data, http) = try await sendWrapped(.get, url: url, headers: ["Cookie": syntheticCookie], config: config)
         if http.statusCode == 502 { return .init(validity: .expired, profile: session.profile) }
         guard (200...299).contains(http.statusCode) else { throw ThirdPartyAuthError.network("网络错误，状态更新失败") }
-        let root = try parseJSON(data)
-        if intField(root["error_code"]) == 20017 { return .init(validity: .expired, profile: session.profile) }
-        guard intField(root["status"]) == 1,
-              let nested = root["data"] as? [String: Any],
-              let newToken = stringField(nested["token"]),
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        if root["error_code"]?.integer == 20017 { return .init(validity: .expired, profile: session.profile) }
+        guard root["status"]?.integer == 1,
+              let nested = root["data"]?.objectValue,
+              let newToken = nested["token"]?.text,
               ThirdPartyCookiePolicy.isValidKGToken(newToken),
-              let newUID = stringField(nested["userid"]),
+              let newUID = nested["userid"]?.text,
               newUID == uid else {
             throw ThirdPartyAuthError.network("酷狗刷新凭证无效")
         }
         var extra: [String: String] = [
-            "vip_type": stringField(nested["vip_type"]) ?? "0",
-            "vip_token": stringField(nested["vip_token"]) ?? ""
+            "vip_type": nested["vip_type"]?.text ?? "0",
+            "vip_token": nested["vip_token"]?.text ?? ""
         ]
-        if let t1 = stringField(nested["t1"]) { extra["t1"] = t1 }
+        if let t1 = nested["t1"]?.text { extra["t1"] = t1 }
         let updatedCookie = ThirdPartyCookiePolicy.refreshSanitizedKGCookie(
             existingCookie: session.cookie,
             profile: .kg,
@@ -252,25 +217,25 @@ final class ThirdPartyAccountValidator {
         let (infoData, infoHTTP) = try await infoReq
         if infoHTTP.statusCode == 502 { return .init(validity: .expired, profile: session.profile) }
         guard (200...299).contains(infoHTTP.statusCode) else { throw ThirdPartyAuthError.network("网络错误，状态更新失败") }
-        let infoRoot = try parseJSON(infoData)
-        if intField(infoRoot["error_code"]) == 20017 { return .init(validity: .expired, profile: session.profile) }
-        guard intField(infoRoot["status"]) == 1, (intField(infoRoot["error_code"]) ?? 0) == 0 else {
+        let infoRoot = try await APIResponseDecoder.object(from: infoData, maxBytes: Self.maxResponseBytes)
+        if infoRoot["error_code"]?.integer == 20017 { return .init(validity: .expired, profile: session.profile) }
+        guard infoRoot["status"]?.integer == 1, (infoRoot["error_code"]?.integer ?? 0) == 0 else {
             throw ThirdPartyAuthError.network("概念版状态校验异常")
         }
-        let infoDataObj = (infoRoot["data"] as? [String: Any]) ?? infoRoot
-        if let respUID = stringField(infoDataObj["userid"]), !respUID.isEmpty, !expectedUID.isEmpty, respUID != expectedUID {
+        let infoDataObj = (infoRoot["data"]?.objectValue) ?? infoRoot
+        if let respUID = infoDataObj["userid"]?.text, !respUID.isEmpty, !expectedUID.isEmpty, respUID != expectedUID {
             throw ThirdPartyAuthError.network("概念版账号不匹配")
         }
         var profile = session.profile
-        if let nick = stringField(infoDataObj["nickname"]) ?? stringField(infoDataObj["username"]) { profile.nickname = nick }
-        if let pic = normalizedHTTPS(stringField(infoDataObj["pic"])) { profile.avatarURL = pic }
+        if let nick = infoDataObj["nickname"]?.text ?? infoDataObj["username"]?.text { profile.nickname = nick }
+        if let pic = normalizedHTTPS(infoDataObj["pic"]?.text) { profile.avatarURL = pic }
         profile.isVIP = nil
         if let (vipData, vipHTTP) = try? await vipReq,
            (200...299).contains(vipHTTP.statusCode),
-           let vipRoot = try? parseJSON(vipData),
-           intField(vipRoot["error_code"]) != 20017,
-           intField(vipRoot["status"]) == 1 {
-            let vipDataObj = (vipRoot["data"] as? [String: Any]) ?? vipRoot
+           let vipRoot = try? await APIResponseDecoder.object(from: vipData, maxBytes: Self.maxResponseBytes),
+           vipRoot["error_code"]?.integer != 20017,
+           vipRoot["status"]?.integer == 1 {
+            let vipDataObj = (vipRoot["data"]?.objectValue) ?? vipRoot
             profile.isVIP = Self.flagWithExpiry(vipDataObj["is_vip"], end: vipDataObj["vip_end_time"])
         }
         return .init(validity: .valid, profile: profile)
@@ -288,21 +253,18 @@ final class ThirdPartyAccountValidator {
         let accountURL = try gateway.buildURL(base: base, path: "user/account", query: [.init(name: "timestamp", value: nowMsString())])
         let (data, http) = try await sendWrapped(.get, url: accountURL, headers: ["Cookie": session.cookie], config: config)
         guard (200...299).contains(http.statusCode) else { throw ThirdPartyAuthError.network("网络错误，状态更新失败") }
-        let root = try parseJSON(data)
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
         // 对齐 Android：非 200 视为协议/服务端异常，不能误判为已过期。
-        guard intField(root["code"]) == 200 else {
+        guard root["code"]?.integer == 200 else {
             throw ThirdPartyAuthError.network("网易云状态响应异常")
         }
-        let accountObj = root["account"] as? [String: Any]
-        let profileObj = root["profile"] as? [String: Any]
-        let accountID = stringField(accountObj?["id"])
-        let profileID = stringField(profileObj?["userId"])
-        if let accountID, let profileID, !accountID.isEmpty, !profileID.isEmpty, accountID != profileID {
-            return .init(validity: .expired, profile: session.profile)
-        }
-        guard let uid = profileID ?? accountID, uid != "0",
-              (accountObj?["anonimousUser"] as? Bool) != true,
-              (accountObj?["anonymousUser"] as? Bool) != true else {
+        let accountObj = root["account"]?.objectValue
+        let profileObj = root["profile"]?.objectValue
+        let accountID = accountObj?["id"]?.text
+        let profileID = profileObj?["userId"]?.text
+        guard let uid = accountID, uid != "0", profileID == nil || profileID == uid,
+              (accountObj?["anonimousUser"]?.flag) != true,
+              (accountObj?["anonymousUser"]?.flag) != true else {
             return .init(validity: .expired, profile: session.profile)
         }
         if let storedUID = session.profile.userID, !storedUID.isEmpty, storedUID != uid {
@@ -310,10 +272,11 @@ final class ThirdPartyAccountValidator {
         }
         var profile = session.profile
         profile.userID = uid
-        profile.username = stringField(accountObj?["userName"]) ?? profile.username
-        profile.nickname = stringField(profileObj?["nickname"]) ?? profile.nickname
-        profile.avatarURL = normalizedHTTPS(stringField(profileObj?["avatarUrl"])) ?? profile.avatarURL
-        profile.backgroundURL = normalizedHTTPS(stringField(profileObj?["backgroundUrl"])) ?? profile.backgroundURL
+        profile.username = accountObj?["userName"]?.text ?? profile.username
+        profile.nickname = profileObj?["nickname"]?.text ?? profile.nickname
+        profile.avatarURL = normalizedHTTPS(profileObj?["avatarUrl"]?.text) ?? profile.avatarURL
+        profile.backgroundURL = normalizedHTTPS(profileObj?["backgroundUrl"]?.text) ?? profile.backgroundURL
+        profile.vipType = profileObj?["vipType"]?.integer ?? profile.vipType
         profile.isVIP = try? await fetchWYVIP(uid: uid, cookie: session.cookie, base: base, config: config)
         return .init(validity: .valid, profile: profile, nextRefreshAt: session.nextRefreshAt ?? Self.scheduleNextRefresh(provider: .wy, cookie: session.cookie))
     }
@@ -322,21 +285,21 @@ final class ThirdPartyAccountValidator {
         let url = try gateway.buildURL(base: base, path: "vip/info/v2", query: [.init(name: "uid", value: uid), .init(name: "timestamp", value: nowMsString())])
         let (data, http) = try await sendWrapped(.get, url: url, headers: ["Cookie": cookie], config: config)
         guard (200...299).contains(http.statusCode),
-              let root = try? parseJSON(data),
-              intField(root["code"]) == 200,
-              let nested = root["data"] as? [String: Any] else { return nil }
-        if let returnedUID = stringField(nested["userId"]), returnedUID != uid {
+              let root = try? await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes),
+              root["code"]?.integer == 200,
+              let nested = root["data"]?.objectValue else { return nil }
+        if let returnedUID = nested["userId"]?.text, returnedUID != uid {
             return nil
         }
-        let serverNow = doubleField(nested["now"])
+        let serverNow = nested["now"]?.number
         let nowMs = (serverNow != nil && serverNow! >= 1_000_000_000_000) ? serverNow! : (Date().timeIntervalSince1970 * 1000)
         var expireTimes: [Double?] = []
         for key in ["associator", "musicPackage", "redplus"] {
             if !nested.keys.contains(key) {
                 expireTimes.append(nil)
-            } else if nested[key] is NSNull {
+            } else if nested[key] == .null {
                 expireTimes.append(0)
-            } else if let entry = nested[key] as? [String: Any], let exp = doubleField(entry["expireTime"]), exp >= 0 {
+            } else if let entry = nested[key]?.objectValue, let exp = entry["expireTime"]?.number, exp >= 0 {
                 expireTimes.append(exp)
             } else {
                 expireTimes.append(nil)
@@ -357,9 +320,9 @@ final class ThirdPartyAccountValidator {
         let url = try gateway.buildURL(base: base, path: "login/refresh", query: [.init(name: "timestamp", value: nowMsString())])
         let (data, http) = try await sendWrapped(.get, url: url, headers: ["Cookie": session.cookie], config: config)
         guard (200...299).contains(http.statusCode) else { throw ThirdPartyAuthError.network("网络错误，状态更新失败") }
-        let root = try parseJSON(data)
-        guard intField(root["code"]) == 200,
-              let rawCookie = stringField(root["cookie"]),
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        guard root["code"]?.integer == 200,
+              let rawCookie = root["cookie"]?.text,
               let newMusicU = ThirdPartyCookiePolicy.extractMusicU(from: rawCookie) else {
             throw ThirdPartyAuthError.protocolError("网易云续期未返回有效凭据")
         }
@@ -382,15 +345,15 @@ final class ThirdPartyAccountValidator {
         let checkURL = try gateway.buildURL(base: base, path: "qq/login/check_expired", query: [])
         let (checkData, checkHTTP) = try await sendWrapped(.get, url: checkURL, headers: headers, config: config)
         guard (200...299).contains(checkHTTP.statusCode) else { throw ThirdPartyAuthError.network("网络错误，状态更新失败") }
-        let checkRoot = try parseJSON(checkData)
-        guard intField(checkRoot["code"]) == 0 else {
+        let checkRoot = try await APIResponseDecoder.object(from: checkData, maxBytes: Self.maxResponseBytes)
+        guard checkRoot["code"]?.integer == 0 else {
             throw ThirdPartyAuthError.network("QQ 状态校验异常")
         }
         let expired: Bool
-        if let directBool = checkRoot["data"] as? Bool {
+        if let directBool = checkRoot["data"]?.boolValue {
             expired = directBool
-        } else if let checkPayload = checkRoot["data"] as? [String: Any],
-                  let nestedBool = checkPayload["expired"] as? Bool {
+        } else if let checkPayload = checkRoot["data"]?.objectValue,
+                  let nestedBool = checkPayload["expired"]?.boolValue {
             expired = nestedBool
         } else {
             throw ThirdPartyAuthError.network("QQ 登录状态响应无效")
@@ -425,13 +388,13 @@ final class ThirdPartyAccountValidator {
             if let hpURL = try? gateway.buildURL(base: base, path: "qq/user/\(encodedEuin)/homepage", query: []),
                let (hpData, hpHTTP) = try? await sendWrapped(.get, url: hpURL, headers: headers, config: config),
                (200...299).contains(hpHTTP.statusCode),
-               let hpRoot = try? parseJSON(hpData),
-               intField(hpRoot["code"]) == 0,
-               let hpInfo = (hpRoot["data"] as? [String: Any])?["base_info"] as? [String: Any] {
-                let returnedEuin = ThirdPartyCookiePolicy.decodeQQEncryptedID(stringField(hpInfo["encrypted_uin"]))
+               let hpRoot = try? await APIResponseDecoder.object(from: hpData, maxBytes: Self.maxResponseBytes),
+               hpRoot["code"]?.integer == 0,
+               let hpInfo = hpRoot["data"]?["base_info"].objectValue {
+                let returnedEuin = ThirdPartyCookiePolicy.decodeQQEncryptedID(hpInfo["encrypted_uin"]?.text)
                 if returnedEuin == euin {
-                    fetchedName = stringField(hpInfo["name"])
-                    fetchedAvatar = normalizedHTTPS(stringField(hpInfo["avatar"]))
+                    fetchedName = hpInfo["name"]?.text
+                    fetchedAvatar = normalizedHTTPS(hpInfo["avatar"]?.text)
                 }
             }
         }
@@ -441,13 +404,13 @@ final class ThirdPartyAccountValidator {
             if let listURL = try? gateway.buildURL(base: base, path: "qq/user/\(uin)/created_songlists", query: []),
                let (listData, listHTTP) = try? await sendWrapped(.get, url: listURL, headers: headers, config: config),
                (200...299).contains(listHTTP.statusCode),
-               let listRoot = try? parseJSON(listData),
-               intField(listRoot["code"]) == 0,
-               let playlists = (listRoot["data"] as? [String: Any])?["playlists"] as? [[String: Any]] {
+               let listRoot = try? await APIResponseDecoder.object(from: listData, maxBytes: Self.maxResponseBytes),
+               listRoot["code"]?.integer == 0,
+               let playlists = listRoot["data"]?["playlists"].arrayValue {
                 for row in playlists {
-                    guard ThirdPartyCookiePolicy.normalizeQQUID(stringField(row["uin"])) == uin else { continue }
-                    if fetchedName == nil { fetchedName = stringField(row["nick"]) }
-                    if fetchedAvatar == nil { fetchedAvatar = normalizedHTTPS(stringField(row["avatar"])) }
+                    guard ThirdPartyCookiePolicy.normalizeQQUID(row["uin"].text) == uin else { continue }
+                    if fetchedName == nil { fetchedName = row["nick"].text }
+                    if fetchedAvatar == nil { fetchedAvatar = normalizedHTTPS(row["avatar"].text) }
                     if fetchedName != nil && fetchedAvatar != nil { break }
                 }
             }
@@ -462,10 +425,10 @@ final class ThirdPartyAccountValidator {
         let url = try gateway.buildURL(base: base, path: "qq/user/get_vip_info", query: [])
         let (data, http) = try await sendWrapped(.get, url: url, headers: headers, config: config)
         guard (200...299).contains(http.statusCode),
-              let root = try? parseJSON(data),
-              intField(root["code"]) == 0,
-              let nested = root["data"] as? [String: Any] else { return nil }
-        let identity = nested["identity"] as? [String: Any]
+              let root = try? await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes),
+              root["code"]?.integer == 0,
+              let nested = root["data"]?.objectValue else { return nil }
+        let identity = nested["identity"]?.objectValue
         let flags: [Bool?] = [
             Self.parseMembershipFlag(nested["svip"]),
             Self.parseMembershipFlag(identity?["vip"]),
@@ -491,18 +454,18 @@ final class ThirdPartyAccountValidator {
         let url = try gateway.buildURL(base: base, path: "qq/login/refresh_credential", query: [])
         let (data, http) = try await sendWrapped(.get, url: url, headers: ["X-Music-Credential": session.cookie], config: config)
         guard (200...299).contains(http.statusCode) else { throw ThirdPartyAuthError.network("网络错误，状态更新失败") }
-        let root = try parseJSON(data)
-        guard intField(root["code"]) == 0,
-              let cred = root["data"] as? [String: Any] else {
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        guard root["code"]?.integer == 0,
+              let cred = root["data"]?.objectValue else {
             throw ThirdPartyAuthError.protocolError("QQ 续期请求失败")
         }
-        let newID = ThirdPartyCookiePolicy.normalizeQQUID(stringField(cred["musicid"]))
-        let returnedStrID = stringField(cred["str_musicid"])
+        let newID = ThirdPartyCookiePolicy.normalizeQQUID(cred["musicid"]?.text)
+        let returnedStrID = cred["str_musicid"]?.text
         guard newID == expectedUID,
               (returnedStrID == nil || ThirdPartyCookiePolicy.normalizeQQUID(returnedStrID) == expectedUID) else {
             throw ThirdPartyAuthError.protocolError("QQ 刷新返回的账号不匹配")
         }
-        guard let newKey = stringField(cred["musickey"]),
+        guard let newKey = cred["musickey"]?.text,
               ThirdPartyCookiePolicy.isMeaningfulValue(newKey),
               ThirdPartyCookiePolicy.isValidCookieValue(newKey) else {
             throw ThirdPartyAuthError.protocolError("QQ 刷新未返回有效凭证")
@@ -530,13 +493,13 @@ final class ThirdPartyAccountValidator {
             ("refresh_key", "refresh_key")
         ]
         for (name, alias) in refreshFields {
-            let value = stringField(cred[name]) ?? old[name] ?? old[alias]
+            let value = cred[name]?.text ?? old[name] ?? old[alias]
             if let value, !value.isEmpty, ThirdPartyCookiePolicy.isValidCookieValue(value) {
                 refreshed[name] = value
             }
         }
         let existingEuin = ["euin", "encuin", "encryptUin", "encrypt_uin"].compactMap { old[$0] }.first
-        if let encryptedID = stringField(cred["encryptUin"]) ?? stringField(cred["encrypt_uin"]) ?? existingEuin,
+        if let encryptedID = cred["encryptUin"]?.text ?? cred["encrypt_uin"]?.text ?? existingEuin,
            ThirdPartyCookiePolicy.isValidCookieValue(encryptedID) {
             refreshed["euin"] = encryptedID
         }
@@ -575,40 +538,4 @@ final class ThirdPartyAccountValidator {
         return raw.hasPrefix("https://") ? raw : nil
     }
 
-    private func parseJSON(_ data: Data) throws -> [String: Any] {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ThirdPartyAuthError.network("服务返回格式异常")
-        }
-        return object
-    }
-
-    private func stringField(_ value: Any?) -> String? {
-        if let str = value as? String {
-            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        if let num = value as? NSNumber {
-            if CFGetTypeID(num) == CFBooleanGetTypeID() { return num.boolValue ? "true" : "false" }
-            return num.stringValue
-        }
-        return nil
-    }
-
-    private func intField(_ value: Any?) -> Int? {
-        if let num = value as? NSNumber {
-            if CFGetTypeID(num) == CFBooleanGetTypeID() { return nil }
-            return num.intValue
-        }
-        if let str = value as? String { return Int(str.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return nil
-    }
-
-    private func doubleField(_ value: Any?) -> Double? {
-        if let num = value as? NSNumber {
-            if CFGetTypeID(num) == CFBooleanGetTypeID() { return nil }
-            return num.doubleValue
-        }
-        if let str = value as? String { return Double(str.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return nil
-    }
 }

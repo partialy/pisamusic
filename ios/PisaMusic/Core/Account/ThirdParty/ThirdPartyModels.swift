@@ -147,6 +147,7 @@ nonisolated struct ThirdPartySMSCandidate: Identifiable, Equatable, Sendable {
 }
 
 nonisolated struct ThirdPartyQRStart: Sendable {
+    let renderID = UUID()
     let upstreamKey: String
     let qrPayloadURL: String?
     let qrImageBase64: String?

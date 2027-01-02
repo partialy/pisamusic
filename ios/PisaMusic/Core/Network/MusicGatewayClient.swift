@@ -56,12 +56,8 @@ final class MusicGatewayClient {
     }
 
     func get<Value: Decodable & Sendable>(base: URL, path: String, query: [URLQueryItem], snapshot: GatewayBootstrap) async throws -> Value {
-        let url = try target(base: base, path: path, query: query)
+        let url = try buildURL(base: base, path: path, query: query)
         return try await request(.get, url: url, snapshot: snapshot)
-    }
-
-    func buildURL(base: URL, path: String, query: [URLQueryItem]) throws -> URL {
-        try target(base: base, path: path, query: query)
     }
 
     /// 供三方账号登录与校验复用网关签名，保留原始 HTTP 状态与 Set-Cookie 响应头。
@@ -72,9 +68,8 @@ final class MusicGatewayClient {
         extraHeaders: [String: String] = [:],
         snapshot: GatewayBootstrap
     ) async throws -> (Data, HTTPURLResponse) {
-        guard snapshot.permits(url, environment: system.environment),
-              let signing = snapshot.gatewaySign else { throw APIError.invalidRequest }
-        var request = try GatewaySigner.signedRequest(url: url, method: method, body: body, config: signing)
+        try requireCurrentRouting(snapshot)
+        var request = try signedRequest(method, url: url, body: body, snapshot: snapshot)
         if method == .post && body == nil {
             request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
         }
@@ -85,10 +80,12 @@ final class MusicGatewayClient {
         for (key, value) in extraHeaders {
             request.setValue(value, forHTTPHeaderField: key)
         }
-        return try await transport.send(request)
+        let response = try await transport.send(request)
+        try requireCurrentRouting(snapshot)
+        return response
     }
 
-    private func target(base: URL, path: String, query: [URLQueryItem]) throws -> URL {
+    func buildURL(base: URL, path: String, query: [URLQueryItem]) throws -> URL {
         guard var components = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false) else { throw APIError.invalidRequest }
         components.queryItems = query.isEmpty ? nil : query
         // 网关按表单规则解析查询，字面 '+' 需明确编码，避免改变关键词和 ID。
@@ -102,20 +99,17 @@ final class MusicGatewayClient {
         snapshot: GatewayBootstrap, as type: Value.Type = Value.self
     ) async throws -> Value {
         let data = try await responseData(method, url: url, body: body, snapshot: snapshot)
-        let worker = Task.detached(priority: .utility) {
-            guard let result = try? JSONDecoder().decode(Value.self, from: data) else { throw APIError.invalidResponse }
-            try Task.checkCancellation()
-            return result
-        }
-        return try await withTaskCancellationHandler {
-            try await worker.value
-        } onCancel: { worker.cancel() }
+        return try await APIResponseDecoder.decode(type, from: data)
+    }
+
+    private func signedRequest(_ method: HTTPMethod, url: URL, body: Data?, snapshot: GatewayBootstrap) throws -> URLRequest {
+        guard snapshot.permits(url, environment: system.environment),
+              let signing = snapshot.gatewaySign else { throw APIError.invalidRequest }
+        return try GatewaySigner.signedRequest(url: url, method: method, body: body, config: signing)
     }
 
     private func responseData(_ method: HTTPMethod, url: URL, body: Data?, snapshot: GatewayBootstrap) async throws -> Data {
-        guard snapshot.permits(url, environment: system.environment),
-              let signing = snapshot.gatewaySign else { throw APIError.invalidRequest }
-        let request = try GatewaySigner.signedRequest(url: url, method: method, body: body, config: signing)
+        let request = try signedRequest(method, url: url, body: body, snapshot: snapshot)
         let (data, response) = try await transport.send(request)
         guard (200...299).contains(response.statusCode) else {
             throw APIError.server(status: response.statusCode, code: response.statusCode, key: nil, message: "", retryAfter: nil)

@@ -31,7 +31,8 @@ final class ThirdPartyLoginAttempt {
         self.provider = provider
         self.accountID = accountID
         self.identityGeneration = identityGeneration
-        proxy = gateway.map { ThirdPartyProxyAuthClient(gateway: $0) }
+        if let gateway { proxy = ThirdPartyProxyAuthClient(gateway: gateway) }
+        else { proxy = nil }
     }
 
     func run(_ action: @escaping @MainActor (ThirdPartyLoginAttempt) async -> Void) {

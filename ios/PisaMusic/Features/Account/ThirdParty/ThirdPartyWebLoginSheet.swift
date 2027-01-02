@@ -85,7 +85,9 @@ struct ThirdPartyWebLoginSheet: View {
             onAuthorized()
             dismiss()
         } catch is CancellationError {
-            return
+            if candidate.isActive && !Task.isCancelled {
+                notice = .init("导入请求已中止，请重试", tone: .warning)
+            }
         } catch {
             guard candidate.isActive else { return }
             notice = .init(error.localizedDescription, tone: .error)

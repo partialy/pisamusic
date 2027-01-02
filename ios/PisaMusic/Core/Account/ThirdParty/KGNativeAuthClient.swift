@@ -2,22 +2,16 @@ import Foundation
 
 /// 酷狗标准版（KG 1005/20489）与概念版（KL 3116/11440）官方直连登录客户端。
 /// 与 Android `KgNativeLoginClient` / `KgNativeQrLogin` / `KgNativeSmsLogin` / `KgDeviceRegistration` 对齐。
-nonisolated final class KGNativeAuthClient: @unchecked Sendable {
+nonisolated final class KGNativeAuthClient: Sendable {
     private static let maxResponseBytes = 512 * 1024
     private static let keyAlphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
     private static let riskCodes: Set<Int> = [20028, 20029, 20030]
     private static let rateLimitKeywords = ["频繁", "稍后", "60秒", "60 秒", "上限", "次数"]
 
-    private let session: URLSession
-    private let delegate = NoRedirectDelegate()
+    private let transport: APITransport
 
-    init() {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 15
-        config.httpShouldSetCookies = false
-        config.urlCache = nil
-        session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
+    init(transport: APITransport = APITransport(resourceTimeout: 15, requestTimeout: 15)) {
+        self.transport = transport
     }
 
     static func newDeviceContext() -> KGAccountDeviceBinding {
@@ -27,7 +21,7 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
 
     // MARK: - 扫码登录
 
-    func startQR(profile: KGProtocolProfile, device: KGAccountDeviceBinding) async throws -> ThirdPartyQRStart {
+    @concurrent func startQR(profile: KGProtocolProfile, device: KGAccountDeviceBinding) async throws -> ThirdPartyQRStart {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         var params = baseParams(profile: profile, device: device, nowMs: nowMs)
         params["appid"] = "1001"
@@ -47,11 +41,11 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
             nowMs: nowMs,
             isPost: false
         )
-        let root = try parseJSONObject(data)
-        guard intField(root["status"]) == 1,
-              (intField(root["error_code"]) ?? 0) == 0,
-              let payload = root["data"] as? [String: Any],
-              let qrKey = stringField(payload["qrcode"]),
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        guard root["status"]?.integer == 1,
+              (root["error_code"]?.integer ?? 0) == 0,
+              let payload = root["data"]?.objectValue,
+              let qrKey = payload["qrcode"]?.text,
               !qrKey.isEmpty,
               qrKey.count <= 1024,
               qrKey.utf8.allSatisfy({ $0 > 32 && $0 != 127 }) else {
@@ -67,7 +61,7 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
         )
     }
 
-    func pollQR(
+    @concurrent func pollQR(
         profile: KGProtocolProfile,
         device: KGAccountDeviceBinding,
         qrKey: String,
@@ -91,11 +85,11 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
             nowMs: nowMs,
             isPost: false
         )
-        let root = try parseJSONObject(data)
-        guard intField(root["status"]) == 1,
-              (intField(root["error_code"]) ?? 0) == 0,
-              let payload = root["data"] as? [String: Any],
-              let status = intField(payload["status"]) else {
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        guard root["status"]?.integer == 1,
+              (root["error_code"]?.integer ?? 0) == 0,
+              let payload = root["data"]?.objectValue,
+              let status = payload["status"]?.integer else {
             return .waitingScan
         }
         switch status {
@@ -103,13 +97,13 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
         case 1: return .waitingScan
         case 2: return .waitingConfirm
         case 4:
-            guard let userID = stringField(payload["userid"]),
+            guard let userID = payload["userid"]?.text,
                   ThirdPartyCookiePolicy.isValidKGUid(userID),
-                  let token = stringField(payload["token"]),
+                  let token = payload["token"]?.text,
                   ThirdPartyCookiePolicy.isValidKGToken(token) else {
                 return .waitingScan
             }
-            let nickname = stringField(payload["nickname"])
+            let nickname = payload["nickname"]?.text
             let extra = extractExtra(from: payload)
             let authorized = try await finalizeSession(
                 profile: profile,
@@ -128,7 +122,7 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
 
     // MARK: - 手机号验证码登录
 
-    func sendSMS(profile: KGProtocolProfile, device: KGAccountDeviceBinding, rawMobile: String) async throws -> ThirdPartySMSSendOutcome {
+    @concurrent func sendSMS(profile: KGProtocolProfile, device: KGAccountDeviceBinding, rawMobile: String) async throws -> ThirdPartySMSSendOutcome {
         let mobile = rawMobile.trimmingCharacters(in: .whitespacesAndNewlines)
         guard mobile.range(of: "^1[3-9][0-9]{9}$", options: .regularExpression) != nil else {
             throw ThirdPartyAuthError.invalidInput("请输入正确的 11 位手机号")
@@ -149,14 +143,14 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
             isPost: true,
             extraHeaders: ["x-router": "login.user.kugou.com"]
         )
-        let root = try parseJSONObject(data)
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
         if isRiskControl(root: root, ssaCode: ssaCode) {
             return .riskControl("当前环境触发官方安全风控，请切换扫码登录")
         }
-        let status = intField(root["status"]) ?? 0
-        let errCode = intField(root["error_code"]) ?? 0
+        let status = root["status"]?.integer ?? 0
+        let errCode = root["error_code"]?.integer ?? 0
         if status != 1 || errCode != 0 {
-            let msg = stringField(root["error_msg"]) ?? stringField(root["msg"]) ?? ""
+            let msg = root["error_msg"]?.text ?? root["msg"]?.text ?? ""
             if Self.rateLimitKeywords.contains(where: { msg.contains($0) }) {
                 throw ThirdPartyAuthError.protocolError("验证码发送过于频繁，请稍后再试")
             }
@@ -166,7 +160,7 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
         return .sent(maskedMobile: masked, cooldownUntil: .now.addingTimeInterval(60))
     }
 
-    func verifySMS(
+    @concurrent func verifySMS(
         profile: KGProtocolProfile,
         device: KGAccountDeviceBinding,
         rawMobile: String,
@@ -251,31 +245,31 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
                 "User-Agent": "Android16-1070-11440-130-0-LOGIN-wifi"
             ]
         )
-        let root = try parseJSONObject(data)
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
         if isRiskControl(root: root, ssaCode: ssaCode) {
             return .riskControl("当前环境触发官方安全风控，请切换扫码登录")
         }
-        let errCode = intField(root["error_code"]) ?? 0
-        let rawData = root["data"] as? [String: Any]
+        let errCode = root["error_code"]?.integer ?? 0
+        let rawData = root["data"]?.objectValue
         if errCode == 34175 {
             let candidates = parseCandidates(rawData)
             if !candidates.isEmpty { return .selectAccount(candidates) }
             throw ThirdPartyAuthError.protocolError("该手机号绑定了多个酷狗账号，请使用扫码登录")
         }
-        guard intField(root["status"]) == 1, errCode == 0, var merged = rawData else {
+        guard root["status"]?.integer == 1, errCode == 0, var merged = rawData else {
             throw ThirdPartyAuthError.protocolError("短信验证码错误或已失效，请重新验证")
         }
-        if let secuHex = stringField(merged["secu_params"]),
+        if let secuHex = merged["secu_params"]?.text,
            let decrypted = decryptSecuParams(secuHex, tempKey: tempKey) {
-            if let dict = decrypted as? [String: Any] {
+            if let dict = decrypted.objectValue {
                 for (k, v) in dict { merged[k] = v }
-            } else if let tokenStr = decrypted as? String, !tokenStr.isEmpty {
-                merged["token"] = tokenStr
+            } else if let tokenStr = decrypted.stringValue, !tokenStr.isEmpty {
+                merged["token"] = .string(tokenStr)
             }
         }
-        guard let userID = stringField(merged["userid"]),
+        guard let userID = merged["userid"]?.text,
               ThirdPartyCookiePolicy.isValidKGUid(userID),
-              let token = stringField(merged["token"]),
+              let token = merged["token"]?.text,
               ThirdPartyCookiePolicy.isValidKGToken(token) else {
             throw ThirdPartyAuthError.protocolError("登录响应缺少有效凭据")
         }
@@ -284,7 +278,7 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
             device: device,
             userID: userID,
             token: token,
-            nickname: stringField(merged["nickname"]),
+            nickname: merged["nickname"]?.text,
             extra: extractExtra(from: merged),
             vault: vault
         )
@@ -387,11 +381,11 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
 
         let (data, _) = try await perform(request)
         guard let decrypted = try? NativeMusicCrypto.aesCBC(data, key: aesKey, iv: aesIV, decrypt: true),
-              let root = try? parseJSONObject(decrypted),
-              intField(root["status"]) == 1,
-              (intField(root["error_code"]) ?? 0) == 0,
-              let nested = root["data"] as? [String: Any],
-              let dfid = stringField(nested["dfid"]),
+              let root = try? await APIResponseDecoder.object(from: decrypted, maxBytes: Self.maxResponseBytes),
+              root["status"]?.integer == 1,
+              (root["error_code"]?.integer ?? 0) == 0,
+              let nested = root["data"]?.objectValue,
+              let dfid = nested["dfid"]?.text,
               ThirdPartyCookiePolicy.isValidDFID(dfid) else {
             throw ThirdPartyAuthError.protocolError("设备注册未确认，请稍后重试")
         }
@@ -461,16 +455,13 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
     }
 
     private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response): (Data, URLResponse)
+        let (data, http): (Data, HTTPURLResponse)
         do {
-            (data, response) = try await session.data(for: request)
+            (data, http) = try await transport.send(request)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             throw ThirdPartyAuthError.network("网络异常，请稍后重试")
-        }
-        guard let http = response as? HTTPURLResponse else {
-            throw ThirdPartyAuthError.protocolError("酷狗服务响应无效")
         }
         if (300...399).contains(http.statusCode) {
             throw ThirdPartyAuthError.protocolError("不允许非预期跳转")
@@ -491,53 +482,41 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
         return NativeMusicCrypto.hexLower(encrypted)
     }
 
-    private func decryptSecuParams(_ hexCipher: String, tempKey: String) -> Any? {
+    private func decryptSecuParams(_ hexCipher: String, tempKey: String) -> APIJSONValue? {
         guard let data = NativeMusicCrypto.hexDecode(hexCipher) else { return nil }
         let keyHex = NativeMusicCrypto.md5Hex(tempKey)
         let ivHex = String(keyHex.suffix(16))
         guard let plain = try? NativeMusicCrypto.aesCBC(data, key: Data(keyHex.utf8), iv: Data(ivHex.utf8), decrypt: true) else {
             return nil
         }
-        return try? JSONSerialization.jsonObject(with: plain, options: [.fragmentsAllowed])
+        return try? JSONDecoder().decode(APIJSONValue.self, from: plain)
     }
 
-    private func parseJSONObject(_ data: Data) throws -> [String: Any] {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ThirdPartyAuthError.protocolError("酷狗返回格式异常")
-        }
-        return object
-    }
-
-    private func isRiskControl(root: [String: Any], ssaCode: String?) -> Bool {
+    private func isRiskControl(root: [String: APIJSONValue], ssaCode: String?) -> Bool {
         if let ssaCode, !ssaCode.isEmpty { return true }
-        if let code = intField(root["error_code"]), Self.riskCodes.contains(code) { return true }
-        let msg = (stringField(root["error_msg"]) ?? "") + (stringField(root["msg"]) ?? "")
+        if let code = root["error_code"]?.integer, Self.riskCodes.contains(code) { return true }
+        let msg = (root["error_msg"]?.text ?? "") + (root["msg"]?.text ?? "")
         return ["滑块", "安全验证", "图形", "验证码校验", "风控"].contains { msg.contains($0) }
     }
 
-    private func parseCandidates(_ data: [String: Any]?) -> [ThirdPartySMSCandidate] {
+    private func parseCandidates(_ data: [String: APIJSONValue]?) -> [ThirdPartySMSCandidate] {
         guard let data else { return [] }
-        let rawList = (data["userid_list"] as? [Any])
-            ?? (data["list"] as? [Any])
-            ?? (data["accounts"] as? [Any])
-            ?? (data["users"] as? [Any])
+        let rawList = data["userid_list"]?.arrayValue
+            ?? data["list"]?.arrayValue
+            ?? data["accounts"]?.arrayValue
+            ?? data["users"]?.arrayValue
             ?? []
         var seen = Set<String>()
         var results: [ThirdPartySMSCandidate] = []
         for item in rawList {
             let uid: String?
             let nick: String?
-            if let str = item as? String {
-                uid = str.trimmingCharacters(in: .whitespacesAndNewlines)
-                nick = nil
-            } else if let num = item as? NSNumber {
-                uid = num.stringValue
-                nick = nil
-            } else if let row = item as? [String: Any] {
-                uid = stringField(row["userid"]) ?? stringField(row["id"])
-                nick = stringField(row["nickname"]) ?? stringField(row["username"])
+            if let row = item.objectValue {
+                uid = row["userid"]?.text ?? row["id"]?.text
+                nick = row["nickname"]?.text ?? row["username"]?.text
             } else {
-                continue
+                uid = item.text
+                nick = nil
             }
             guard let uid, ThirdPartyCookiePolicy.isValidKGUid(uid), seen.insert(uid).inserted else { continue }
             results.append(ThirdPartySMSCandidate(userid: uid, nickname: nick ?? "酷狗用户 \(uid.suffix(4))"))
@@ -545,40 +524,14 @@ nonisolated final class KGNativeAuthClient: @unchecked Sendable {
         return results
     }
 
-    private func extractExtra(from payload: [String: Any]) -> [String: String] {
+    private func extractExtra(from payload: [String: APIJSONValue]) -> [String: String] {
         var extra: [String: String] = [:]
         for key in ["vip_type", "vip_token", "t1"] {
-            if let value = stringField(payload[key]), !value.isEmpty {
+            if let value = payload[key]?.text, !value.isEmpty {
                 extra[key] = value
             }
         }
         return extra
     }
 
-    private func stringField(_ value: Any?) -> String? {
-        if let str = value as? String {
-            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        if let num = value as? NSNumber { return num.stringValue }
-        return nil
-    }
-
-    private func intField(_ value: Any?) -> Int? {
-        if let num = value as? NSNumber { return num.intValue }
-        if let str = value as? String { return Int(str.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return nil
-    }
-
-    private nonisolated final class NoRedirectDelegate: NSObject, URLSessionTaskDelegate {
-        func urlSession(
-            _ session: URLSession,
-            task: URLSessionTask,
-            willPerformHTTPRedirection response: HTTPURLResponse,
-            newRequest request: URLRequest,
-            completionHandler: @escaping (URLRequest?) -> Void
-        ) {
-            completionHandler(nil)
-        }
-    }
 }

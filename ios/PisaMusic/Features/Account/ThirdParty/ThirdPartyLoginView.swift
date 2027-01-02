@@ -131,7 +131,7 @@ struct ThirdPartyLoginView: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(expired ? FeatureTone.rose.accent : PisaTheme.text)
                     }
-                    QRArtworkView(payloadURL: qr.qrPayloadURL, base64Image: qr.qrImageBase64)
+                    QRArtworkView(renderID: qr.renderID, payloadURL: qr.qrPayloadURL, base64Image: qr.qrImageBase64)
                         .frame(width: 176, height: 176)
                         .padding(10)
                         .background(.white, in: RoundedRectangle(cornerRadius: 14))
@@ -353,7 +353,12 @@ struct ThirdPartyLoginView: View {
             form.qrStart = qr
             form.qrStage = .waiting
             await pollQR(qr: qr, candidate: candidate)
-        } catch is CancellationError {} catch {
+        } catch is CancellationError {
+            if isCurrent(candidate) {
+                form.qrStage = .idle
+                form.feedback = .init(text: "登录请求已中止，请重试", isError: true)
+            }
+        } catch {
             guard isCurrent(candidate) else { return }
             form.qrStage = .idle
             form.feedback = .init(text: error.localizedDescription, isError: true)
@@ -407,6 +412,10 @@ struct ThirdPartyLoginView: View {
                         onAuthorized()
                         dismiss()
                     } catch is CancellationError {
+                        if isCurrent(candidate) {
+                            form.qrStage = .expired
+                            form.feedback = .init(text: "登录请求已中止，请重试", isError: true)
+                        }
                         return
                     } catch {
                         guard isCurrent(candidate) else { return }
@@ -417,6 +426,10 @@ struct ThirdPartyLoginView: View {
                     return
                 }
             } catch is CancellationError {
+                if isCurrent(candidate) {
+                    form.qrStage = .expired
+                    form.feedback = .init(text: "登录请求已中止，请重试", isError: true)
+                }
                 return
             } catch let error as ThirdPartyAuthError {
                 guard isCurrent(candidate) else { return }
@@ -480,7 +493,9 @@ struct ThirdPartyLoginView: View {
             case .riskControl(let msg):
                 form.feedback = .init(text: msg, isError: true)
             }
-        } catch is CancellationError {} catch {
+        } catch is CancellationError {
+            if isCurrent(candidate) { form.feedback = .init(text: "登录请求已中止，请重试", isError: true) }
+        } catch {
             guard isCurrent(candidate) else { return }
             form.feedback = .init(text: error.localizedDescription, isError: true)
         }
@@ -536,7 +551,9 @@ struct ThirdPartyLoginView: View {
             case .riskControl(let msg):
                 form.feedback = .init(text: msg, isError: true)
             }
-        } catch is CancellationError {} catch {
+        } catch is CancellationError {
+            if isCurrent(candidate) { form.feedback = .init(text: "登录请求已中止，请重试", isError: true) }
+        } catch {
             guard isCurrent(candidate) else { return }
             form.feedback = .init(text: error.localizedDescription, isError: true)
         }
@@ -544,15 +561,11 @@ struct ThirdPartyLoginView: View {
 }
 
 private struct QRArtworkView: View {
-    private static let ciContext = CIContext()
-
+    let renderID: UUID
     let payloadURL: String?
     let base64Image: String?
     @State private var renderedImage: UIImage?
-
-    private var renderKey: String {
-        "\(base64Image ?? "")|\(payloadURL ?? "")"
-    }
+    @State private var failed = false
 
     var body: some View {
         Group {
@@ -562,32 +575,48 @@ private struct QRArtworkView: View {
                     .resizable()
                     .scaledToFit()
                     .accessibilityLabel("登录二维码")
+            } else if failed {
+                Text("二维码图片无效，请刷新")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             } else {
-                PisaIcon("qrcode.viewfinder", size: 64)
-                    .foregroundStyle(PisaTheme.secondary)
+                ProgressView()
             }
         }
-        .task(id: renderKey) {
-            if let base64Image, let uiImage = decodeDataURI(base64Image) {
-                renderedImage = uiImage
-            } else if let payloadURL, let cgImage = generateQR(payloadURL) {
-                renderedImage = UIImage(cgImage: cgImage)
-            } else {
-                renderedImage = nil
+        .task(id: renderID) {
+            renderedImage = nil
+            failed = false
+            let payload = payloadURL
+            let encodedImage = base64Image
+            let worker = Task.detached(priority: .utility) {
+                QRArtworkRenderer.render(payloadURL: payload, base64Image: encodedImage)
             }
+            let image = await withTaskCancellationHandler {
+                await worker.value
+            } onCancel: { worker.cancel() }
+            guard !Task.isCancelled else { return }
+            renderedImage = image.map { UIImage(cgImage: $0) }
+            failed = image == nil
         }
     }
+}
 
-    private func decodeDataURI(_ raw: String) -> UIImage? {
-        let base64 = raw.split(separator: ",", maxSplits: 1).last.map(String.init) ?? raw
-        guard let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters) else { return nil }
-        return UIImage(data: data)
-    }
+private nonisolated enum QRArtworkRenderer {
+    private static let ciContext = CIContext()
 
-    private func generateQR(_ payload: String) -> CGImage? {
+    static func render(payloadURL: String?, base64Image: String?) -> CGImage? {
+        guard !Task.isCancelled else { return nil }
+        if let base64Image, base64Image.utf8.count <= 350_000,
+           let base64 = base64Image.split(separator: ",", maxSplits: 1).last,
+           let data = Data(base64Encoded: String(base64)),
+           let image = ImageThumbnailDecoder.decode(data, size: 1024, maxSourceDimension: 2048) {
+            return image
+        }
+        guard let payloadURL, payloadURL.utf8.count <= 2048, !Task.isCancelled else { return nil }
         let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(payload.utf8)
+        filter.message = Data(payloadURL.utf8)
         guard let output = filter.outputImage else { return nil }
-        return Self.ciContext.createCGImage(output, from: output.extent)
+        return ciContext.createCGImage(output, from: output.extent)
     }
 }

@@ -1,6 +1,5 @@
 import Foundation
 import UIKit
-import ImageIO
 
 /// 公共封面独立加载，按展示像素降采样并合并在途请求；不传账号 Cookie 或 Token。
 @MainActor
@@ -38,12 +37,6 @@ final class ArtworkLoader {
         return nil
     }
 
-    nonisolated private static func decode(_ data: Data, size: Int) -> CGImage? {
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: min(1536, size), kCGImageSourceCreateThumbnailWithTransform: true]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-    }
-
     private func image(_ url: URL, size: Int, publicArtwork: Bool) async -> UIImage? {
         let eligible = publicArtwork && Self.isPublicArtwork(url)
         let key = "\(eligible)|\(size)|\(url.absoluteString)"
@@ -55,13 +48,13 @@ final class ArtworkLoader {
             if url.isFileURL {
                 guard LocalMediaPaths.permitsArtwork(url), let data = try? await Task.detached(priority: .utility, operation: { try Data(contentsOf: url) }).value,
                       data.count <= 16 * 1024 * 1024,
-                      let image = await Task.detached(priority: .utility, operation: { Self.decode(data, size: size) }).value else { return nil }
+                      let image = await Task.detached(priority: .utility, operation: { ImageThumbnailDecoder.decode(data, size: size) }).value else { return nil }
                 let result = UIImage(cgImage: image)
                 if generation == memoryGeneration { cache.setObject(DecodedArtwork(result, expires: .now.addingTimeInterval(600)), forKey: key as NSString, cost: image.width * image.height * 4) }
                 return result
             }
             guard let (data, expires) = await encodedImage(url, eligible: eligible) else { return nil }
-            guard let image = await Task.detached(priority: .utility, operation: { Self.decode(data, size: size) }).value else {
+            guard let image = await Task.detached(priority: .utility, operation: { ImageThumbnailDecoder.decode(data, size: size) }).value else {
                 if eligible { await MediaCacheStore.shared.remove(MediaCacheKey(.images, url.absoluteString)) }
                 return nil
             }
@@ -116,7 +109,7 @@ final class ArtworkLoader {
             let lifetime = MediaCacheHTTPPolicy.lifetime(response, maximum: MediaCacheKind.images.lifetime)
             let safe = !Self.hasSensitiveQuery(url) && response.url.map { !Self.hasSensitiveQuery($0) } == true
             if eligible, safe, response.url.map(Self.isPublicArtwork) == true, let lifetime,
-               await Task.detached(priority: .utility, operation: { Self.decode(data, size: 32) != nil }).value {
+               await Task.detached(priority: .utility, operation: { ImageThumbnailDecoder.decode(data, size: 32) != nil }).value {
                 await store.put(data, for: key, generation: generation, lifetime: lifetime)
             }
             return (data, safe ? lifetime.map { Date.now.addingTimeInterval(min($0, 600)) } : nil)

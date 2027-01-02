@@ -237,20 +237,13 @@ nonisolated enum ThirdPartyCookiePolicy {
     }
 
     /// 与 Android `ProxySourceLoginProtocol.serializeQqCredentialMap` 保持同契约。
-    static func serializeQQCredential(from json: [String: Any]) -> (cookie: String, userID: String, euin: String?, loginType: String)? {
+    static func serializeQQCredential(from json: [String: APIJSONValue]) -> (cookie: String, userID: String, euin: String?, loginType: String)? {
         var map: [String: String] = [:]
         var hasStrID = false
         var hasNumID = false
         for (key, value) in json {
-            if value is NSNull { continue }
-            let stringValue: String?
-            if let str = value as? String {
-                stringValue = str.trimmingCharacters(in: .whitespacesAndNewlines)
-            } else if let num = value as? NSNumber {
-                stringValue = num.stringValue
-            } else {
-                stringValue = nil
-            }
+            guard value.exists else { continue }
+            let stringValue = value.boolValue.map { $0 ? "1" : "0" } ?? value.text
             if key == "str_musicid" { hasStrID = true }
             if key == "musicid" { hasNumID = true }
             if let stringValue {

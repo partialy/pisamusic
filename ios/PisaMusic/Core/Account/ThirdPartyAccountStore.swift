@@ -32,8 +32,6 @@ final class ThirdPartyAccountStore {
     @ObservationIgnored private var identityGeneration: Int
     @ObservationIgnored private var loaded = false
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    @ObservationIgnored private var lastResumeValidationAt: Date?
-    @ObservationIgnored private var lastValidationSignature: String?
 
     @ObservationIgnored private var loginAttempts: [ThirdPartyProvider: ThirdPartyLoginAttempt] = [:]
     @ObservationIgnored private var operations: [ThirdPartyProvider: ThirdPartyWorkToken] = [:]
@@ -116,8 +114,6 @@ final class ThirdPartyAccountStore {
         accounts = accounts.filter { !$0.key.isAccountScoped }
         importedPlaylistIDs.removeAll()
         lastError = nil
-        lastResumeValidationAt = nil
-        lastValidationSignature = nil
         Task { await restore() }
     }
 
@@ -167,13 +163,6 @@ final class ThirdPartyAccountStore {
             isVIP: session.provider.isWebOnlyPlatform ? nil : session.profile.isVIP,
             isWebOnly: session.provider.isWebOnlyPlatform
         )
-    }
-
-    private func currentValidationSignature() -> String {
-        ThirdPartyProvider.allCases.compactMap { provider in
-            guard let session = sessions[provider] else { return nil }
-            return "\(provider.sourceKey):\(session.revision):\(session.cookieFingerprint)"
-        }.joined(separator: "|")
     }
 
     // MARK: - 登录与凭据提交
@@ -262,7 +251,6 @@ final class ThirdPartyAccountStore {
             }
         }
         try await persist(session, accountID: attempt.accountID, generation: attempt.identityGeneration, token: attempt.token)
-        lastValidationSignature = nil
     }
 
     func importWebCookie(attempt: ThirdPartyLoginAttempt, cookieMap: [String: String], localStorage: [String: String] = [:]) async throws {
@@ -328,15 +316,19 @@ final class ThirdPartyAccountStore {
         guard !isMock, loaded, batch == nil else { return }
         let targets = ThirdPartyProvider.allCases.filter { $0.isCorePlatform && sessions[$0] != nil }
         guard !targets.isEmpty else { return }
-        let signature = currentValidationSignature()
-        if signature == lastValidationSignature, let last = lastResumeValidationAt, Date().timeIntervalSince(last) < 60 { return }
         let now = Date()
         let due = Set(targets.filter { provider in
             guard autoRefresh, provider.supportsAutoRefresh, let session = sessions[provider],
                   session.validity != .expired, let next = session.nextRefreshAt else { return false }
             return now >= next
         })
-        _ = await runBatch(targets, renew: due, automatic: true)
+        let stale = targets.filter { provider in
+            if due.contains(provider) { return true }
+            guard let last = sessions[provider]?.validatedAt else { return true }
+            return now.timeIntervalSince(last) >= 60
+        }
+        guard !stale.isEmpty else { return }
+        _ = await runBatch(stale, renew: due, automatic: true)
     }
 
     @discardableResult
@@ -368,7 +360,6 @@ final class ThirdPartyAccountStore {
         lastError = nil
         let task = Task<BatchResult, Never> {
             var result: BatchResult = (0, 0, [])
-            var skipped = false
             await withTaskGroup(of: (ThirdPartyProvider, CheckOutcome).self) { group in
                 for provider in targets {
                     group.addTask { @MainActor in
@@ -380,15 +371,11 @@ final class ThirdPartyAccountStore {
                     case .success: result.success += 1
                     case .expired: result.expired += 1
                     case .failed: result.failedProviders.append(provider)
-                    case .skipped: skipped = true
+                    case .skipped: break
                     }
                 }
             }
             guard generation == identityGeneration, batch?.0 == id, !Task.isCancelled else { return (0, 0, []) }
-            if !skipped && result.failedProviders.isEmpty {
-                lastResumeValidationAt = .now
-                lastValidationSignature = currentValidationSignature()
-            }
             if !renew.isEmpty && (result.success + result.expired > 0 || !result.failedProviders.isEmpty) {
                 recordRefreshSummary(success: result.success, expired: result.expired, failedProviders: result.failedProviders)
             } else if !result.failedProviders.isEmpty {
@@ -424,7 +411,12 @@ final class ThirdPartyAccountStore {
                 try requireCurrent(token, provider: provider, generation: generation)
                 var updated = snapshot
                 apply(outcome, to: &updated)
-                if renew && outcome.validity == .expired { updated.nextRefreshAt = .distantFuture }
+                if renew {
+                    if outcome.validity == .expired { updated.nextRefreshAt = .distantFuture }
+                    else if (updated.nextRefreshAt ?? .distantPast) <= .now {
+                        updated.nextRefreshAt = ThirdPartyAccountValidator.scheduleNextRefresh(provider: provider, cookie: updated.cookie)
+                    }
+                }
                 try await persist(updated, accountID: accountID, generation: generation, token: token)
                 return outcome.validity == .valid ? .success : .expired
             } catch is CancellationError {
@@ -498,7 +490,6 @@ final class ThirdPartyAccountStore {
         defer {
             if generation == identityGeneration {
                 for source in targets { clearing.remove(source) }
-                lastValidationSignature = nil
             }
         }
         var failed = false

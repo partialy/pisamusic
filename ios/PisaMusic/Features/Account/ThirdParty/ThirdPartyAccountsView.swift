@@ -5,6 +5,7 @@ struct ThirdPartyAccountsView: View {
     let isCard: Bool
     @Environment(ThirdPartyAccountStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var loginRequest: ThirdPartyLoginRequest?
     @State private var webLoginSpec: WebMusicLoginSpec?
     @State private var dialog: PisaDialog?
@@ -22,13 +23,13 @@ struct ThirdPartyAccountsView: View {
                     } label: {
                         Label("批量刷新", systemImage: "arrow.clockwise")
                     }
-                    .disabled(store.accounts.isEmpty || store.isRefreshing)
+                    .disabled((store.accounts.isEmpty && store.lastError == nil) || store.isRefreshing)
                     Button(role: .destructive) {
                         confirmClear()
                     } label: {
                         Label("全部清除", systemImage: "trash")
                     }
-                    .disabled(store.accounts.isEmpty || store.isRefreshing)
+                    .disabled((store.accounts.isEmpty && store.lastError == nil) || store.isRefreshing)
                 } label: {
                     PisaIcon("ellipsis", size: 23, weight: .semibold)
                         .frame(width: 44, height: 44)
@@ -60,6 +61,10 @@ struct ThirdPartyAccountsView: View {
                     .padding(14)
                     .background(PisaTheme.mutedSurface.opacity(0.8), in: RoundedRectangle(cornerRadius: 16))
 
+                    if store.isLoading {
+                        ProgressView("正在读取登录凭据")
+                            .frame(maxWidth: .infinity)
+                    }
                     VStack(spacing: 0) {
                         ForEach(ThirdPartyProvider.allCases) { provider in
                             accountRow(provider)
@@ -98,8 +103,10 @@ struct ThirdPartyAccountsView: View {
         .background(PisaTheme.canvas.ignoresSafeArea())
         .pisaDialog($dialog)
         .pisaToast($notice, identifier: "thirdParty.notice")
-        .task {
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
             await store.validateOnAppear()
+            guard !Task.isCancelled else { return }
             if let error = store.lastError {
                 notice = .init(error, tone: .warning)
             }

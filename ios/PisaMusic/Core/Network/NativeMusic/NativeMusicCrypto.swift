@@ -98,34 +98,7 @@ nonisolated enum NativeMusicCrypto {
 
     /// 通用 AES-128/256-CBC（PKCS7），供酷狗短信 params/secu_params/t1/t2 与 V3 设备注册加解密复用。
     static func aesCBC(_ data: Data, key: Data, iv: Data, decrypt: Bool = false) throws -> Data {
-        guard key.count == kCCKeySizeAES128 || key.count == kCCKeySizeAES256,
-              iv.count == kCCBlockSizeAES128 else { throw APIError.encryption }
-        let operation = CCOperation(decrypt ? kCCDecrypt : kCCEncrypt)
-        let options = CCOptions(kCCOptionPKCS7Padding)
-        let bufferSize = data.count + kCCBlockSizeAES128
-        var buffer = Data(count: bufferSize)
-        var outLength = 0
-        let status = buffer.withUnsafeMutableBytes { outBytes in
-            data.withUnsafeBytes { inBytes in
-                key.withUnsafeBytes { keyBytes in
-                    iv.withUnsafeBytes { ivBytes in
-                        CCCrypt(
-                            operation,
-                            CCAlgorithm(kCCAlgorithmAES),
-                            options,
-                            keyBytes.baseAddress, key.count,
-                            ivBytes.baseAddress,
-                            inBytes.baseAddress, data.count,
-                            outBytes.baseAddress, bufferSize,
-                            &outLength
-                        )
-                    }
-                }
-            }
-        }
-        guard status == kCCSuccess else { throw APIError.encryption }
-        buffer.removeSubrange(outLength..<buffer.count)
-        return buffer
+        try cryptAES(data, key: key, iv: iv, decrypt: decrypt)
     }
 
     /// 128 字节右补 0x00 的 RSA NoPadding 加密（与 Android `KgProtocolCrypto.rsaEncryptNoPadding` 一致）。
@@ -148,10 +121,10 @@ nonisolated enum NativeMusicCrypto {
 
     static func hexDecode(_ hex: String) -> Data? {
         let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count.isMultiple(of: 2) else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(trimmed.count / 2)
         let utf8 = Array(trimmed.utf8)
+        guard !utf8.isEmpty, utf8.count.isMultiple(of: 2) else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(utf8.count / 2)
         func nibble(_ byte: UInt8) -> UInt8? {
             switch byte {
             case 48...57: byte - 48
@@ -359,38 +332,27 @@ nonisolated enum NativeMusicCrypto {
 
     private static func aes128(_ data: Data, key: Data, iv: Data?) throws -> Data {
         guard key.count == kCCKeySizeAES128 else { throw APIError.encryption }
+        return try cryptAES(data, key: key, iv: iv)
+    }
+
+    private static func cryptAES(_ data: Data, key: Data, iv: Data?, decrypt: Bool = false) throws -> Data {
+        guard key.count == kCCKeySizeAES128 || key.count == kCCKeySizeAES256 else { throw APIError.encryption }
         if let iv, iv.count != kCCBlockSizeAES128 { throw APIError.encryption }
+        let operation = CCOperation(decrypt ? kCCDecrypt : kCCEncrypt)
         let options = CCOptions(kCCOptionPKCS7Padding | (iv == nil ? kCCOptionECBMode : 0))
         let bufferSize = data.count + kCCBlockSizeAES128
         var buffer = Data(count: bufferSize)
         var outLength = 0
+        // ECB 模式忽略 IV，CBC 模式使用调用方提供的 IV。
+        let vector = iv ?? Data()
         let status = buffer.withUnsafeMutableBytes { outBytes in
             data.withUnsafeBytes { inBytes in
                 key.withUnsafeBytes { keyBytes in
-                    if let iv {
-                        return iv.withUnsafeBytes { ivBytes in
-                            CCCrypt(
-                                CCOperation(kCCEncrypt),
-                                CCAlgorithm(kCCAlgorithmAES),
-                                options,
-                                keyBytes.baseAddress, key.count,
-                                ivBytes.baseAddress,
-                                inBytes.baseAddress, data.count,
-                                outBytes.baseAddress, bufferSize,
-                                &outLength
-                            )
-                        }
+                    vector.withUnsafeBytes { ivBytes in
+                        CCCrypt(operation, CCAlgorithm(kCCAlgorithmAES), options,
+                                keyBytes.baseAddress, key.count, iv == nil ? nil : ivBytes.baseAddress,
+                                inBytes.baseAddress, data.count, outBytes.baseAddress, bufferSize, &outLength)
                     }
-                    return CCCrypt(
-                        CCOperation(kCCEncrypt),
-                        CCAlgorithm(kCCAlgorithmAES),
-                        options,
-                        keyBytes.baseAddress, key.count,
-                        nil,
-                        inBytes.baseAddress, data.count,
-                        outBytes.baseAddress, bufferSize,
-                        &outLength
-                    )
                 }
             }
         }

@@ -5,7 +5,6 @@ import Foundation
 final class ThirdPartyProxyAuthClient {
     private static let maxResponseBytes = 1024 * 1024
     private static let maxQRImageLength = 350_000
-    private static let qrImageRegex = try! NSRegularExpression(pattern: "^data:image/(png|jpeg|gif);base64,[A-Za-z0-9+/=]+$")
     private static let maxSMSAttempts = 5
 
     private let gateway: MusicGatewayClient
@@ -21,14 +20,6 @@ final class ThirdPartyProxyAuthClient {
         smsAttempts = 0
     }
 
-    func resetWYSession() {
-        resetSession()
-    }
-
-    func resetSMSAttempts() {
-        smsAttempts = 0
-    }
-
     // MARK: - 网易云（WY）
 
     func startWYQR() async throws -> ThirdPartyQRStart {
@@ -37,26 +28,26 @@ final class ThirdPartyProxyAuthClient {
         guard let base = gateway.sourceBaseURL(.wy, snapshot: config) else {
             throw ThirdPartyAuthError.gatewayUnavailable("网易云网关暂不可用")
         }
-        let (keyData, _) = try await sendWY(.get, base: base, path: "login/qr/key", query: [], body: nil, config: config)
-        let keyRoot = try parseJSON(keyData)
-        guard intField(keyRoot["code"]) == 200,
-              let nested = keyRoot["data"] as? [String: Any],
-              let unikey = stringField(nested["unikey"]),
+        let keyData = try await sendWY(.get, base: base, path: "login/qr/key", query: [], body: nil, config: config)
+        let keyRoot = try await APIResponseDecoder.object(from: keyData, maxBytes: Self.maxResponseBytes)
+        guard keyRoot["code"]?.integer == 200,
+              let nested = keyRoot["data"]?.objectValue,
+              let unikey = nested["unikey"]?.text,
               unikey.count <= 512 else {
             throw ThirdPartyAuthError.protocolError("获取网易云二维码 key 失败")
         }
-        let (createData, _) = try await sendWY(
+        let createData = try await sendWY(
             .get, base: base, path: "login/qr/create",
             query: [.init(name: "key", value: unikey), .init(name: "qrimg", value: "true")],
             body: nil, config: config
         )
-        let createRoot = try parseJSON(createData)
-        guard intField(createRoot["code"]) == 200 else {
+        let createRoot = try await APIResponseDecoder.object(from: createData, maxBytes: Self.maxResponseBytes)
+        guard createRoot["code"]?.integer == 200 else {
             throw ThirdPartyAuthError.protocolError("创建网易云登录二维码失败")
         }
-        let info = createRoot["data"] as? [String: Any]
-        let qrImg = try validateQRImage(stringField(info?["qrimg"]))
-        let qrURL = stringField(info?["qrurl"]).flatMap { $0.hasPrefix("https://") ? $0 : nil }
+        let info = createRoot["data"]?.objectValue
+        let qrImg = try validateQRImage(info?["qrimg"]?.text)
+        let qrURL = info?["qrurl"]?.text.flatMap { $0.hasPrefix("https://") ? $0 : nil }
         return ThirdPartyQRStart(
             upstreamKey: unikey,
             qrPayloadURL: qrURL,
@@ -70,16 +61,16 @@ final class ThirdPartyProxyAuthClient {
         guard let base = gateway.sourceBaseURL(.wy, snapshot: config) else {
             throw ThirdPartyAuthError.gatewayUnavailable("网易云网关暂不可用")
         }
-        let (data, http) = try await sendWY(
+        let data = try await sendWY(
             .get, base: base, path: "login/qr/check",
             query: [.init(name: "key", value: key)],
             body: nil, config: config
         )
-        let root = try parseJSON(data)
-        let code = intField(root["code"])
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        let code = root["code"]?.integer
         if code == 803 {
-            let musicU = try mergeWYTerminalCookies(body: root, response: http, url: http.url)
-            let authorized = try await verifyWYSession(musicU: musicU, base: base, config: config)
+            let musicU = try mergeWYTerminalCookies(body: root)
+            let authorized = ThirdPartyAuthorizedPayload(provider: .wy, cookie: "MUSIC_U=\(musicU)", profile: .init(), validity: .unchecked)
             return .authorized(authorized)
         }
         wyCookieJar.removeValue(forKey: "MUSIC_U")
@@ -102,9 +93,9 @@ final class ThirdPartyProxyAuthClient {
             throw ThirdPartyAuthError.gatewayUnavailable("网易云网关暂不可用")
         }
         let body = try NativeMusicCrypto.compactJSONData(["phone": clean, "ctcode": "86"])
-        let (data, _) = try await sendWY(.post, base: base, path: "captcha/sent", query: [], body: body, config: config)
-        let root = try parseJSON(data)
-        if intField(root["code"]) == 200 {
+        let data = try await sendWY(.post, base: base, path: "captcha/sent", query: [], body: body, config: config)
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        if root["code"]?.integer == 200 {
             smsAttempts = 0
             return .sent(maskedMobile: "\(clean.prefix(3))****\(clean.suffix(4))", cooldownUntil: .now.addingTimeInterval(60))
         }
@@ -131,14 +122,15 @@ final class ThirdPartyProxyAuthClient {
                 throw ThirdPartyAuthError.gatewayUnavailable("网易云网关暂不可用")
             }
             let body = try NativeMusicCrypto.compactJSONData(["phone": cleanPhone, "countrycode": "86", "captcha": cleanCode])
-            let (data, http) = try await sendWY(.post, base: base, path: "login/cellphone", query: [], body: body, config: config)
-            let root = try parseJSON(data)
-            guard intField(root["code"]) == 200 else {
+            let data = try await sendWY(.post, base: base, path: "login/cellphone", query: [], body: body, config: config)
+            let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+            guard root["code"]?.integer == 200 else {
                 throw ThirdPartyAuthError.protocolError("验证码错误或已失效")
             }
-            let musicU = try mergeWYTerminalCookies(body: root, response: http, url: http.url)
-            let authorized = try await verifyWYSession(musicU: musicU, base: base, config: config)
-            smsAttempts = 0
+            let musicU = try mergeWYTerminalCookies(body: root)
+            let authorized = ThirdPartyAuthorizedPayload(provider: .wy, cookie: "MUSIC_U=\(musicU)", profile: .init(), validity: .unchecked)
+            // 授权凭据交给统一校验器；失败重试仍计入当前短信会话。
+            wyCookieJar = jarSnapshot
             return .authorized(authorized)
         } catch {
             wyCookieJar = jarSnapshot
@@ -159,14 +151,14 @@ final class ThirdPartyProxyAuthClient {
         let url = try gateway.buildURL(base: base, path: "qq/login/qrcode/qq", query: [])
         let (data, http) = try await gateway.sendSigned(.get, url: url, snapshot: config)
         try validateHTTPResponse(data: data, http: http)
-        let root = try parseJSON(data)
-        guard intField(root["code"]) == 0,
-              let payload = root["data"] as? [String: Any],
-              let identifier = stringField(payload["identifier"]),
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        guard root["code"]?.integer == 0,
+              let payload = root["data"]?.objectValue,
+              let identifier = payload["identifier"]?.text,
               identifier.count <= 512 else {
             throw ThirdPartyAuthError.protocolError("获取 QQ 音乐二维码失败，请稍后重试")
         }
-        let img = try validateQRImage(stringField(payload["img"]))
+        let img = try validateQRImage(payload["img"]?.text)
         return ThirdPartyQRStart(
             upstreamKey: identifier,
             qrPayloadURL: nil,
@@ -183,21 +175,19 @@ final class ThirdPartyProxyAuthClient {
         let url = try gateway.buildURL(base: base, path: "qq/login/qrcode/qq/status", query: [.init(name: "identifier", value: identifier)])
         let (data, http) = try await gateway.sendSigned(.get, url: url, snapshot: config)
         try validateHTTPResponse(data: data, http: http)
-        let root = try parseJSON(data)
-        guard intField(root["code"]) == 0 else {
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        guard root["code"]?.integer == 0 else {
             throw ThirdPartyAuthError.protocolError("查询扫码状态失败")
         }
-        guard let payload = root["data"] as? [String: Any],
-              let event = intField(payload["event"]) else {
+        guard let payload = root["data"]?.objectValue,
+              let event = payload["event"]?.integer else {
             throw ThirdPartyAuthError.protocolError("未知扫码状态，请重新获取二维码")
         }
-        if event == 0 && (payload["done"] as? Bool) == true {
-            guard let cred = payload["credential"] as? [String: Any],
+        if event == 0 && (payload["done"]?.boolValue) == true {
+            guard let cred = payload["credential"]?.objectValue,
                   let normalized = ThirdPartyCookiePolicy.serializeQQCredential(from: cred) else {
                 throw ThirdPartyAuthError.protocolError("缺少 QQ 授权凭据")
             }
-            let alive = try await checkQQNotExpired(cookie: normalized.cookie, base: base, config: config)
-            guard alive else { throw ThirdPartyAuthError.expired("QQ 音乐登录态校验未通过") }
             return .authorized(.init(
                 provider: .qq,
                 cookie: normalized.cookie,
@@ -231,10 +221,10 @@ final class ThirdPartyProxyAuthClient {
         )
         let (data, http) = try await gateway.sendSigned(.post, url: url, body: Data(), snapshot: config)
         try validateHTTPResponse(data: data, http: http)
-        let root = try parseJSON(data)
-        let payload = root["data"] as? [String: Any]
-        let event = intField(payload?["event"]) ?? -1
-        if intField(root["code"]) == 0 && event == 0 {
+        let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+        let payload = root["data"]?.objectValue
+        let event = payload?["event"]?.integer ?? -1
+        if root["code"]?.integer == 0 && event == 0 {
             smsAttempts = 0
             return .sent(maskedMobile: "\(clean.prefix(3))****\(clean.suffix(4))", cooldownUntil: .now.addingTimeInterval(60))
         }
@@ -272,17 +262,14 @@ final class ThirdPartyProxyAuthClient {
             )
             let (data, http) = try await gateway.sendSigned(.post, url: url, body: Data(), snapshot: config)
             try validateHTTPResponse(data: data, http: http)
-            let root = try parseJSON(data)
-            guard intField(root["code"]) == 0 else {
+            let root = try await APIResponseDecoder.object(from: data, maxBytes: Self.maxResponseBytes)
+            guard root["code"]?.integer == 0 else {
                 throw ThirdPartyAuthError.protocolError("QQ 短信验证码错误或已失效")
             }
-            guard let cred = root["data"] as? [String: Any],
+            guard let cred = root["data"]?.objectValue,
                   let normalized = ThirdPartyCookiePolicy.serializeQQCredential(from: cred) else {
                 throw ThirdPartyAuthError.protocolError("缺少 QQ 授权凭据")
             }
-            let alive = try await checkQQNotExpired(cookie: normalized.cookie, base: base, config: config)
-            guard alive else { throw ThirdPartyAuthError.expired("QQ 音乐登录态校验未通过") }
-            smsAttempts = 0
             return .authorized(.init(
                 provider: .qq,
                 cookie: normalized.cookie,
@@ -306,7 +293,7 @@ final class ThirdPartyProxyAuthClient {
         query: [URLQueryItem],
         body: Data?,
         config: GatewayBootstrap
-    ) async throws -> (Data, HTTPURLResponse) {
+    ) async throws -> Data {
         var items = query
         items.append(.init(name: "timestamp", value: String(Int64(Date().timeIntervalSince1970 * 1000))))
         items.append(.init(name: "pisa_login_nonce", value: UUID().uuidString.lowercased()))
@@ -318,7 +305,7 @@ final class ThirdPartyProxyAuthClient {
         let (data, http) = try await gateway.sendSigned(method, url: url, body: body, extraHeaders: headers, snapshot: config)
         try validateHTTPResponse(data: data, http: http)
         absorbSetCookie(from: http, url: http.url ?? url)
-        return (data, http)
+        return data
     }
 
     private func validateHTTPResponse(data: Data, http: HTTPURLResponse) throws {
@@ -356,11 +343,8 @@ final class ThirdPartyProxyAuthClient {
         }
     }
 
-    private func mergeWYTerminalCookies(body: [String: Any], response: HTTPURLResponse, url: URL?) throws -> String {
-        if let url {
-            absorbSetCookie(from: response, url: url)
-        }
-        if let raw = stringField(body["cookie"]), !raw.isEmpty {
+    private func mergeWYTerminalCookies(body: [String: APIJSONValue]) throws -> String {
+        if let raw = body["cookie"]?.text, !raw.isEmpty {
             for (k, v) in ThirdPartyCookiePolicy.parseCookie(raw) {
                 if ThirdPartyCookiePolicy.matchesWYAllowlist(k),
                    wyCookieJar[k] == nil,
@@ -378,96 +362,11 @@ final class ThirdPartyProxyAuthClient {
 
     private func validateQRImage(_ raw: String?) throws -> String {
         guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !value.isEmpty,
-              value.count <= Self.maxQRImageLength else {
-            throw ThirdPartyAuthError.protocolError("登录二维码图片格式无效")
-        }
-        let range = NSRange(value.startIndex..<value.endIndex, in: value)
-        guard Self.qrImageRegex.firstMatch(in: value, options: [], range: range) != nil else {
+              value.utf8.count <= Self.maxQRImageLength,
+              ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/gif;base64,"].contains(where: { value.hasPrefix($0) }) else {
             throw ThirdPartyAuthError.protocolError("登录二维码图片格式无效")
         }
         return value
     }
 
-    private func verifyWYSession(musicU: String, base: URL, config: GatewayBootstrap) async throws -> ThirdPartyAuthorizedPayload {
-        let sanitized = "MUSIC_U=\(musicU)"
-        let url = try gateway.buildURL(
-            base: base,
-            path: "user/account",
-            query: [.init(name: "timestamp", value: String(Int64(Date().timeIntervalSince1970 * 1000)))]
-        )
-        let (data, http) = try await gateway.sendSigned(.get, url: url, extraHeaders: ["Cookie": sanitized], snapshot: config)
-        try validateHTTPResponse(data: data, http: http)
-        let root = try parseJSON(data)
-        let account = root["account"] as? [String: Any]
-        let profile = root["profile"] as? [String: Any]
-        let accountID = stringField(account?["id"]) ?? ""
-        let profileID = stringField(profile?["userId"]) ?? ""
-        guard intField(root["code"]) == 200,
-              !accountID.isEmpty,
-              accountID != "0",
-              (account?["anonimousUser"] as? Bool) != true,
-              (account?["anonymousUser"] as? Bool) != true,
-              (profileID.isEmpty || profileID == accountID) else {
-            throw ThirdPartyAuthError.expired("网易云账号身份校验失败")
-        }
-        return ThirdPartyAuthorizedPayload(
-            provider: .wy,
-            cookie: sanitized,
-            profile: ThirdPartyAccountProfile(
-                userID: accountID,
-                username: stringField(account?["userName"]),
-                nickname: stringField(profile?["nickname"]),
-                avatarURL: normalizedHTTPS(stringField(profile?["avatarUrl"])),
-                backgroundURL: normalizedHTTPS(stringField(profile?["backgroundUrl"])),
-                isVIP: nil,
-                vipType: intField(profile?["vipType"])
-            ),
-            validity: .valid
-        )
-    }
-
-    private func checkQQNotExpired(cookie: String, base: URL, config: GatewayBootstrap) async throws -> Bool {
-        let url = try gateway.buildURL(base: base, path: "qq/login/check_expired", query: [])
-        let (data, http) = try await gateway.sendSigned(.get, url: url, extraHeaders: ["X-Music-Credential": cookie], snapshot: config)
-        try validateHTTPResponse(data: data, http: http)
-        let root = try parseJSON(data)
-        guard intField(root["code"]) == 0 else { return false }
-        if let directBool = root["data"] as? Bool {
-            return directBool == false
-        }
-        if let payload = root["data"] as? [String: Any], let expired = payload["expired"] as? Bool {
-            return expired == false
-        }
-        return false
-    }
-
-    private func normalizedHTTPS(_ raw: String?) -> String? {
-        guard let raw, !raw.isEmpty else { return nil }
-        if raw.hasPrefix("//") { return "https:" + raw }
-        if raw.hasPrefix("http://") { return "https://" + raw.dropFirst(7) }
-        return raw.hasPrefix("https://") ? raw : nil
-    }
-
-    private func parseJSON(_ data: Data) throws -> [String: Any] {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ThirdPartyAuthError.protocolError("响应不是有效 JSON")
-        }
-        return object
-    }
-
-    private func stringField(_ value: Any?) -> String? {
-        if let str = value as? String {
-            let trimmed = str.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        if let num = value as? NSNumber { return num.stringValue }
-        return nil
-    }
-
-    private func intField(_ value: Any?) -> Int? {
-        if let num = value as? NSNumber { return num.intValue }
-        if let str = value as? String { return Int(str.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return nil
-    }
 }
