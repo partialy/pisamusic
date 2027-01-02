@@ -21,6 +21,8 @@
     </dict>
     <key>NSLocalNetworkUsageDescription</key>
     <string>连接局域网中的 Pisa Music 调试服务，用于接口联调。</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>用于保存图片到系统相册。</string>
     <key>CFBundleDisplayName</key>
     <string>Pisa Music Debug</string>
 </dict>

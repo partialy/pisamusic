@@ -14,5 +14,7 @@
     <dict><key>NSAllowsArbitraryLoadsForMedia</key><true/></dict>
     <key>PisaV2SigningMaterial</key>
     <string>$(PISA_V2_SIGNING_MATERIAL)</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>用于保存图片到系统相册。</string>
 </dict>
 </plist>
