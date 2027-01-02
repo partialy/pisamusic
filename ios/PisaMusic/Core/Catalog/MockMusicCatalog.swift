@@ -30,7 +30,7 @@ struct MockMusicCatalog: MusicCatalogRepository {
         let songs = tracks.filter { matches($0.title) || matches($0.artist) || matches($0.album) }
             .map { item in
                 var track = item
-                track.sourceTag = source.badge
+                track.sourceTag = source.sourceBadge.label(compact: true)
                 return track
             }
         let artistResults = source.supportsArtists ? artists.filter { matches($0.title) } : []
@@ -116,7 +116,7 @@ struct MockMusicCatalog: MusicCatalogRepository {
         }
         let songs = select(ids).map { item in
             var track = item
-            track.sourceTag = source.badge
+            track.sourceTag = source.sourceBadge.label(compact: true)
             return track
         }
         return detail(

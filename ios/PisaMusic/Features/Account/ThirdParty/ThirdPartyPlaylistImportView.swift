@@ -54,7 +54,7 @@ struct ThirdPartyPlaylistImportView: View {
                     Picker("来源", selection: $filter) {
                         Text("全部").tag(Optional<ThirdPartyProvider>.none)
                         ForEach(accounts.importProviders) { source in
-                            Text(source.rawValue).tag(Optional(source))
+                            Text(source.title).tag(Optional(source))
                         }
                     }
                 } label: {

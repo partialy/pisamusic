@@ -1,6 +1,6 @@
 import Foundation
 
-/// 音源协议键与界面完整、短标签分离，遵循 agents/CROSS_MODULE.md。
+/// 音源协议键与界面完整、短标签分离，遵循 agents/SOURCE_BADGES.md。
 nonisolated enum MusicSource: String, Codable, CaseIterable {
     case kg, wy, qq, kw, soda, migu, qianqian, fivesing, bilibili, apple, jamendo, joox, cloud, local
     case kgLite = "kg-lite"
@@ -12,7 +12,7 @@ nonisolated enum MusicSource: String, Codable, CaseIterable {
         case .qq: "QQ"
         case .kgLite: "KL"
         case .kw: "KW"
-        case .qianqian: "QI"
+        case .qianqian: "QIAN"
         case .apple: "AP"
         case .bilibili: "BL"
         case .fivesing: "5S"
@@ -20,8 +20,8 @@ nonisolated enum MusicSource: String, Codable, CaseIterable {
         case .migu: "MG"
         case .jamendo: "JM"
         case .joox: "JX"
-        case .cloud: "云盘"
-        case .local: "本地"
+        case .cloud: "C"
+        case .local: "L"
         }
     }
 
@@ -30,7 +30,8 @@ nonisolated enum MusicSource: String, Codable, CaseIterable {
         case .kg: "K"
         case .wy: "Y"
         case .qq: "Q"
-        case .kgLite, .local: "L"
+        case .kgLite: "KL"
+        case .local: "L"
         case .kw: "W"
         case .apple: "A"
         case .bilibili: "B"
@@ -38,29 +39,8 @@ nonisolated enum MusicSource: String, Codable, CaseIterable {
         case .soda: "S"
         case .migu: "M"
         case .cloud: "C"
-        case .qianqian, .jamendo, .joox: fullLabel
-        }
-    }
-
-    static func shortLabel(for display: String) -> String {
-        let raw = display.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let source = Self(rawValue: raw.lowercased()) { return source.shortLabel }
-        return allCases.first { $0.fullLabel == raw.uppercased() }?.shortLabel ?? raw
-    }
-
-    /// 兼容列表模拟数据、旧短标和完整标签；真实曲目优先使用 syncSource。
-    static func badgeSource(for display: String) -> Self? {
-        let value = display.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        switch value {
-        case "L": return .local
-        case "WN": return .kw
-        case "KC": return .kg
-        case "YC": return .wy
-        case "千": return .qianqian
-        case "J": return .jamendo
-        default:
-            return Self(rawValue: value.lowercased()) ??
-                allCases.first { $0.fullLabel == value || $0.shortLabel == value }
+        case .qianqian: "QI"
+        case .jamendo, .joox: fullLabel
         }
     }
 
@@ -74,5 +54,65 @@ nonisolated enum MusicSource: String, Codable, CaseIterable {
         }
         let filtered = (values ?? [:]).filter { allowed.contains($0.key) && $0.value.range(of: "^[A-Za-z0-9_-]{1,191}$", options: .regularExpression) != nil }
         return filtered.isEmpty ? nil : filtered
+    }
+}
+
+/// 搜索线路和个人云盘复用音源配色，保留 Android 对应的专用字母标签。
+nonisolated enum MusicSourceBadgeIdentity: Equatable {
+    case platform(MusicSource)
+    case kuwoMusicService
+    case kugouCloud
+    case neteaseCloud
+
+    var source: MusicSource {
+        switch self {
+        case .platform(let source): source
+        case .kuwoMusicService: .kw
+        case .kugouCloud: .kg
+        case .neteaseCloud: .wy
+        }
+    }
+
+    func label(compact: Bool) -> String {
+        switch self {
+        case .platform(let source): compact ? source.shortLabel : source.fullLabel
+        case .kuwoMusicService: "WN"
+        case .kugouCloud: "KC"
+        case .neteaseCloud: "YC"
+        }
+    }
+
+    init?(serviceKey: String?, legacyTag: String?) {
+        let legacy = Self.resolve(legacyTag)
+        if let key = serviceKey?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+           let source = MusicSource(rawValue: key) {
+            if let legacy, legacy.source == source {
+                self = legacy
+            } else {
+                self = .platform(source)
+            }
+        } else if let legacy {
+            self = legacy
+        } else {
+            return nil
+        }
+    }
+
+    private static func resolve(_ legacyTag: String?) -> Self? {
+        guard let tag = legacyTag?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased(),
+              !tag.isEmpty else { return nil }
+        switch tag {
+        case "WN": return .kuwoMusicService
+        case "KC": return .kugouCloud
+        case "YC": return .neteaseCloud
+        case "云盘": return .platform(.cloud)
+        case "本地": return .platform(.local)
+        case "千", "千千", "千千音乐": return .platform(.qianqian)
+        case "J": return .platform(.jamendo)
+        default:
+            let source = MusicSource(rawValue: tag.lowercased())
+                ?? MusicSource.allCases.first { $0.fullLabel == tag || $0.shortLabel == tag }
+            return source.map(Self.platform)
+        }
     }
 }

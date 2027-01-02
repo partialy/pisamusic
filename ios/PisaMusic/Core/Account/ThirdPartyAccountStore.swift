@@ -12,15 +12,17 @@ enum ThirdPartyProvider: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    var title: String {
+    var title: String { musicSource.fullLabel }
+
+    var musicSource: MusicSource {
         switch self {
-        case .kg: "酷狗音乐"
-        case .wy: "网易云音乐"
-        case .kl: "酷狗概念版"
-        case .qq: "QQ音乐"
-        case .migu: "咪咕音乐"
-        case .fivesing: "5sing"
-        case .qianqian: "千千音乐"
+        case .kg: .kg
+        case .wy: .wy
+        case .kl: .kgLite
+        case .qq: .qq
+        case .migu: .migu
+        case .fivesing: .fivesing
+        case .qianqian: .qianqian
         }
     }
 

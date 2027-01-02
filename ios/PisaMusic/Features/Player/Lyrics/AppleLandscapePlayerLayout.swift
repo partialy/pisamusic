@@ -54,8 +54,7 @@ struct AppleLandscapePlayerLayout: View {
                             AppleTitleSwipeRow(
                                 title: playback.currentTrack?.title ?? "暂无播放",
                                 artist: playback.currentTrack?.artist ?? "选择音乐开始播放",
-                                sourceTag: playback.currentTrack?.sourceTag,
-                                source: playback.currentTrack?.syncSource.flatMap(MusicSource.init(rawValue:)),
+                                sourceBadge: playback.currentTrack?.sourceBadge,
                                 switchDirection: playback.lastSwitchDirection,
                                 switchRevision: playback.switchRevision,
                                 canSwipe: morphFrame == nil,

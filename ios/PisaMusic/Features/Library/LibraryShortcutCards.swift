@@ -117,23 +117,23 @@ struct LibraryShortcutCards: View {
         Group {
             if layout.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
-                    sourceStatus(.kg, color: .blue)
-                    sourceStatus(.wy, color: .red)
-                    sourceStatus(.qq, color: .green)
+                    sourceStatus(.kg)
+                    sourceStatus(.wy)
+                    sourceStatus(.qq)
                 }
             } else {
                 HStack(spacing: 10) {
-                    sourceStatus(.kg, color: .blue)
+                    sourceStatus(.kg)
                     Divider().frame(height: 20)
-                    sourceStatus(.wy, color: .red)
+                    sourceStatus(.wy)
                     Divider().frame(height: 20)
-                    sourceStatus(.qq, color: .green)
+                    sourceStatus(.qq)
                 }
             }
         }
     }
 
-    private func sourceStatus(_ provider: ThirdPartyProvider, color: Color) -> some View {
+    private func sourceStatus(_ provider: ThirdPartyProvider) -> some View {
         Button {
             if !accountLibrary.isActive && thirdPartyAccounts.accounts[provider]?.validity == .valid {
                 router.open(.thirdPartyFavorites(provider))
@@ -142,11 +142,7 @@ struct LibraryShortcutCards: View {
             }
         } label: {
             HStack(spacing: 6) {
-                Text(provider.rawValue)
-                    .font(.caption2.bold())
-                    .foregroundStyle(.white)
-                    .frame(width: 25, height: 25)
-                    .background(color.gradient, in: RoundedRectangle(cornerRadius: 8))
+                TrackSourceBadge(identity: .platform(provider.musicSource))
                 Text(accountLibrary.isActive ? "待接入" : thirdPartyAccounts.status(for: provider))
                     .font(.caption)
                     .foregroundStyle(PisaTheme.secondary)

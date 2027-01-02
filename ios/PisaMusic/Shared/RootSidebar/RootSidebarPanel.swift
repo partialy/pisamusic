@@ -225,16 +225,8 @@ struct RootSidebarPanel: View {
 
     private var sourceTags: some View {
         HStack(spacing: 4) {
-            ForEach(["K", "Y", "L", "Q"], id: \.self) { source in
-                Text(source)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(PisaTheme.secondary)
-                    .frame(width: 17, height: 17)
-                    .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 3))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 3)
-                            .strokeBorder(PisaTheme.tertiary.opacity(0.5), lineWidth: 0.5)
-                    }
+            ForEach([MusicSource.kg, .wy, .local, .qq], id: \.self) { source in
+                TrackSourceBadge(identity: .platform(source))
             }
         }
         .accessibilityHidden(true)

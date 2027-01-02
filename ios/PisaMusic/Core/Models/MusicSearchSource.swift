@@ -19,22 +19,22 @@ enum MusicSearchSource: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    var badge: String {
+    var sourceBadge: MusicSourceBadgeIdentity {
         switch self {
-        case .kugou: "K"
-        case .netease: "Y"
-        case .kuwo: "W"
-        case .kuwoMusicService: "WN"
-        case .qq: "Q"
-        case .kugouLite: "KL"
-        case .soda: "S"
-        case .migu: "M"
-        case .qianqian: "千"
-        case .fivesing: "5"
-        case .bilibili: "B"
-        case .apple: "A"
-        case .jamendo: "J"
-        case .joox: "JX"
+        case .kugou: .platform(.kg)
+        case .netease: .platform(.wy)
+        case .kuwo: .platform(.kw)
+        case .kuwoMusicService: .kuwoMusicService
+        case .qq: .platform(.qq)
+        case .kugouLite: .platform(.kgLite)
+        case .soda: .platform(.soda)
+        case .migu: .platform(.migu)
+        case .qianqian: .platform(.qianqian)
+        case .fivesing: .platform(.fivesing)
+        case .bilibili: .platform(.bilibili)
+        case .apple: .platform(.apple)
+        case .jamendo: .platform(.jamendo)
+        case .joox: .platform(.joox)
         }
     }
 

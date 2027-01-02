@@ -86,9 +86,9 @@ struct TrackSourcePalette {
         return onPlayer ? player : scheme == .dark ? dark : light
     }
 
-    static func fallback(inactive: Bool) -> Self {
-        let color = inactive ? PisaTheme.secondary : PisaTheme.brand
-        return .init(border: color.opacity(0.47), fill: color.opacity(0.08), text: color)
+    static var inactive: Self {
+        let color = PisaTheme.secondary
+        return .init(border: color.opacity(120.0 / 255), fill: color.opacity(16.0 / 255), text: color)
     }
 
     private init(border: Color, fill: Color, text: Color) {

@@ -4,11 +4,12 @@ struct LocalCloudCapacity: View {
     let provider: ThirdPartyProvider
     let count: Int
     let upload: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     // 模拟歌曲按平均 32 MB 计算占用量。
     private var used: Double { Double(count) * 32 / 1024 }
     private var total: Double { provider == .kg ? 20 : 10 }
-    private var color: Color { provider == .kg ? .blue : .red }
+    private var color: Color { TrackSourcePalette.resolve(provider.musicSource, scheme: colorScheme, onPlayer: false).text }
 
     var body: some View {
         HStack(spacing: 14) {
@@ -104,7 +105,7 @@ struct LocalCloudUploadHistory: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            PisaModalHeader(title: "\(provider.rawValue) 上传队列", onBack: { dismiss() }) { EmptyView() }
+            PisaModalHeader(title: "\(provider.title) 上传队列", onBack: { dismiss() }) { EmptyView() }
             Text("已完成 (\(tracks.count))")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(PisaTheme.secondary)

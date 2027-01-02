@@ -14,6 +14,7 @@ struct LocalMusicView: View {
     @Environment(ThirdPartyAccountStore.self) private var accounts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dockScrollMargin) private var dockScrollMargin
     @State private var tab: LocalMusicTab
     @State private var category = LocalMusicCategory.all
@@ -121,11 +122,7 @@ struct LocalMusicView: View {
             }
         } else {
             LocalMusicTabStrip(items: [.kg, .wy], selection: $provider) { item in
-                HStack(spacing: 5) {
-                    Circle().fill(item == .kg ? Color.blue : Color.red)
-                        .frame(width: 6, height: 6)
-                    Text(item.rawValue)
-                }
+                TrackSourceBadge(identity: .platform(item.musicSource))
             }
         }
     }
@@ -134,7 +131,7 @@ struct LocalMusicView: View {
     private var tabContent: some View {
         if tab == .local {
             if category == .all {
-                LocalMusicSongs(songs: store.tracks, queueTitle: "本地音乐", source: "L",
+                LocalMusicSongs(songs: store.tracks, queueTitle: "本地音乐", source: .platform(.local),
                                 state: $state, scrollOffset: $scrollOffset, onRemove: { store.remove($0) }) {
                     EmptyView()
                 }
@@ -143,7 +140,7 @@ struct LocalMusicView: View {
                     .id(category)
             }
         } else if signedIn {
-            LocalMusicSongs(songs: cloudSongs, queueTitle: "\(provider.title)云盘", source: provider == .kg ? "KC" : "YC",
+            LocalMusicSongs(songs: cloudSongs, queueTitle: "\(provider.title)云盘", source: provider == .kg ? .kugouCloud : .neteaseCloud,
                             state: $state, scrollOffset: $scrollOffset,
                             onRemove: { store.remove($0, provider: provider) }) {
                 LocalCloudCapacity(provider: provider, count: cloudSongs.count) {
@@ -185,7 +182,8 @@ struct LocalMusicView: View {
     }
 
     private var cloudLogin: some View {
-        GeometryReader { viewport in
+        let palette = TrackSourcePalette.resolve(provider.musicSource, scheme: colorScheme, onPlayer: false)
+        return GeometryReader { viewport in
             ScrollView {
                 VStack(spacing: 16) {
                     PisaIcon("icloud", size: 92)
@@ -201,10 +199,11 @@ struct LocalMusicView: View {
                     } label: {
                         Text("立即登录")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(palette.text)
                             .padding(.horizontal, 34)
                             .frame(minHeight: 44)
-                            .background(provider == .kg ? Color.blue : Color.red, in: Capsule())
+                            .background(palette.fill, in: Capsule())
+                            .overlay { Capsule().strokeBorder(palette.border, lineWidth: 1) }
                     }
                     .buttonStyle(PressScaleButtonStyle())
                 }
@@ -230,7 +229,7 @@ struct LocalMusicView: View {
             }
         case .upload:
             let existing = Set(cloudSongs.map(\.id))
-            LocalMusicSelectionSheet(title: "上传到\(provider.rawValue)云盘",
+            LocalMusicSelectionSheet(title: "上传到\(provider.title)云盘",
                                      subtitle: "从本地音乐选择歌曲 · 模拟上传",
                                      tracks: store.tracks.filter { !existing.contains($0.id) },
                                      actionTitle: "上传") { songs in

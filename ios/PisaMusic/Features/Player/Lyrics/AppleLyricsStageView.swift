@@ -107,9 +107,7 @@ struct AppleLyricsStageView: View {
                     .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
 
-                if let tag = track?.sourceTag, !tag.isEmpty {
-                    TrackSourceBadge(text: tag, source: track?.syncSource.flatMap(MusicSource.init(rawValue:)), onPlayer: true)
-                }
+                TrackSourceBadge(identity: track?.sourceBadge, onPlayer: true)
             }
         }
         if let stageNamespace, !hideHeaderIdentity {

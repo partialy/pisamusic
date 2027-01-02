@@ -351,8 +351,7 @@ struct NowPlayingView: View {
                         AppleTitleSwipeRow(
                             title: activeTrack?.title ?? "暂无播放",
                             artist: activeTrack?.artist ?? "选择音乐开始播放",
-                            sourceTag: activeTrack?.sourceTag,
-                            source: activeTrack?.syncSource.flatMap(MusicSource.init(rawValue:)),
+                            sourceBadge: activeTrack?.sourceBadge,
                             switchDirection: playback.lastSwitchDirection,
                             switchRevision: playback.switchRevision,
                             canSwipe: !galleryModeEnabled && !isMorphing,

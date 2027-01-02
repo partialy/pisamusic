@@ -165,10 +165,13 @@ struct PlaybackQueueTrackList: View {
                             .font(.subheadline.weight(isCurrent ? .bold : .medium))
                             .foregroundStyle(state.color(normal: .white))
                             .lineLimit(1)
-                        Text(item.track.artist)
-                            .font(.caption)
-                            .foregroundStyle(state.color(normal: .white.opacity(0.64)))
-                            .lineLimit(1)
+                        HStack(spacing: 5) {
+                            TrackSourceBadge(identity: item.track.sourceBadge, onPlayer: true, isActive: item.track.playable != false)
+                            Text(item.track.artist)
+                                .font(.caption)
+                                .foregroundStyle(state.color(normal: .white.opacity(0.64)))
+                                .lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 4)
                 }

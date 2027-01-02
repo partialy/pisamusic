@@ -8,14 +8,12 @@ struct AppleTitleSwipeRow: View {
     private struct TrackText {
         let title: String
         let artist: String
-        let sourceTag: String?
-        let source: MusicSource?
+        let sourceBadge: MusicSourceBadgeIdentity?
     }
 
     let title: String
     let artist: String
-    let sourceTag: String?
-    var source: MusicSource? = nil
+    let sourceBadge: MusicSourceBadgeIdentity?
     let switchDirection: TrackSwitchDirection
     let switchRevision: Int
     var canSwipe: Bool = true
@@ -49,7 +47,7 @@ struct AppleTitleSwipeRow: View {
     private let rubberStiffness: CGFloat = 0.85
 
     private var trackText: TrackText {
-        TrackText(title: title, artist: artist, sourceTag: sourceTag, source: source)
+        TrackText(title: title, artist: artist, sourceBadge: sourceBadge)
     }
 
     var body: some View {
@@ -112,9 +110,7 @@ struct AppleTitleSwipeRow: View {
                     .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
 
-                if let tag = track.sourceTag, !tag.isEmpty {
-                    TrackSourceBadge(text: tag, source: track.source, onPlayer: true)
-                }
+                TrackSourceBadge(identity: track.sourceBadge, onPlayer: true)
             }
             .offset(x: dragOffsetX, y: artistRollOffset)
             .opacity(artistRollAlpha)

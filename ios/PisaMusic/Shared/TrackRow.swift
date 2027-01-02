@@ -24,7 +24,7 @@ struct TrackRow: View {
                             .foregroundStyle(state.color(normal: PisaTheme.text))
                             .lineLimit(1)
                         HStack(spacing: 5) {
-                            if let source = track.sourceTag { TrackSourceBadge(text: source, source: track.syncSource.flatMap(MusicSource.init(rawValue:)), isActive: track.playable != false) }
+                            TrackSourceBadge(identity: track.sourceBadge, isActive: track.playable != false)
                             Text(showsAlbum ? "\(track.artist) · \(track.album)" : track.artist)
                                 .font(.caption).foregroundStyle(state.color(normal: PisaTheme.secondary)).lineLimit(1)
                         }

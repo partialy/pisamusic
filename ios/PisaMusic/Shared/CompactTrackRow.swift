@@ -5,7 +5,7 @@ struct CompactTrackRow: View {
     let queue: [TrackSummary]
     var selection: Binding<Bool>? = nil
     var queueTitle: String? = nil
-    var librarySource: String? = nil
+    var librarySource: MusicSourceBadgeIdentity? = nil
     @Environment(PlaybackStore.self) private var playback
 
     var body: some View {
@@ -35,9 +35,7 @@ struct CompactTrackRow: View {
                             .foregroundStyle(state.color(normal: PisaTheme.text))
                             .lineLimit(1)
                         HStack(spacing: 5) {
-                            if let source = librarySource ?? track.sourceTag {
-                                TrackSourceBadge(text: source, source: track.syncSource.flatMap(MusicSource.init(rawValue:)), isActive: track.playable != false)
-                            }
+                            TrackSourceBadge(identity: track.sourceBadge ?? librarySource, isActive: track.playable != false)
                             if librarySource != nil {
                                 Text(track.qualityLabel)
                                     .font(.system(size: 9, weight: .semibold))
@@ -46,8 +44,13 @@ struct CompactTrackRow: View {
                                     .padding(.vertical, 2)
                                     .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 3))
                                     .lineLimit(1)
-                                if librarySource == "L", !track.lyrics.isEmpty {
-                                    TrackSourceBadge(text: "词")
+                                if librarySource?.source == .local, !track.lyrics.isEmpty {
+                                    Text("词")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(PisaTheme.secondary)
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 2)
+                                        .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 3))
                                 }
                             }
                             Text(track.artist)

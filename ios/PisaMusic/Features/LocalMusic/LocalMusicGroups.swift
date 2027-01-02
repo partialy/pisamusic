@@ -115,7 +115,7 @@ struct LocalMusicGroupView: View {
             }
             .padding(16)
             .pisaAmbientDetailHeader(chrome: chrome)
-            LocalMusicSongs(songs: group.tracks, queueTitle: key.title, source: "L",
+            LocalMusicSongs(songs: group.tracks, queueTitle: key.title, source: .platform(.local),
                             state: $state, scrollOffset: $scrollOffset, onRemove: { store.remove($0) }) {
                 EmptyView()
             }

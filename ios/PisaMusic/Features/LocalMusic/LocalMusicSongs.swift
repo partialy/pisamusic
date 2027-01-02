@@ -4,7 +4,7 @@ import SwiftUI
 struct LocalMusicSongs<Header: View>: View {
     let songs: [TrackSummary]
     let queueTitle: String
-    let source: String
+    let source: MusicSourceBadgeIdentity
     @Binding var state: CollectionDetailState
     @Binding var scrollOffset: CGFloat
     let onRemove: ([TrackSummary]) -> Void
@@ -18,7 +18,7 @@ struct LocalMusicSongs<Header: View>: View {
     private var tracks: [TrackSummary] {
         state.visibleTracks(in: songs).map { song in
             var track = song
-            track.sourceTag = source
+            track.sourceTag = source.label(compact: true)
             return track
         }
     }

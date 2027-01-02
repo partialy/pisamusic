@@ -43,20 +43,18 @@ struct SearchResultsHeader: View {
 struct SearchSourceMenu: View {
     @Binding var source: MusicSearchSource
     var height: CGFloat = 32
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         Menu {
             Picker("搜索音源", selection: $source) {
                 ForEach(MusicSearchSource.allCases) { item in
-                    Text(item.rawValue).tag(item)
+                    Text(item.sourceBadge.label(compact: sizeClass != .regular)).tag(item)
                 }
             }
         } label: {
             HStack(spacing: 5) {
-                TrackSourceBadge(text: source.badge, usesFullLabel: true)
-                Text(source.rawValue)
-                    .font(.caption.weight(.medium))
-                    .lineLimit(1)
+                TrackSourceBadge(identity: source.sourceBadge)
                 PisaIcon("chevron.down", size: 16)
             }
             .foregroundStyle(PisaTheme.secondary)
@@ -64,6 +62,6 @@ struct SearchSourceMenu: View {
             .frame(minHeight: height)
             .background(PisaTheme.mutedSurface, in: Capsule())
         }
-        .accessibilityLabel("搜索音源，当前" + source.rawValue)
+        .accessibilityLabel("搜索音源，当前" + source.sourceBadge.label(compact: sizeClass != .regular))
     }
 }

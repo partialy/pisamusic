@@ -85,10 +85,10 @@
 - 通用歌词字号可调 18–64 pt。设置滑块拖动时将调整保留在本地预览，模糊和动效暂时停用，松手提交偏好并恢复动画。预览离开滚动视口时暂停，颜色和透明度变化复用已缓存的歌词排版。
 - 非当前行的遮罩和模糊由 `PlayerLyricBlurRenderer` 在后台串行生成并复用位图。长歌词开始浏览时先使用可视行和已有行高，`PlayerLyricTypography` 在后台补齐行高，并保留当前浏览锚点。播放面板覆盖或场景失活时暂停画布及流光动画。
 - 进度及音量控件各自更新。AVPlayer 的 200ms 时钟采样仅在连续播放时每两秒校准系统媒体信息，播停、切歌、跳播及倍速变更即时更新。
-- `Shared/TrackSourceBadge.swift` 与 `TrackSourcePalette.swift` 共用 Android `SongSourceTagBinder` 的 15 种音源浅色、深色列表及播放页三组边框、背景、文字色。真实曲目优先使用同步音源键，历史及模拟短标统一解析；列表、搜索音源按钮及横竖屏播放标题复用。
+- `Shared/TrackSourceBadge.swift` 与 `TrackSourcePalette.swift` 共用 Android `SongSourceTagBinder` 的 15 种音源浅色、深色列表及播放页三组边框、背景、文字色。真实曲目优先使用同步音源键，历史及模拟短标统一解析。首页、歌单、搜索、播放、账号和本地曲库共用此组件，按窗口宽度显示普通或紧凑缩写。
 - `Core/Playback/PlaybackAudioSession.swift` 在串行后台队列激活和释放系统音频会话。 仅释放本次实际成功激活的会话，冷启动恢复账号时尚未播放则直接跳过。普通暂停立即停止 AVPlayer、发布播放状态与进度，再延迟 350ms 释放 Session；快速恢复取消待释放任务，已经开始的释放与后续激活按顺序执行。切歌、暂停、跳播通过启动版本作废旧激活回调，防止暂停后异步恢复。
 - `PlaybackStore` 在初始化时保存服务类型，服务的同步观察回调只接收快照与更新展示状态；执行 mutating 协议命令过程中不再次读取服务 existential，避免账号恢复及播控同步回调触发 Swift 独占访问异常。
-- `Core/Models/ArtworkReference.swift` 统一解析同步封面的原始地址、尺寸模板、coverSize、相对地址和 CDN 尺寸，`Core/Images/ArtworkLoader.swift` 共享封面加载、候选回退、降采样与内存缓存；`ArtworkImage` / `MusicArtworkView` 在列表、详情、迷你条及全屏播放器共用。`MusicSource` 统一完整/短标签，遵循 [客户端音源标签](../agents/CROSS_MODULE.md#客户端音源标签)，同步数据保留原协议键、播放标识和白名单扩展字段。
+- `Core/Models/ArtworkReference.swift` 统一解析同步封面的原始地址、尺寸模板、coverSize、相对地址和 CDN 尺寸，`Core/Images/ArtworkLoader.swift` 共享封面加载、候选回退、降采样与内存缓存；`ArtworkImage` / `MusicArtworkView` 在列表、详情、迷你条及全屏播放器共用。`MusicSource` 统一完整/短标签，遵循 [客户端音源标签](../agents/SOURCE_BADGES.md)，同步数据保留原协议键、播放标识和白名单扩展字段。
 
 ## 构建与验收
 
