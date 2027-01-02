@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 enum LocalMusicTab: String, CaseIterable, Identifiable {
     case local = "本地"
@@ -25,6 +26,8 @@ struct LocalMusicView: View {
     @State private var loginRequest: ThirdPartyLoginRequest?
     @State private var notice: PisaMessage?
     @State private var editOnCategoryChange = false
+    @State private var fileImporterPresented = false
+    @State private var importKind = LocalImportKind.songs
 
     init(initialTab: LocalMusicTab, importCandidates: [TrackSummary], onClose: (() -> Void)? = nil) {
         _tab = State(initialValue: initialTab)
@@ -79,8 +82,21 @@ struct LocalMusicView: View {
                     PisaIcon("icloud.and.arrow.up", size: 24)
                 }
                 .accessibilityLabel("上传队列")
+                .disabled(store.isNative)
                 moreMenu
             }
+        }
+        .task {
+            if store.isNative { await store.restore(); _ = await store.scan() }
+        }
+        .fileImporter(isPresented: $fileImporterPresented, allowedContentTypes: importKind.types, allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): Task { await importFiles(urls) }
+            case .failure: notice = .init("无法读取选择的文件", tone: .error)
+            }
+        }
+        .onChange(of: store.error) { _, error in
+            if let error { notice = .init(error, tone: .error) }
         }
         .onChange(of: tab) { _, _ in resetList() }
         .onChange(of: category) { _, _ in
@@ -133,12 +149,18 @@ struct LocalMusicView: View {
             if category == .all {
                 LocalMusicSongs(songs: store.tracks, queueTitle: "本地音乐", source: .platform(.local),
                                 state: $state, scrollOffset: $scrollOffset, onRemove: { store.remove($0) }) {
-                    EmptyView()
+                    if store.isNative {
+                        LocalScanControls(isScanning: store.isScanning, isEmpty: store.tracks.isEmpty,
+                            onImport: { openImporter(.songs) }, onFolder: { openImporter(.folders) }, onScan: { Task { await scanSongs() } })
+                    }
                 }
             } else {
                 LocalMusicGroups(groups: store.groups(for: category), category: category, scrollOffset: $scrollOffset)
                     .id(category)
             }
+        } else if store.isNative {
+            ContentUnavailableView("个人云盘待接入", systemImage: "icloud", description: Text("本地歌曲可以通过系统文件 App 导入和管理"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if signedIn {
             LocalMusicSongs(songs: cloudSongs, queueTitle: "\(provider.title)云盘", source: provider == .kg ? .kugouCloud : .neteaseCloud,
                             state: $state, scrollOffset: $scrollOffset,
@@ -156,12 +178,22 @@ struct LocalMusicView: View {
     private var moreMenu: some View {
         Menu {
             if tab == .local {
-                Button { sheet = .importFolder } label: {
+                if store.isNative {
+                    Button { openImporter(.songs) } label: { Label("导入歌曲", systemImage: "music.note") }
+                        .disabled(store.isScanning)
+                }
+                Button {
+                    if store.isNative { openImporter(.folders) } else { sheet = .importFolder }
+                } label: {
                     Label { Text("导入文件夹") } icon: { PisaIcon.image(for: "iphone") }
                 }
-                Button { sheet = .scan } label: {
+                .disabled(store.isScanning)
+                Button {
+                    if store.isNative { Task { await scanSongs() } } else { sheet = .scan }
+                } label: {
                     Label { Text("扫描歌曲") } icon: { PisaIcon.image(for: "qrcode.viewfinder") }
                 }
+                .disabled(store.isScanning)
             }
             Button {
                 if tab == .local && category != .all {
@@ -174,7 +206,7 @@ struct LocalMusicView: View {
             } label: {
                 Label { Text("编辑列表") } icon: { PisaIcon.image(for: "square.and.pencil") }
             }
-            .disabled(tab == .cloud && !signedIn)
+            .disabled((tab == .cloud && (store.isNative || !signedIn)) || store.isScanning)
         } label: {
             PisaIcon("ellipsis")
         }
@@ -239,6 +271,25 @@ struct LocalMusicView: View {
         case .uploadHistory:
             LocalCloudUploadHistory(provider: provider, tracks: store.uploadedTracks[provider, default: []])
         }
+    }
+
+    private func openImporter(_ kind: LocalImportKind) {
+        guard !store.isScanning else { return }
+        importKind = kind
+        fileImporterPresented = true
+    }
+
+    private func importFiles(_ urls: [URL]) async {
+        guard !urls.isEmpty, let result = await store.importFiles(urls) else { return }
+        category = .all
+        let suffix = result.skipped > 0 ? "，跳过 \(result.skipped) 个无法读取的文件" : ""
+        notice = .init("导入完成，曲库共 \(result.snapshot.records.count) 首" + suffix, tone: .success)
+    }
+
+    private func scanSongs() async {
+        guard let result = await store.scan() else { return }
+        let suffix = result.skipped > 0 ? "，跳过 \(result.skipped) 个无法播放的文件" : ""
+        notice = .init("扫描完成，共 \(result.snapshot.records.count) 首歌曲" + suffix, tone: .success)
     }
 
     private func resetList() {

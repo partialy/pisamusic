@@ -97,7 +97,7 @@ struct LocalMusicSongs<Header: View>: View {
     }
 
     private func confirmRemoval(_ songs: [TrackSummary]) {
-        dialog = PisaDialog(title: "移除歌曲", message: "从当前模拟曲库移除选中的 \(songs.count) 首歌曲？",
+        dialog = PisaDialog(title: "移除歌曲", message: "从曲库移除选中的 \(songs.count) 首歌曲？本地原始文件将保留。",
                             confirmTitle: "移除", destructive: true) {
             onRemove(songs)
             state.finishSelection()

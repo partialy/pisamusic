@@ -12,6 +12,7 @@
 | `App/` | 原生四入口 Tab 导航、iPhone 布局预览、窗口级导航状态、类型化路由和二级页面分发 |
 | `Core/Models/` | 跨业务共享的曲目、集合和目录数据模型 |
 | `Core/Catalog/` | 音乐目录接口 `MusicCatalogRepository`、本地模拟目录和模拟素材数据 |
+| `Core/LocalMusic/` | 文档目录扫描、文件授权导入、音频元数据、封面及持久化本地索引 |
 | `Core/Search/` | 搜索音源能力、签名请求、元数据映射及远程集合曲目 |
 | `Core/Playback/` | 播放服务接口、AVPlayer 原生引擎、统一取链、播放 Session、媒体时钟、共享可观察播放状态、队列顺序与本地历史快照 |
 | `Core/Playback/Quality/` | 音源档位及逐曲音质、权限和文件元数据查询 |
@@ -43,7 +44,7 @@
 - 开始播放、取链失败及收藏操作统一用窗口级 `postMessage` 短提示。会话及需保留详情或操作的通知走 `PisaCardNotificationCenter`。
 - `PisaCardNotificationCenter` 由 `ContentView` 按窗口持有，`pisaCardNotifications` 在主内容上方展示共用导航玻璃材质的卡片通知，支持四种消息语义、自动或手动关闭、可选操作及顺序队列。设置 → 开发者界面（`Features/Settings/Developer/`）集中验收弹层、对话框、Toast、卡片通知、按钮、输入与表单反馈，示例使用独立本地状态。
 - 歌单及音乐集合详情使用 `Features/Collection/` 的原生滚动大封面、渐隐标题、吸顶曲目操作栏及自适应内容列（最大 680pt，低高度宽窗口压缩封面高度）。紧凑窗口独立绘制封面背景并延伸至顶部系统安全区，原生导航按钮浮于图片上；封面滚出后恢复与吸顶操作栏一致的普通导航背景，标题位于原生返回按钮右侧，显式按当前主题切换前景色，同步禁用顶部滚动边缘阴影。吸顶操作栏保持在导航安全区内。`CollectionDetailState` 管理歌单内搜索、默认/歌曲/歌手排序与多选；搜索时收起封面并保留标题，按当前显示顺序播放或插入下一曲。歌单收藏由窗口级 `CollectionFavoritesStore` 管理并与「我的歌单」合并去重，曲目播放及收藏复用 `PlaybackStore`。`Shared/CompactTrackRow.swift` 统一详情和搜索结果的密集曲目行。模拟歌单中补充长列表用于验证滚动，未接入后端。
-- 本地音乐页由 `Features/LocalMusic/` 对照 Android main 的本地曲库双层导航实现：顶部原生「本地 / 云盘」分段器，下方带计数的全部、歌手、专辑、文件夹栏目及 KG/WY 云盘切换；按实际宽度支持横向滚动分类栏，辅助字号及无 Metal 的 iPad 模拟器使用原生栏目菜单。歌手、专辑、文件夹详情使用类型化 `AppRoute.localMusicGroup` 进入原生子栈，统一沿用详情抽屉、渐显顶栏及吸顶滚动逻辑。窗口级 `Core/Catalog/LocalMusicStore.swift` 合并去重本地与下载歌曲，组织模拟目录、云盘容量及上传记录，并同步「我的」和设置统计；共用曲目行、播控、收藏、搜索、排序、多选、确认对话框、登录及弹层。iPhone 保留原生迷你播放器，iPad 常规宽度使用右侧抽屉。顶栏安全区及固定分类栏（分组详情为摘要栏）共用 `pisaAmbientDetailHeader` 的连续渐变，滚动时同步淡出至列表底色，吸顶操作栏沿用同一页面底色。导入、扫描、移除、云盘上传和登录仅操作窗口内模拟数据，不读取设备文件或请求后端。
+- 本地音乐页由 `Features/LocalMusic/` 对照 Android 的双层导航实现，顶部原生「本地 / 云盘」分段器，下方带计数的全部、歌手、专辑、文件夹分类。歌手、专辑、文件夹详情使用类型化 `AppRoute.localMusicGroup`，沿用详情抽屉、渐显顶栏及吸顶滚动组件。正式运行时应用级 `LocalMusicStore` 从 `Core/LocalMusic/LocalMusicLibrary.swift` 读取真实文件索引并同步「我的」和设置统计；iPhone 保留原生迷你播放器，iPad 使用右侧抽屉。系统 Files 支持直接管理应用 Documents，文件选择器可授权歌曲及文件夹，导入复制至 Documents/音乐并保留子目录；已在应用 Documents 内的文件直接索引。扫描后台递归检查音轨及可播放性，读取标签、时长、格式、采样率、码率、嵌入封面及同目录 LRC，按文件属性增量复用元数据；同名导入通过内容校验去重，冲突保留独立副本。应用支持目录保存原子索引及缩略封面，队列保存相对路径，移除仅隐藏索引、保留原文件，重新导入可恢复。真实本地曲目由 AVPlayer 直接播放，音质面板展示原始文件信息；本地文件和封面不传服务器。私人云盘及下载管理仍待对接，指定预览保留模拟数据。
 - `Shared/Detail/PisaDetailNavigation.swift` 和 `PisaDetailScroll.swift` 统一详情页左对齐原生标题、返回、滚动偏移、吸顶 Section、安全区与边缘效果。封面尾部 120pt 范围内随滚动以缓动曲线逐渐增加顶部背景不透明度并渐显标题，普通列表从顶部 88pt 内逐渐呈现底色。原生导航栏背景保持透明，由独立 SwiftUI 安全区背景层绘制，滚动时不再反复更换系统工具栏材质；业务提供自己的内容、工具栏及封面，顶部背景与吸顶工作条共用页面色面。
 - iPad 常规宽度（实际视口 ≥ 680pt 且非辅助字号）下，音乐集合、每日推荐、歌单目录、我的/三方收藏、本地/云盘/下载/历史及其他普通详情使用 `Shared/Detail/DetailSideDrawer.swift` 的 430pt 右侧抽屉，由 `AppNavigationPresentationHost` 覆盖在主 Tab 上方；点遮罩、根层返回或右滑收起，抽屉子页使用原生返回逐级出栈，原生横向 Pan 识别后取消按钮触摸，短拖回弹，纵向列表独立滚动。面板复用紧凑沉浸封面和原生工具栏，使用底层页面的迷你播放器。`AppRouter` 独立管理抽屉根路由及子栈，统一由 `AppRouteDestination` 分发业务页面；嵌套打开详情保留上层返回，打开关闭时不修改主 Tab 导航栈，仅窗口宽窄切换时交接连续详情栈。专用搜索 Tab、账号与设置保留各自展示方式。KG/WY/QQ 三方收藏复用同一详情，已登录账号可查看本地模拟曲目与播放，其他状态进入三方账号管理。
 - iPhone 锁定仅竖屏（`UIInterfaceOrientationPortrait`），iPad 支持四向旋转与分屏自适应。播放页通过 `PlayerPortraitLayoutMetrics`（竖屏/窄分屏封面与底部控件对齐居中 `maxWidth: 460pt`、歌词阅读列 `maxWidth: 640pt`）和 `PlayerWideLayoutMetrics`（iPad 大屏横屏双栏居中，封面靠上、控制区靠下，封面与左栏上限 `416pt`、歌词上限 `560pt`，按可用高度收敛封面尺寸及播控字号）适配多尺寸窗口，iPad 播放页完全展开时铺满窗口，滑动时顶部圆角随位移增加至 `24pt`；iPhone 果冻形变沿用 `44pt` 屏幕圆角。
@@ -81,7 +82,7 @@
 
 - `Core/Playback/PlaybackLinkResolver.swift` 是统一播放取链入口，读取加密启动配置的音源能力及音质目录，使用 `SystemAPIClient.requestRaw` 调用 Server V2 播放代理并解析音源原始响应、实际音质头及错误。仅向系统 API 发送 JWT 和设备凭证；媒体 URL 只在当前播放任务内使用，不持久化或作为公共缓存。游客配额、权限错误由 Server 统一裁决；概念版单次降档由 Server 编排。
 - `SongQualityRepository` 按需查询 KG/KL/WY/QQ 单曲音质，KL 通过设备绑定接口获取四态权益，其他动态音源按能力使用 Server 或自有签名网关读取元数据。音质面板展示启动目录映射、实际存在的档位、文件大小/码率及未知状态；查询失败可重试，其他音源使用配置档位。用户选择的具体音源档位和全局默认偏好本地持久化。当前播放切换先获取新链接，保留进度、播停和 Session，失败时保留或恢复原播放项；实际音质以 Server 响应头为准。
-- `NativePlaybackService` 联合 `PlaybackQueueState` 与 `AVPlayerAudioEngine`，处理取消旧取链、账号代际切换、播放/暂停、切歌、进度、队列恢复、实际时长、倍速、音量、睡眠定时、系统音频中断和后台控制。播放器 UI 读取统一 `PlaybackStore` 快照；实际播放历史按账号环境隔离。独立升降调、听歌统计上报及真实本地文件映射尚待接入。
+- `NativePlaybackService` 联合 `PlaybackQueueState` 与 `AVPlayerAudioEngine`，处理取消旧取链、账号代际切换、播放/暂停、切歌、进度、队列恢复、实际时长、倍速、音量、睡眠定时、系统音频中断和后台控制。播放器 UI 读取统一 `PlaybackStore` 快照；实际播放历史按账号环境隔离。本地文件通过受管相对路径解析直接播放，独立升降调和听歌统计上报尚待接入。
 - `Core/Lyrics/LyricRepository.swift` 复用加密启动配置及音乐网关签名，按音源能力获取 KG/KL 的 KRC/LRC、WY 的 YRC/LRC 及各自副歌词、QQ QRC/LRC 结构化响应、其他已启用微服务歌词、云盘受管歌词文本。解析在后台任务完成，`LyricParser` 统一秒级绝对时间、LRC 偏移/多时间戳、KRC 内嵌语言、QQ XML、50ms 精确及 800ms 近邻副行匹配；只缓存当前能力允许的公开歌词文档（16 条/30 分钟），云盘临时地址及歌词不写公共缓存、队列历史或账号数据。
 - 原生播放每次选择曲目或自然重复建立独立 UUID Session，暂停、跳播、倍速及音质重载保留 Session，账号切换立即取消旧取链及歌词任务。AVPlayer 每 200ms 校准实际播放位置，使用单调系统时钟限幅 320ms 外推，缓冲和暂停时停止外推。高频时钟样本独立于可观察 UI 快照，歌词视口仅在当前行或间奏变化时更新跟随，高帧率动画限于活跃行，副歌词和间奏独立限帧。锁屏、控制中心和后台通过原生 AVAudioSession / MPRemoteCommandCenter 共用播放状态；当前 Session UUID 可供后续听歌片段上报使用。
 - 八种歌词样式共用 `PlayerLyricCanvasViewport` 和 `PlayerLyricCanvasRenderer`。Android 色板、逐字开关、字号、透明度、对齐、模糊强度和帧率设置保存在 `PlayerLyricPreferences`，各样式特效参数由 `PlayerLyricStyleParameters` 管理。设置中心及播放器弹层与实际歌词共用渲染器。画布缓存折行、字素与模糊位图，仅绘制可见窗口，静态区间按下一时间边界唤醒，隐藏或后台时暂停渲染。无时间轴纯文本支持手动阅读，加载失败可重试。

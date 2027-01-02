@@ -67,6 +67,10 @@ final class SystemPlaybackLinkResolver: PlaybackLinkResolving {
     }
 
     func resolve(track: TrackSummary, quality: AudioQualityOption, exactQualityKey: String?, identity: PlaybackIdentity) async throws -> ResolvedPlaybackLink {
+        if let media = track.localMedia {
+            guard let url = media.fileURL, FileManager.default.fileExists(atPath: url.path) else { throw PlaybackLinkError.noLocalFile }
+            return .init(url: url, qualityKey: "local:original", qualityLabel: media.badge)
+        }
         guard let key = track.syncSource, let source = MusicSource(rawValue: key), let id = track.syncID, !id.isEmpty else { throw PlaybackLinkError.missingIdentity }
         if source == .local { throw PlaybackLinkError.noLocalFile }
         guard track.playable != false else { throw PlaybackLinkError.notPlayable }

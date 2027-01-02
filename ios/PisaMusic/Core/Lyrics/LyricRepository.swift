@@ -24,6 +24,17 @@ final class LyricRepository: LyricLoading {
     }
 
     func lyrics(for track: TrackSummary) async throws -> LyricDocument? {
+        if let media = track.localMedia {
+            guard let url = media.lyricURL else { return nil }
+            let text: String? = try await Task.detached(priority: .utility) {
+                let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                guard let size = values.fileSize, size <= 1024 * 1024 else { return nil }
+                let data = try Data(contentsOf: url)
+                return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .utf16)
+            }.value
+            guard let text else { return nil }
+            return await parse(text, format: .lrc)
+        }
         guard let source = track.syncSource.flatMap(MusicSource.init(rawValue:)),
               let id = track.syncID, !id.isEmpty, track.playable != false else { return nil }
         guard source != .local else { return nil }

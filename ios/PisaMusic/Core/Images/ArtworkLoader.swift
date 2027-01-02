@@ -44,6 +44,14 @@ final class ArtworkLoader {
         if !privateQuery, let cached = cache.object(forKey: key as NSString) { return cached }
         if let task = inFlight[key] { return await task.value }
         let task = Task<UIImage?, Never> {
+            if url.isFileURL {
+                guard LocalMediaPaths.permitsArtwork(url), let data = try? await Task.detached(priority: .utility, operation: { try Data(contentsOf: url) }).value,
+                      data.count <= 16 * 1024 * 1024,
+                      let image = await Task.detached(priority: .utility, operation: { Self.decode(data, size: size) }).value else { return nil }
+                let result = UIImage(cgImage: image)
+                cache.setObject(result, forKey: key as NSString, cost: image.width * image.height * 4)
+                return result
+            }
             var request = URLRequest(url: url)
             request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148", forHTTPHeaderField: "User-Agent")
             request.setValue("image/avif,image/webp,image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")

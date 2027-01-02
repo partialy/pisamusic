@@ -278,7 +278,7 @@ final class NativePlaybackService: PlaybackService {
     }
 
     private func loadLyrics(_ track: TrackSummary, session: UUID) {
-        guard let lyrics, track.syncID != nil else { lyricState = .unavailable; return }
+        guard let lyrics, track.syncID != nil || track.localMedia != nil else { lyricState = .unavailable; return }
         lyricTask?.cancel()
         lyricState = .loading
         lyricTask = Task { [weak self] in

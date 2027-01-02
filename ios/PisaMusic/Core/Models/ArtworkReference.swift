@@ -12,8 +12,10 @@ struct ArtworkReference: Codable, Hashable {
     let raw: String?
     let source: String?
     var sizes: ArtworkSizes? = nil
+    var localArtworkID: String? = nil
 
     func candidates(size: Int, environment: APIEnvironment = .current) -> [URL] {
+        if source == "local", let id = localArtworkID, let url = LocalMediaPaths.artwork(id) { return [url] }
         let target = min(1024, max(120, size))
         let variants = target >= 600 ? [sizes?.xl, sizes?.l, sizes?.m, sizes?.s] : [sizes?.m, sizes?.s, sizes?.l, sizes?.xl]
         let values = variants + [raw]

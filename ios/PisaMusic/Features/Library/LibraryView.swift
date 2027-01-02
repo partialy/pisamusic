@@ -29,7 +29,7 @@ struct LibraryView: View {
     }
 
     private var localMusicCount: Int? {
-        accountLibrary.isActive ? nil : localMusic.tracks.count
+        localMusic.tracks.count
     }
 
     var body: some View {

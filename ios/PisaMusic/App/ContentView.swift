@@ -38,7 +38,7 @@ struct ContentView: View {
     #endif
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(catalog: any MusicCatalogRepository, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil) {
+    init(catalog: any MusicCatalogRepository, homeRepository: (any HomeCatalogLoading)? = nil, searchRepository: (any MusicSearchLoading)? = nil, localMusicStore: LocalMusicStore? = nil) {
         self.catalog = catalog
         self.searchRepository = searchRepository
         _homeCatalog = State(initialValue: homeRepository.map { HomeCatalogStore(repository: $0) })
@@ -47,7 +47,7 @@ struct ContentView: View {
         _accountSession = State(initialValue: account)
         _accountLibrary = State(initialValue: AccountLibraryStore(account: account))
         _tabSearch = State(initialValue: SearchViewModel(catalog: catalog, repository: searchRepository))
-        _localMusic = State(initialValue: LocalMusicStore(library: catalog.library))
+        _localMusic = State(initialValue: localMusicStore ?? LocalMusicStore(library: catalog.library))
     }
 
     private var isPhonePreviewActive: Bool {
@@ -93,6 +93,7 @@ struct ContentView: View {
         .environment(thirdPartyAccounts)
         .environment(cardNotifications)
         .environment(contactAuthor)
+        .task { await localMusic.restore() }
         .task {
             await accountSession.restore()
         }

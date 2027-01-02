@@ -13,7 +13,7 @@ struct LocalMusicGroupArtwork: View {
                 }
                 .accessibilityHidden(true)
         } else {
-            MusicArtworkView(asset: group.tracks.first?.artwork ?? "DefaultTrackCover", cornerRadius: 8)
+            MusicArtworkView(asset: group.tracks.first?.artwork ?? "DefaultTrackCover", cornerRadius: 8, remoteURL: group.tracks.first?.remoteArtworkURL, reference: group.tracks.first?.artworkReference)
         }
     }
 }
@@ -62,10 +62,17 @@ struct LocalMusicGroups: View {
                     if category == .folders {
                         Menu {
                             Button {
-                                notice = .init("模拟刷新完成，共 \(group.tracks.count) 首歌曲", tone: .success)
+                                if store.isNative {
+                                    Task {
+                                        if await store.scan() != nil {
+                                            let count = store.groups(for: .folders).first { $0.key == group.key }?.tracks.count ?? 0
+                                            notice = .init("刷新完成，共 \(count) 首歌曲", tone: .success)
+                                        }
+                                    }
+                                } else { notice = .init("刷新完成，共 \(group.tracks.count) 首歌曲", tone: .success) }
                             } label: { Label("刷新文件夹", systemImage: "arrow.clockwise") }
                             Button(role: .destructive) {
-                                dialog = PisaDialog(title: "移除文件夹", message: "从模拟曲库移除「\(group.key.title)」？",
+                                dialog = PisaDialog(title: "移除文件夹", message: "从曲库移除「\(group.key.title)」？原始文件将保留。",
                                                     confirmTitle: "移除", destructive: true) {
                                     store.remove(group.tracks)
                                 }

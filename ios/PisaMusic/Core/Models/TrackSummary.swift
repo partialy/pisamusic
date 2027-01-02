@@ -17,6 +17,7 @@ struct TrackSummary: Identifiable, Hashable, Codable {
     var artworkReference: ArtworkReference? = nil
     var musicServiceExtra: [String: String]? = nil
     var playable: Bool? = nil
+    var localMedia: LocalMediaReference? = nil
 
     var sourceBadge: MusicSourceBadgeIdentity? { .init(serviceKey: syncSource, legacyTag: sourceTag) }
 }

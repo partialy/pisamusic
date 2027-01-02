@@ -44,7 +44,7 @@ struct CompactTrackRow: View {
                                     .padding(.vertical, 2)
                                     .background(PisaTheme.mutedSurface, in: RoundedRectangle(cornerRadius: 3))
                                     .lineLimit(1)
-                                if librarySource?.source == .local, !track.lyrics.isEmpty {
+                                if librarySource?.source == .local, track.localMedia?.hasLyrics == true || !track.lyrics.isEmpty {
                                     Text("词")
                                         .font(.system(size: 9, weight: .semibold))
                                         .foregroundStyle(PisaTheme.secondary)

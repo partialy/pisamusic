@@ -163,7 +163,7 @@ struct LibraryShortcutCards: View {
             LibraryShortcutCard(title: "歌手收藏", subtitle: accountLibrary.isActive ? "待接入" : "0 位", symbol: "person", tone: .violet) {
                 router.open(.favoriteArtists)
             }
-            LibraryShortcutCard(title: "我的音乐", subtitle: accountLibrary.isActive ? "本地曲库" : "\(localMusic.tracks.count) 首", symbol: "music.note", tone: .sky) {
+            LibraryShortcutCard(title: "我的音乐", subtitle: "\(localMusic.tracks.count) 首", symbol: "music.note", tone: .sky) {
                 router.open(.localMusic)
             }
             LibraryShortcutCard(title: "下载管理", subtitle: accountLibrary.isActive ? "本机下载" : "\(library.downloads.tracks.count) 首", symbol: "arrow.down.circle", tone: .emerald) {

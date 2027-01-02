@@ -48,6 +48,11 @@ final class SongQualityRepository: SongQualityLoading {
     }
 
     func qualities(for track: TrackSummary, identity: PlaybackIdentity) async throws -> SongQualityCatalog {
+        if let media = track.localMedia {
+            let row = SongQualityOption(key: "local:original", label: "原始音质 · " + media.format, rank: 0,
+                                        availability: .available, bitrate: media.bitrate, size: media.size, format: media.format)
+            return .init(options: [row], notice: media.detail)
+        }
         guard let source = track.syncSource.flatMap(MusicSource.init(rawValue:)), let id = track.syncID, !id.isEmpty else {
             return .init(options: [], notice: "当前歌曲没有可切换的在线音质")
         }
