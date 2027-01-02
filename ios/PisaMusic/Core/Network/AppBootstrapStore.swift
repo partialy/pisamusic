@@ -105,14 +105,13 @@ final class AppBootstrapStore {
         pendingAgreement = nil
     }
 
-    func announcementsToPresent() -> [StartupAnnouncement] {
-        guard pendingAgreement == nil, let startupSnapshot else { return [] }
-        let read = Set(PreferenceStore.shared.value(PreferenceKeys.readAnnouncements(environment)))
-        return startupSnapshot.announcements.compactMap(StartupAnnouncement.init).filter { item in
-            guard !presentedAnnouncements.contains(item.id), item.showEveryTime || !read.contains(item.id) else { return false }
-            presentedAnnouncements.insert(item.id)
-            return true
-        }
+    func claimStartupAnnouncement() -> StartupAnnouncement? {
+        // 服务端排序决定首页优先项，关闭后不轮播剩余历史公告。
+        guard homeCatalogRoutingKey != nil,
+              let item = startupSnapshot?.announcements.lazy.compactMap(StartupAnnouncement.init).first,
+              !PreferenceStore.shared.value(PreferenceKeys.readAnnouncements(environment)).contains(item.id),
+              presentedAnnouncements.insert(item.id).inserted else { return nil }
+        return item
     }
 
     func markAnnouncementRead(_ id: String) {

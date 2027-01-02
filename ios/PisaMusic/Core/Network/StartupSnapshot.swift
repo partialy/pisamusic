@@ -61,14 +61,12 @@ struct StartupRequest: Encodable {
 nonisolated struct StartupAnnouncement: Identifiable, Sendable {
     let id: String
     let text: String
-    let showEveryTime: Bool
     let confirmText: String
 
     init?(_ value: APIJSONValue) {
         guard let id = value["id"].stringValue, !id.isEmpty,
               let blocks = value["content"]["blocks"].arrayValue else { return nil }
         self.id = id
-        showEveryTime = value["showEveryTime"].boolValue ?? false
         confirmText = value["confirmText"].stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? "知道了"
         text = blocks.compactMap(Self.text).joined(separator: "\n\n")
         guard !text.isEmpty else { return nil }

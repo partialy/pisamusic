@@ -35,7 +35,8 @@ struct ContentView: View {
     @State private var cardNotifications = PisaCardNotificationCenter()
     @State private var message: PisaMessage?
     @State private var contactAuthor = ContactAuthorStore()
-    @State private var startupAnnouncement: StartupAnnouncement?
+    @State private var startupAnnouncement: PisaDialog?
+    @State private var startupAgreementVisible = false
     @State private var trackDetail: TrackDetailPresentation?
     @State private var addTracks: AddTracksRequest?
     @State private var tabSearch: SearchViewModel
@@ -68,6 +69,14 @@ struct ContentView: View {
 
     private var usesCompactDockLayout: Bool {
         isPhonePreviewActive || UIDevice.current.userInterfaceIdiom == .phone || sizeClass == .compact
+    }
+
+    private var canShowStartupAnnouncement: Bool {
+        scenePhase == .active && bootstrapStore?.isReady == true &&
+            bootstrapStore?.pendingAgreement == nil && !startupAgreementVisible &&
+            router.selectedTab == .home && router.activeRoute == nil && router.detailDrawerRoute == nil &&
+            !router.settingsPresented && !router.contactAuthorPresented && router.accountCard == nil &&
+            addTracks == nil && trackDetail == nil && !presentation.isActive && !presentation.isTransitioning
     }
 
     var body: some View {
@@ -109,7 +118,8 @@ struct ContentView: View {
         .environment(thirdPartyAccounts)
         .environment(cardNotifications)
         .environment(contactAuthor)
-        .sheet(isPresented: Binding(get: { bootstrapStore?.pendingAgreement != nil }, set: { _ in })) {
+        .sheet(isPresented: Binding(get: { bootstrapStore?.pendingAgreement != nil }, set: { _ in }),
+               onDismiss: { startupAgreementVisible = false }) {
             if let agreement = bootstrapStore?.pendingAgreement {
                 NavigationStack {
                     ScrollView {
@@ -124,6 +134,7 @@ struct ContentView: View {
                         }
                     }
                 }
+                .onAppear { startupAgreementVisible = true }
                 .interactiveDismissDisabled()
             }
         }
@@ -140,29 +151,12 @@ struct ContentView: View {
                 TrackDetailContent(track: detail.track, contextSource: detail.contextSource)
             }
         }
-        .sheet(item: $startupAnnouncement) { announcement in
-            NavigationStack {
-                ScrollView {
-                    Text(announcement.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                }
-                .navigationTitle("公告")
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(announcement.confirmText) {
-                            bootstrapStore?.markAnnouncementRead(announcement.id)
-                            startupAnnouncement = nil
-                        }
-                    }
-                }
-            }
-        }
+        .pisaDialog($startupAnnouncement)
         .onChange(of: bootstrapStore?.startupSnapshot, initial: true) { _, snapshot in
             if bootstrapStore != nil { rootSidebar.applyStartup(snapshot) }
-            presentStartupAnnouncements()
+            presentStartupAnnouncement()
         }
-        .onChange(of: bootstrapStore?.pendingAgreement) { _, _ in presentStartupAnnouncements() }
+        .onChange(of: canShowStartupAnnouncement, initial: true) { _, _ in presentStartupAnnouncement() }
         .onChange(of: bootstrapStore?.lastError?.localizedDescription) { _, _ in
             if let error = bootstrapStore?.lastError as? APIError, error.blocksStartup {
                 cardNotifications.post(.init(title: "启动提示", message: error.localizedDescription, tone: .error, duration: nil))
@@ -227,14 +221,11 @@ struct ContentView: View {
         #endif
     }
 
-    private func presentStartupAnnouncements() {
-        guard let bootstrapStore else { return }
-        for announcement in bootstrapStore.announcementsToPresent() {
-            cardNotifications.post(.init(title: "公告", message: String(announcement.text.prefix(120)),
-                duration: nil, actionTitle: "查看") {
-                startupAnnouncement = announcement
-            })
-        }
+    private func presentStartupAnnouncement() {
+        guard canShowStartupAnnouncement, startupAnnouncement == nil,
+              let bootstrapStore, let announcement = bootstrapStore.claimStartupAnnouncement() else { return }
+        startupAnnouncement = .init(title: "公告", message: announcement.text, confirmTitle: announcement.confirmText,
+            cancelTitle: nil, onDismiss: { bootstrapStore.markAnnouncementRead(announcement.id) }, onConfirm: {})
     }
 
     private func openAccount() {
